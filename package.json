@@ -1,0 +1,58 @@
+{
+  "name": "dsh-cockpit",
+  "version": "0.1.0",
+  "description": "DSH 驾驶舱：会话标题旁的工作区/会话快切导航 + 任务进行中右上角的 todo 胶囊 | DSH cockpit: workspace/session quick-switcher beside the session title plus a top-right todo capsule while tasks run",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "docs"
+  ],
+  "license": "MIT",
+  "author": "hellocta",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cockpit",
+    "workspace-switcher",
+    "session-switcher",
+    "todo",
+    "capsule"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-typert-protocol": "^0.2.0-rc.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    },
+    "compatibility": {
+      "dshReleases": [
+        "0.2.0-rc.2",
+        "0.2.1-rc.2"
+      ]
+    }
+  }
+}
