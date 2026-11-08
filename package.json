@@ -1,7 +1,7 @@
 {
   "name": "dsh-cockpit",
   "version": "0.1.0",
-  "description": "DSH 驾驶舱：会话标题旁的工作区/会话快切导航 + 任务进行中右上角的 todo 胶囊 | DSH cockpit: workspace/session quick-switcher beside the session title plus a top-right todo capsule while tasks run",
+  "description": "DSH 驾驶舱：会话标题旁的工作区/会话快切导航 + 会话标题栏右侧的任务胶囊（悬浮展开/点击固定） | DSH cockpit: workspace/session quick-switcher beside the session title plus a session-header task capsule (hover to expand, click to pin)",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
