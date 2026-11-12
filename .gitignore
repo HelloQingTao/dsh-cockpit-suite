@@ -1,1 +1,3 @@
 .playwright-cli/
+.temp/
+node_modules/
