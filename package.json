@@ -1,6 +1,6 @@
 {
   "name": "dsh-cockpit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DSH 驾驶舱：会话标题旁的工作区/会话快切导航 + 会话标题栏右侧的任务胶囊（悬浮展开/点击固定） | DSH cockpit: workspace/session quick-switcher beside the session title plus a session-header task capsule (hover to expand, click to pin)",
   "type": "module",
   "main": "./lib/index.js",
@@ -54,5 +54,8 @@
         "0.2.1-rc.2"
       ]
     }
+  },
+  "dependencies": {
+    "dsh-image-lightbox-plus": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-image-lightbox-plus"
   }
 }
