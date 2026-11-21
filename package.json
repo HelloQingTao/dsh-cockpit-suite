@@ -56,6 +56,7 @@
     }
   },
   "dependencies": {
-    "dsh-image-lightbox-plus": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-image-lightbox-plus"
+    "dsh-image-lightbox-plus": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-image-lightbox-plus",
+    "dsh-markdown-fence": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-markdown-fence"
   }
 }
