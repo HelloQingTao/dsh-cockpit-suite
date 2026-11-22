@@ -1,3 +1,4 @@
 .playwright-cli/
 .temp/
 node_modules/
+*.bak-*
