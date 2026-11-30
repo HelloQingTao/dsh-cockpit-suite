@@ -1,62 +1,9 @@
 {
-  "name": "dsh-cockpit",
-  "version": "0.1.1",
-  "description": "DSH 驾驶舱：会话标题旁的工作区/会话快切导航 + 会话标题栏右侧的任务胶囊（悬浮展开/点击固定） | DSH cockpit: workspace/session quick-switcher beside the session title plus a session-header task capsule (hover to expand, click to pin)",
+  "name": "dsh-cockpit-workspace",
+  "private": true,
+  "version": "0.0.0",
   "type": "module",
-  "main": "./lib/index.js",
-  "exports": {
-    ".": "./lib/index.js",
-    "./client": "./lib/client.js",
-    "./package.json": "./package.json"
-  },
-  "files": [
-    "lib",
-    "cordis.patch.yml",
-    "README.md",
-    "docs"
-  ],
-  "license": "MIT",
-  "author": "hellocta",
-  "keywords": [
-    "dsh",
-    "dsh-plugin",
-    "deepseek-harness",
-    "cockpit",
-    "workspace-switcher",
-    "session-switcher",
-    "todo",
-    "capsule"
-  ],
-  "publishConfig": {
-    "access": "public"
-  },
-  "engines": {
-    "node": ">=20",
-    "dsh": ">=0.2.0-rc.2 <0.3.0"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/dsh-typert-protocol": "^0.2.0-rc.2"
-  },
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
-      ]
-    },
-    "compatibility": {
-      "dshReleases": [
-        "0.2.0-rc.2",
-        "0.2.1-rc.2"
-      ]
-    }
-  },
-  "dependencies": {
-    "dsh-image-lightbox-plus": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-image-lightbox-plus",
-    "dsh-markdown-fence": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-markdown-fence"
+  "scripts": {
+    "build": "pnpm -C packages/dsh-cockpit build"
   }
 }
