@@ -1,0 +1,42 @@
+/**
+ * dsh-cockpit — Client half（Web UI 半）。
+ *
+ * 五个 slot 挂点（全部 replaceRisk:none，0.2.1-rc.4 实测）：
+ *   1. conversation.header.leading           — 标题栏左侧组合「📁 工作区名 /」：工作区名下拉切换工作区
+ *   2. conversation.session.header.actions   — 会话名右侧的「⌄」：下拉切换会话（宿主画的会话标题本身也可点）
+ *                                              ＋ 标题栏次要项收起按钮（「智能体团队 / 标准模式」→ 竖向下拉）
+ *   3. conversation.session.header.utilities — 任务胶囊的挂载位（本体 portal 到第二行，这里只留隐藏占位）
+ *   4. settings.section                      — 设置页：功能启停 + 三个显示开关
+ *
+ * 浮层一律 portal 到 body：宿主标题栏第一行是 container-type:inline-size 容器，
+ * layout containment 会让它成为内部 position:fixed 的包含块 —— 视口坐标全错（偏移/宽度失真）。
+ *
+ * 另有一处「顶替」：conversation.input.dock 的 id 'todo'（官方 TodoDock）——
+ * 复用 shipped id 即占据该格（list 槽按 id 去重；同 id 同 priority 会抛错，
+ * 必须用更低的 priority 抢占，宿主提示 register at a different priority to shadow it），
+ * 开关关闭时注销条目把该格还给官方。
+ *
+ * 数据与动作：
+ *   - 工作区/会话清单：优先官方 client store（ctx.get('workspaces').list /
+ *     ctx.get('sessions').list，与侧栏同源：items 顺序=侧栏排序、会话标题与
+ *     pinned/运行态一致、retainedBy.mainView 判定当前会话）；store 不可用时
+ *     回落 face.map()（host 半 workspaceRegistry/sessionQuery 供数）。
+ *   - 切换动作：readService(ctx,'uiWorkspace').openWorkspace(id) / openSession(id)
+ *     （idea-bridge client.js:748 已实证的官方调用路径）。
+ *   - 开关与胶囊形态记忆走 localStorage（prefs），改动即时生效：组件订阅 prefs，
+ *     关闭时 render null，slot 注册保持常驻（零刷新启停）。
+ *
+ * 关键约束（全部来自冻结契约/踩坑记录）：
+ * - 只依赖 factory 的 require('react')，不 require 任何 @deepseek-ai/* 包。
+ * - typert spec：同一 invocation 里每个参数的 wire 字段名必须互不相同；字段缺失会让
+ *   整条插件在 $mount 时被 validateContribution 判失败（web boot: entry did not activate）。
+ * - map 是零参数方法，宿主半的 map() 也不接受位置参数。
+ * - 另有一处 DOM 级副作用（侧栏收起清轨）：不占 slot，设置页第 7 个开关启停，
+ *   关闭/卸载时还原宿主 grid 内联样式；检测到独立 dsh-rail-zero 在场则整体让位。
+ * - 会话底色（功能 E）：PREF_KEYS.tintMap 存 sessionId→色号/hex，行内 CSS 变量染色；
+ *   动态色绝不写进 STYLE_TEXT；两个官方 sidebar.* 行级 slot 供左侧栏色点/设色菜单。
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-cockpit',
+  factory(require) {

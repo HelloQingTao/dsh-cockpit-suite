@@ -1,0 +1,56 @@
+{
+  "name": "dsh-cockpit",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "DSH 驾驶舱（Web UI）：工作区/会话快切 + 任务胶囊 + 队列保险箱 + 主题/导航/搜索增强",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "docs"
+  ],
+  "license": "MIT",
+  "author": "hellocta",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-typert-protocol": "^0.2.0-rc.2"
+  },
+  "dependencies": {
+    "dsh-cockpit-core": "link:../dsh-cockpit-core",
+    "dsh-image-lightbox-plus": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-image-lightbox-plus",
+    "dsh-markdown-fence": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-markdown-fence"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    },
+    "compatibility": {
+      "dshReleases": [
+        "0.2.0-rc.2",
+        "0.2.1-rc.2"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

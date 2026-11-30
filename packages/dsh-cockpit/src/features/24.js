@@ -1,0 +1,1754 @@
+    // ---------- 3c. 队列保险箱（conversation.input.dock，按 sessionId 隔离） ----------
+
+    // 排队消息（含图片 attachment 引用）本来就随 agent/inbox/spliced 落进会话日志，
+    // 图片字节也按 sha256 存在 $DSH_HOME/attachments/v1/objects/；重启后「队列全没了」
+    // 多数是 cold session 的 inbox 投影没加载、QueueDock 不渲染，而不是数据被删。
+    // 方案 A'（用户 2026-11-10 拍板）：把投影队列镜像到 localStorage，重启后提醒条
+    // 直接把「投影里看不到的那些」经 session.prompt(content,'queue') 真放回队列，
+    // 图片走 session.readAttachment 读回字节转 base64 一并提交，官方 QueueDock 随即显示。
+    // 保险：点击时先 refreshProjections 再核对一次投影，服务端队列若还在就只恢复显示、
+    // 绝不重放；成功后把已放回条目从快照移除（重放会生成新 attachmentId，内容指纹
+    // 对不上会误报）。会话隔离：快照 key 拼 sessionId，切会话重读，绝不共用全局 key。
+    // 图片引用必须存完整 ImageAttachmentRef（bytes/width/height 必填），否则
+    // session/attachment 校验不过读不回字节；旧快照缺字段时降级为只放回文本。
+
+    const QUEUE_VAULT_VERSION = 1;
+
+    function queueVaultKey(sessionId) {
+      return `${PREF_KEYS.queueVault}.${sessionId}`;
+    }
+
+    /** projection 的一条排队消息 → 可 JSON 化的最小快照（只存引用，不存图片字节）。 */
+    function vaultItemOf(row, index) {
+      if (!row || typeof row !== 'object') return null;
+      const content = Array.isArray(row.content) ? row.content : [];
+      const texts = [];
+      const images = [];
+      for (const part of content) {
+        if (!part || typeof part !== 'object') continue;
+        if (part.type === 'text' && typeof part.text === 'string') {
+          texts.push(part.text);
+        } else if (part.type === 'image') {
+          const a = part.attachment ?? part;
+          if (a && typeof a.attachmentId === 'string') {
+            // 存完整的 ImageAttachmentRef：session/attachment 要校验 bytes/width/height，
+            // 少一个字段读图就会被判 ATTACHMENT_CORRUPT（dsh-attachment-local readImageFile）。
+            // projection 里 part.attachment 本来就是完整引用，原样留着即可。
+            images.push({
+              attachmentId: a.attachmentId,
+              mediaType: QV_IMAGE_TYPES.has(a.mediaType) ? a.mediaType : 'image/png',
+              bytes: Number(a.bytes) || 0,
+              width: Number(a.width) || 0,
+              height: Number(a.height) || 0,
+              ...(a.name ? { name: a.name } : {}),
+              ...(a.originalDimensions ? { originalDimensions: a.originalDimensions } : {}),
+            });
+          }
+        }
+      }
+      const text = texts.join('\n');
+      const id = typeof row.id === 'string' && row.id ? row.id : `idx-${index}-${text.slice(0, 24)}`;
+      const source = row.source && typeof row.source === 'object' ? row.source : null;
+      return {
+        id,
+        rpcId: typeof row.rpcId === 'string'
+          ? row.rpcId
+          : (source && typeof source.rpcId === 'string' ? source.rpcId : null),
+        text,
+        images,
+      };
+    }
+
+    function readVault(sessionId) {
+      if (!sessionId) return null;
+      try {
+        const key = queueVaultKey(sessionId);
+        // 先读本机缓存（按 profile 命名空间）；没有再回退到 profile 权威镜像 hostRawState。
+        // 回退保证「localStorage 换命名空间/换设备/首次同步前」时，队列保险箱里的排队消息不丢失。
+        let raw = lsGetItem(key);
+        if (!raw) raw = hostRawState.get(key) ?? null;
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.v !== QUEUE_VAULT_VERSION || !Array.isArray(parsed.items)) return null;
+        return parsed;
+      } catch {
+        return null;
+      }
+    }
+
+    function writeVault(sessionId, vault) {
+      if (!sessionId) return;
+      const key = queueVaultKey(sessionId);
+      let raw = null;
+      if (vault && Array.isArray(vault.items) && vault.items.length > 0) {
+        try { raw = JSON.stringify(vault); } catch { raw = null; }
+      }
+      try {
+        if (raw === null) lsRemoveItem(key);
+        else lsSetItem(key, raw);
+      } catch {
+        // 隐私模式 / 配额满：写不进本地也不致命，下面仍会同步到 profile
+      }
+      // 关键：同步回写 profile（host state.json）。宿主每次加载都会把 state.json
+      // 里的快照整体回填到 localStorage（startStateSync），如果这里只写 localStorage
+      // 不回写 host，重启后 host 里的旧快照就会把「已删除」的条目又覆盖回来（复活 bug）。
+      if (raw === null) {
+        hostRawState.delete(key);
+        queueStatePatch(key, null); // null → 宿主删掉该键
+      } else {
+        hostRawState.set(key, raw);
+        queueStatePatch(key, raw);
+      }
+    }
+
+    /** Uint8Array → base64，分块避免 String.fromCharCode 参数过多爆栈（照抄宿主 bytesToBase64）。 */
+    function bytesToBase64(data) {
+      let binary = '';
+      const chunk = 32768;
+      for (let offset = 0; offset < data.length; offset += chunk) {
+        binary += String.fromCharCode(...data.subarray(offset, offset + chunk));
+      }
+      return btoa(binary);
+    }
+
+    const QV_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+
+    /** 快照条目 → session/prompt 的 content：文本 + 读回字节的图片。 */
+    async function queueContentOf(item, readImage) {
+      const content = [];
+      if (item.text && item.text.trim()) content.push({ type: 'text', text: item.text });
+      for (const a of item.images || []) {
+        if (typeof readImage !== 'function') continue;
+        const mediaType = QV_IMAGE_TYPES.has(a.mediaType) ? a.mediaType : 'image/png';
+        // session/attachment 的 schema 要求完整引用（bytes/width/height 必填）
+        const ref = {
+          attachmentId: a.attachmentId,
+          mediaType,
+          bytes: Number(a.bytes) || 0,
+          width: Number(a.width) || 0,
+          height: Number(a.height) || 0,
+          ...(a.name ? { name: a.name } : {}),
+          ...(a.originalDimensions ? { originalDimensions: a.originalDimensions } : {}),
+        };
+        // 旧快照只存了 attachmentId/mediaType/name，读不回字节就只放回文本，
+        // 别让一张图把整批消息卡死
+        if (!ref.bytes || !ref.width || !ref.height) continue;
+        try {
+          const result = await readImage(ref);
+          if (!result || !result.ok || !result.value || !result.value.data) continue;
+          content.push({
+            type: 'image',
+            mediaType,
+            data: bytesToBase64(result.value.data),
+            ...(ref.name ? { name: ref.name } : {}),
+          });
+        } catch (_) {
+          // 单张图读不回不影响其余消息
+        }
+      }
+      if (!content.length) content.push({ type: 'text', text: item.text || '(image)' });
+      return content;
+    }
+
+    function queueFingerprint(item) {
+      return `${item.text}::${(item.images || []).map((a) => a.attachmentId).join(',')}`;
+    }
+
+    /** ContentBlock[] → 纯文本（只取 text 块，图片等其余块忽略），用于与已发送历史比对。 */
+    function qvContentText(content) {
+      if (typeof content === 'string') return content;
+      if (!Array.isArray(content)) return '';
+      let out = '';
+      for (const b of content) {
+        if (!b) continue;
+        if (typeof b === 'string') { out += b; continue; }
+        if (b.type === 'text' && typeof b.text === 'string') out += b.text;
+      }
+      return out;
+    }
+
+    /** 当前投影里已存在的 id / rpcId / 内容指纹，用来判断快照里哪些真的丢了。 */
+    function liveIndex(rows) {
+      const ids = new Set();
+      const keys = new Set();
+      for (const row of rows) {
+        if (row && typeof row.id === 'string') ids.add(row.id);
+        const topRpc = row && typeof row.rpcId === 'string' ? row.rpcId : null;
+        if (topRpc) ids.add(topRpc);
+        const srcRpc = row && row.source && typeof row.source.rpcId === 'string' ? row.source.rpcId : null;
+        if (srcRpc) ids.add(srcRpc);
+        const live = vaultItemOf(row, 0);
+        if (live) keys.add(queueFingerprint(live));
+      }
+      return { ids, keys };
+    }
+
+    // id / rpcId / 内容指纹三选一命中就认为「这条已经在队列里了」，
+    // 避免 Host 重启后重新生成 id 造成误报
+    function missingItems(items, rows) {
+      const { ids, keys } = liveIndex(rows);
+      return items.filter((it) =>
+        !ids.has(it.id)
+        && !(it.rpcId && ids.has(it.rpcId))
+        && !keys.has(queueFingerprint(it)));
+    }
+
+    /** 快照条目是否在本轮投影里出现过（出现过 = 已被消费/手动删除，可安全移除）。 */
+    function seenHasItem(seen, it) {
+      if (!it || typeof it !== 'object') return false;
+      if (it.id && seen.ids.has(it.id)) return true;
+      if (it.rpcId && seen.ids.has(it.rpcId)) return true;
+      return seen.keys.has(queueFingerprint(it));
+    }
+
+    /** 读当前落盘快照条目（写回逻辑里不能用闭包 state，可能滞后一拍）。 */
+    function readVaultItems(sessionId) {
+      const prev = readVault(sessionId);
+      return prev && Array.isArray(prev.items) ? prev.items.filter(Boolean) : [];
+    }
+
+    // 清单里的图片缩略图：只有在用户展开清单时才按需读回字节（session.readAttachment），
+    // 转成 data URL 缓存一份，避免反复读盘；读不回字节（旧快照/附件已被清理）显示失效占位。
+    const qvImageCache = new Map();
+
+    function qvImageRef(a) {
+      const mediaType = QV_IMAGE_TYPES.has(a.mediaType) ? a.mediaType : 'image/png';
+      return {
+        attachmentId: a.attachmentId,
+        mediaType,
+        bytes: Number(a.bytes) || 0,
+        width: Number(a.width) || 0,
+        height: Number(a.height) || 0,
+        ...(a.name ? { name: a.name } : {}),
+        ...(a.originalDimensions ? { originalDimensions: a.originalDimensions } : {}),
+      };
+    }
+
+    function QvThumb({ image, readImage, onPreview }) {
+      const key = image && image.attachmentId ? image.attachmentId : '';
+      const cached = key ? qvImageCache.get(key) : null;
+      const [src, setSrc] = useState(() => (cached && cached.url) || null);
+      const [failed, setFailed] = useState(() => !!(cached && cached.failed));
+      useEffect(() => {
+        if (!key || src || failed) return undefined;
+        const hit = qvImageCache.get(key);
+        if (hit) {
+          if (hit.url) setSrc(hit.url);
+          else setFailed(true);
+          return undefined;
+        }
+        let alive = true;
+        (async () => {
+          let url = null;
+          try {
+            const ref = qvImageRef(image);
+            if (ref.bytes && ref.width && ref.height && typeof readImage === 'function') {
+              const res = await readImage(ref);
+              const data = res && res.ok && res.value && res.value.data;
+              if (data && data.length) url = `data:${ref.mediaType};base64,${bytesToBase64(data)}`;
+            }
+          } catch (_) { url = null; }
+          if (!alive) return;
+          if (url) {
+            if (qvImageCache.size > 80) qvImageCache.clear();
+            qvImageCache.set(key, { url });
+            setSrc(url);
+          } else {
+            qvImageCache.set(key, { failed: true });
+            setFailed(true);
+          }
+        })();
+        return () => { alive = false; };
+      }, [key]);
+
+      if (src) {
+        return h('button', {
+          type: 'button',
+          className: `${NS}-qv-thumb`,
+          'data-state': 'ready',
+          title: t('queueVault.panel.preview'),
+          'aria-label': t('queueVault.panel.preview'),
+          onClick: () => { if (typeof onPreview === 'function') onPreview(src); },
+        }, h('img', { src, alt: (image && image.name) || '', loading: 'lazy' }));
+      }
+      if (failed) {
+        return h('span', {
+          className: `${NS}-qv-thumb`,
+          'data-state': 'failed',
+          title: t('queueVault.panel.imageFailed'),
+          'aria-label': t('queueVault.panel.imageFailed'),
+        }, h('svg', { className: `${NS}-qv-thumb-x`, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true' },
+          h('rect', { x: 3.5, y: 5.5, width: 17, height: 13, rx: 2, stroke: 'currentColor', strokeWidth: 1.4 }),
+          h('path', { d: 'M4 17.2 9 12l3.2 3.2M14.5 9.2h.01', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+          h('path', { d: 'm5 19.5 14-15', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' })));
+      }
+      return h('span', { className: `${NS}-qv-thumb`, 'data-state': 'loading', 'aria-hidden': 'true' });
+    }
+
+    /** 清单里的一条：序号 + 完整文本（长文折叠/展开）+ 图片缩略图 + 单条「放回」。 */
+    // 图标按钮的悬浮标签：自绘 tooltip 挂 body（原生 title 要等 1~2 秒，且会被浮层裁切）
+    let qvBtnTipEl = null;
+    const hideQvBtnTip = () => { if (qvBtnTipEl && qvBtnTipEl.parentNode) qvBtnTipEl.parentNode.removeChild(qvBtnTipEl); qvBtnTipEl = null; };
+    const showQvBtnTip = (anchorEl, text) => {
+      if (typeof document === 'undefined' || !anchorEl || !text) return;
+      hideQvBtnTip();
+      const el = document.createElement('div');
+      el.className = `${NS}-qv-tip`;
+      el.setAttribute('role', 'tooltip');
+      el.textContent = text;
+      document.body.appendChild(el);
+      try {
+        const r = anchorEl.getBoundingClientRect();
+        const w = el.offsetWidth;
+        const hgt = el.offsetHeight;
+        const maxLeft = (window.innerWidth || 1024) - w - 8;
+        const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, maxLeft));
+        let top = r.top - hgt - 6;
+        if (top < 8) top = r.bottom + 6;
+        el.style.left = `${left}px`;
+        el.style.top = `${top}px`;
+      } catch (_) { /* 定位失败也照样显示 */ }
+      qvBtnTipEl = el;
+    };
+    const qvIcon = (kind) => (kind === 'restore'
+      ? h('svg', { className: `${NS}-qv-icon`, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+        h('path', { d: 'M6.4 3.2 3.1 6.5l3.3 3.3', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+        h('path', { d: 'M3.1 6.5h6.2a3.4 3.4 0 0 1 3.4 3.4v1.3', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+      : h('svg', { className: `${NS}-qv-icon`, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+        h('path', { d: 'M2.8 4.4h10.4', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }),
+        h('path', { d: 'M6.3 4.4V3.2h3.4v1.2', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+        h('path', { d: 'M4.3 4.4l.6 8a1 1 0 0 0 1 .9h4.2a1 1 0 0 0 1-.9l.6-8', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+        h('path', { d: 'M6.7 7.3v3.1M9.3 7.3v3.1', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' })));
+    const qvChevron = (up) => h('svg', { className: `${NS}-qv-icon`, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+      h('path', { d: up ? 'M4.2 9.8 8 6l3.8 3.8' : 'M4.2 6.2 8 10l3.8-3.8', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }));
+
+    /** 找到提醒条对应的输入框卡片：并排多会话时按「水平中心落在卡片内 + 上下距离最近」就近匹配，
+     *  列表浮层据此贴近该输入框上边缘（而不是贴提醒条本身）。 */
+    function qvComposerCardFor(chipRect) {
+      if (typeof document === 'undefined') return null;
+      let cards = [];
+      try { cards = Array.from(document.querySelectorAll('[data-composer-card]')); } catch (_) { return null; }
+      if (!cards.length) return null;
+      const cx = chipRect.left + chipRect.width / 2;
+      let best = null;
+      let bestScore = Infinity;
+      for (const c of cards) {
+        const cr = c.getBoundingClientRect();
+        if (!cr.width || !cr.height) continue;
+        const spans = cx >= cr.left - 2 && cx <= cr.right + 2;
+        const score = Math.abs(cr.top - chipRect.bottom) + (spans ? 0 : 2000);
+        if (score < bestScore) { bestScore = score; best = c; }
+      }
+      return best;
+    }
+
+    function QueueVaultItem({ item, index, readImage, expanded, onToggle, onRestore, onRemove, removeArmed, onPreview, busy, disabled }) {
+      const text = item && typeof item.text === 'string' ? item.text : '';
+      const images = item && Array.isArray(item.images) ? item.images : [];
+      const long = text.length > 60 || (text.match(/\n/g) || []).length >= 1;
+      const restoreLabel = busy ? t('queueVault.restoring') : t('queueVault.panel.restore');
+      const removeLabel = removeArmed ? t('queueVault.panel.removeConfirm') : t('queueVault.panel.remove');
+      const moreLabel = t(expanded ? 'queueVault.panel.less' : 'queueVault.panel.more');
+      const iconBtn = (kind, label, handlers) => h('button', Object.assign({
+        type: 'button',
+        className: `${NS}-qv-icon-btn`,
+        disabled,
+        'aria-label': label,
+        onMouseEnter: (e) => showQvBtnTip(e.currentTarget, label),
+        onMouseLeave: hideQvBtnTip,
+        onFocus: (e) => showQvBtnTip(e.currentTarget, label),
+        onBlur: hideQvBtnTip,
+      }, handlers), qvIcon(kind));
+      return h('div', {
+        className: `${NS}-qv-item`,
+        'data-busy': busy ? '1' : '0',
+        'data-expanded': expanded ? '1' : '0',
+      },
+        h('div', { className: `${NS}-qv-item-head` },
+          h('span', { className: `${NS}-qv-item-idx` }, String(index + 1)),
+          images.length
+            ? h('span', { className: `${NS}-qv-thumb-wrap` },
+              h(QvThumb, { image: images[0], readImage, onPreview }),
+              images.length > 1
+                ? h('span', { className: `${NS}-qv-thumb-count` }, String(images.length))
+                : null)
+            : null,
+          h('div', { className: `${NS}-qv-item-body` },
+            h('div', {
+              className: `${NS}-qv-item-text`,
+              'data-clamped': !expanded && long ? '1' : '0',
+            }, text || ''),
+          ),
+          long
+            ? h('button', {
+              type: 'button',
+              className: `${NS}-qv-item-more`,
+              'aria-label': moreLabel,
+              'aria-expanded': expanded ? 'true' : 'false',
+              onMouseEnter: (e) => showQvBtnTip(e.currentTarget, moreLabel),
+              onMouseLeave: hideQvBtnTip,
+              onClick: onToggle,
+            }, qvChevron(expanded))
+            : null,
+          h('div', { className: `${NS}-qv-item-actions` },
+            iconBtn('restore', restoreLabel, { 'data-variant': 'restore', 'data-busy': busy ? '1' : undefined, onClick: onRestore }),
+            iconBtn('remove', removeLabel, {
+              'data-variant': 'danger',
+              'data-armed': removeArmed ? '1' : undefined,
+              onClick: (e) => {
+                onRemove();
+                // 第一次点只是「待确认」：顺手把「确认删除」提示弹出来，用户才知道要再点一次
+                if (!removeArmed) showQvBtnTip(e.currentTarget, t('queueVault.panel.removeConfirm'));
+              },
+            }),
+          ),
+        ),
+        expanded && images.length > 1
+          ? h('div', { className: `${NS}-qv-item-imgs` },
+            images.slice(1).map((a, i) => h(QvThumb, {
+              key: (a && a.attachmentId) || `img-${i + 1}`,
+              image: a,
+              readImage,
+              onPreview,
+            })))
+          : null,
+      );
+    }
+
+    function QueueVault({ useProjection, sessionId, submitQueue, readImage, refreshProjections, reorderQueue, canReorder, sessionService, sourceFace, readTranscript, getConversation, getInputActions }) {
+      const enabled = usePref(PREF_KEYS.queueVault, true);
+      const inbox = typeof useProjection === 'function' ? useProjection('inbox') : null;
+      const rows = inbox && Array.isArray(inbox['next-turn']) ? inbox['next-turn'] : [];
+      const [vault, setVault] = useState(() => readVault(sessionId));
+      // 琥珀提醒必须连续稳定 600ms 才亮：删除/消费时投影先变、快照 250ms 后才跟上，
+      // 中间 pending 会短暂 >0，不能让它闪出一块白底黄字。
+      const [alertVisible, setAlertVisible] = useState(false);
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState(false);
+      // 队列为空时的二次确认：放回后第一条会立即开跑，先让用户点头。
+      // null / {kind:'all'} / {kind:'one', id}
+      const [confirmAction, setConfirmAction] = useState(null);
+      // 清单浮层：chip 点开才渲染，贴在提醒条上方（portal 到 body，避免被输入区裁切）
+      const [panelOpen, setPanelOpen] = useState(false);
+      const [panelStyle, setPanelStyle] = useState(null);
+      // 长文本逐条展开（存 id，列表变动后不串行）
+      const [expanded, setExpanded] = useState(() => new Set());
+      // 单条放回时正在放的那条（用于按钮转圈），全部放回时为 '__all__'
+      const [busyId, setBusyId] = useState(null);
+      // 图片大图预览（data URL）
+      const [preview, setPreview] = useState(null);
+      // 单条删除的两段式确认（存待确认的 item.id，2.6s 后自动复原）
+      const [removeArm, setRemoveArm] = useState(null);
+      const chipRef = useRef(null);
+      const panelRef = useRef(null);
+      // 本组件生命周期内是否见过非空投影：用来区分「本地把队列消费完了」和
+      // 「重启后 cold session 投影还没加载」——后者绝不能把保险箱清空。
+      const sawRows = useRef(false);
+      // 本轮见过的每条 live 消息（id/rpcId/指纹）：区分「曾出现、后被消费/手动删除」
+      // 和「重启丢失、从未出现」。只有前者才允许离开快照；后者必须一直保留，
+      // 直到用户点忽略（×）或放回成功——发新消息入队绝不能把丢失条目冲掉。
+      const seenRef = useRef({ ids: new Set(), keys: new Set() });
+      const lastWrite = useRef('');
+      // 放回流程里要读「最新」投影，不能闭包捕获渲染时的旧 rows
+      const rowsRef = useRef(rows);
+      rowsRef.current = rows;
+      const busyRef = useRef(false);
+      // 分叉用到的能力/最新值：走 ref 取，effect 里永远拿到最新，不受闭包滞后影响
+      const sessionServiceRef = useRef(sessionService);
+      sessionServiceRef.current = sessionService;
+      const readImageRef = useRef(readImage);
+      readImageRef.current = readImage;
+      const sourceFaceRef = useRef(sourceFace);
+      sourceFaceRef.current = sourceFace;
+      const reorderQueueRef = useRef(reorderQueue);
+      reorderQueueRef.current = reorderQueue;
+
+      // 轻提示挂 body，2.6s 自动消失；用于分叉失败/已消费等一次性反馈（成功不打扰）
+      const flashTip = (anchor, text, tone) => {
+        if (typeof document === 'undefined' || !anchor) return;
+        const el = document.createElement('div');
+        el.className = `${NS}-qv-flash`;
+        if (tone) el.setAttribute('data-tone', tone);
+        el.textContent = text;
+        document.body.appendChild(el);
+        try {
+          const r = anchor.getBoundingClientRect();
+          const w = el.offsetWidth;
+          const hgt = el.offsetHeight;
+          const maxLeft = (window.innerWidth || 1024) - w - 8;
+          const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, maxLeft));
+          let top = r.top - hgt - 8;
+          if (top < 8) top = r.bottom + 8;
+          el.style.left = `${left}px`;
+          el.style.top = `${top}px`;
+        } catch (_) { /* 定位失败也不影响提示出现 */ }
+        setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2600);
+      };
+
+      // 当前会话这一轮是否正在跑（读宿主快照）。提前定义，供 stop 触发/立即运行/放回按钮复用。
+      const isRunningNow = () => {
+        try {
+          const svc = sessionService && sessionService();
+          const binding = svc && typeof svc.binding === 'function' ? svc.binding(sessionId) : null;
+          const snap = binding && binding.session && typeof binding.session.getSnapshot === 'function'
+            ? binding.session.getSnapshot()
+            : null;
+          return !!(snap && snap.running);
+        } catch (_) { return false; }
+      };
+
+      // ---- 会话队列：取回重编辑 / 立即运行 / 停止后自动发第一条（A/B/C）----
+      const pullBackOn = usePref(PREF_KEYS.queuePullBack, true);
+      const runNowOn = usePref(PREF_KEYS.queueRunNow, true);
+      const autoSendOnStop = usePref(PREF_KEYS.queueAutoSendOnStop, true);
+      const submitQueueRef = useRef(submitQueue);
+      submitQueueRef.current = submitQueue;
+      const getConversationRef = useRef(getConversation);
+      getConversationRef.current = getConversation;
+      const getInputActionsRef = useRef(getInputActions);
+      getInputActionsRef.current = getInputActions;
+      const prevRunningRef = useRef(false);
+      const autoStopTimerRef = useRef(0);
+
+      const insertTextFallback = (text) => {
+        if (!text || typeof document === 'undefined') return false;
+        try {
+          const el = document.querySelector('[contenteditable="true"]');
+          if (!el) return false;
+          try { el.focus(); } catch (_) {}
+          try { if (document.execCommand('insertText', false, text)) return true; } catch (_) {}
+          el.textContent = `${el.textContent || ''}${text}`;
+          el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+          return true;
+        } catch (_) { return false; }
+      };
+
+      const freshRowsNow = () => {
+        const svc = typeof sessionServiceRef.current === 'function' ? sessionServiceRef.current() : null;
+        const binding = svc && typeof svc.binding === 'function' ? svc.binding(sessionId) : null;
+        const s = binding && binding.session;
+        try {
+          const p = s && s.projections;
+          const faceProj = p && typeof p.faceOf === 'function' ? p.faceOf('inbox') : null;
+          const snap = faceProj && typeof faceProj.getSnapshot === 'function' ? faceProj.getSnapshot() : null;
+          if (snap && Array.isArray(snap['next-turn'])) return snap['next-turn'];
+        } catch (_) {}
+        return null;
+      };
+
+      // 读出指定下标的消息内容（先读、再删、再按序重发）——删会 retire 附件，必须前后有序
+      const performResume = async (indices, rowsSnapshot) => {
+        const base = Array.isArray(rowsSnapshot) ? rowsSnapshot : (freshRowsNow() || rowsRef.current || []);
+        if (!base.length) return { ok: false, reason: 'empty' };
+        const order = Array.from(new Set((indices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < base.length)));
+        if (!order.length) return { ok: false, reason: 'empty' };
+        const contents = [];
+        for (const i of order) {
+          try { contents.push({ content: await queueContentOf(vaultItemOf(base[i], i), readImageRef.current) }); }
+          catch (_) { contents.push({ content: null }); }
+        }
+        const src = typeof sourceFaceRef.current === 'function' ? sourceFaceRef.current() : null;
+        if (src && typeof src.updateQueue === 'function') {
+          for (const row of base) {
+            if (!row || !row.id) continue;
+            try { await src.updateQueue(row.id, { kind: 'remove' }); } catch (_) {}
+          }
+        }
+        let sent = 0;
+        let failed = 0;
+        for (const c of contents) {
+          if (!c.content || !c.content.length) { failed += 1; continue; }
+          try {
+            const res = await submitQueueRef.current(c.content, 'queue');
+            if (res && res.ok === false) throw new Error('rejected');
+            sent += 1;
+          } catch (_) { failed += 1; }
+        }
+        return { ok: sent > 0, sent, failed };
+      };
+
+      const autoResumeIfStopped = () => {
+        if (!autoSendOnStop) return;
+        if (isRunningNow()) return;
+        clearTimeout(autoStopTimerRef.current);
+        autoStopTimerRef.current = setTimeout(async () => {
+          try {
+            if (isRunningNow()) return;
+            const rowsNow = freshRowsNow() || rowsRef.current || [];
+            if (!rowsNow.length) return;
+            await performResume(rowsNow.map((_, i) => i), rowsNow);
+          } catch (_) {}
+        }, 500);
+      };
+      const autoResumeRef = useRef(autoResumeIfStopped);
+      autoResumeRef.current = autoResumeIfStopped;
+
+      const pullIntoComposer = async (item) => {
+        const conv = typeof getConversationRef.current === 'function' ? getConversationRef.current() : null;
+        const actions = typeof getInputActionsRef.current === 'function' ? getInputActionsRef.current() : null;
+        const content = await queueContentOf(item, readImageRef.current);
+        const text = (item && item.text ? item.text : '').trim();
+        const files = [];
+        for (const blk of content) {
+          if (!blk || blk.type !== 'image' || !blk.data) continue;
+          try {
+            const bin = atob(blk.data);
+            const bytes = new Uint8Array(bin.length);
+            for (let k = 0; k < bin.length; k += 1) bytes[k] = bin.charCodeAt(k);
+            files.push(new File([bytes], blk.name || `image-${files.length + 1}.png`, { type: blk.mediaType || 'image/png' }));
+          } catch (_) {}
+        }
+        let added = 0;
+        if (files.length && conv && typeof conv.createDrafts === 'function' && actions && typeof actions.addAttachments === 'function') {
+          try {
+            const descs = conv.createDrafts(sessionId, files, false) || [];
+            const ids = descs.map((d) => d && d.id).filter(Boolean);
+            if (ids.length) { actions.addAttachments(ids); added = ids.length; }
+          } catch (_) {}
+        }
+        if (text) {
+          let ok = false;
+          if (actions && typeof actions.insertText === 'function') {
+            try {
+              const span = typeof actions.captureInsertion === 'function' ? actions.captureInsertion() : undefined;
+              actions.insertText(text, span);
+              ok = true;
+            } catch (_) { ok = false; }
+          }
+          if (!ok) insertTextFallback(text);
+        }
+        return { hadText: !!text, images: added };
+      };
+
+      // 跟踪本会话运行状态：只在 true→false（真正停止）时触发「停止后自动发第一条」
+      useEffect(() => {
+        if (!sessionId || typeof sessionService !== 'function') return undefined;
+        const svc = sessionService();
+        const binding = svc && typeof svc.binding === 'function' ? svc.binding(sessionId) : null;
+        const session = binding && binding.session;
+        if (!session || typeof session.getSnapshot !== 'function') return undefined;
+        const read = () => { try { const s = session.getSnapshot(); return !!(s && s.running); } catch (_) { return false; } };
+        prevRunningRef.current = read();
+        const check = () => {
+          const now = read();
+          const was = prevRunningRef.current;
+          if (now === was) return;
+          prevRunningRef.current = now;
+          if (was && !now && autoResumeRef.current) autoResumeRef.current();
+        };
+        let unsub = null;
+        try { if (typeof session.subscribe === 'function') unsub = session.subscribe(check); } catch (_) {}
+        const iv = setInterval(check, 600);
+        return () => { if (typeof unsub === 'function') { try { unsub(); } catch (_) {} } clearInterval(iv); };
+      }, [sessionId]);
+
+      // 给队列行注入 ↺ 取回 / ▶ 立即运行 两个按钮（与 ⑂ 分叉、🛡 盾牌 同款插件式注入）
+      useEffect(() => {
+        const pullAttr = `data-${NS}-qv-pull`;
+        const runAttr = `data-${NS}-qv-run`;
+        const liveCount = rows.length;
+        const clearExtras = () => {
+          if (typeof document === 'undefined') return;
+          for (const sel of [`[${pullAttr}]`, `[${runAttr}]`]) {
+            for (const node of Array.from(document.querySelectorAll(sel))) {
+              if (node.parentNode) node.parentNode.removeChild(node);
+            }
+          }
+          // 恢复被我们隐藏的宿主原生「编辑」按钮（关闭取回时）
+          for (const node of Array.from(document.querySelectorAll(`[data-${NS}-qv-hidenedit]`))) {
+            if (node instanceof HTMLElement) {
+              node.style.display = '';
+              node.removeAttribute(`data-${NS}-qv-hidenedit`);
+            }
+          }
+        };
+        if (!sessionId || liveCount === 0 || (!pullBackOn && !runNowOn) || typeof document === 'undefined') {
+          clearExtras();
+          return undefined;
+        }
+        const rowIndexAt = (li, list) => {
+          let idx = -1;
+          let n = 0;
+          for (const child of Array.from(list.children)) {
+            if (!(child instanceof HTMLElement) || child.hasAttribute('data-submission-echo')) continue;
+            if (child === li) { idx = n; break; }
+            n += 1;
+          }
+          return idx;
+        };
+        const runPull = async (li) => {
+          const list = li.parentElement;
+          if (!list) return;
+          const idx = rowIndexAt(li, list);
+          const row = idx >= 0 ? (rowsRef.current || [])[idx] : null;
+          if (!row) { flashTip(li, t('queueVault.pullBack.gone'), 'warn'); return; }
+          const item = vaultItemOf(row, idx);
+          if (!(item && ((item.text && item.text.trim()) || (item.images && item.images.length)))) {
+            flashTip(li, t('queueVault.pullBack.none'), 'warn');
+            return;
+          }
+          const actions = typeof getInputActionsRef.current === 'function' ? getInputActionsRef.current() : null;
+          const conv = typeof getConversationRef.current === 'function' ? getConversationRef.current() : null;
+          if ((!actions || typeof actions.insertText !== 'function') && !conv) {
+            flashTip(li, t('queueVault.pullBack.unavailable'), 'error');
+            return;
+          }
+          try {
+            await pullIntoComposer(item);
+            const src = typeof sourceFaceRef.current === 'function' ? sourceFaceRef.current() : null;
+            let removed = true;
+            if (src && typeof src.updateQueue === 'function') {
+              const res = await src.updateQueue(row.id, { kind: 'remove' });
+              if (res && res.ok === false) {
+                const code = res.error && res.error.code;
+                if (code !== 'session/queue-item-not-found') removed = false;
+              }
+            } else {
+              removed = false;
+            }
+            flashTip(li, t(removed ? 'queueVault.pullBack.done' : 'queueVault.pullBack.partial'), removed ? null : 'warn');
+          } catch (err) {
+            console.warn(LOG, 'queue pull-back failed:', String((err && err.message) || err || ''));
+            flashTip(li, t('queueVault.pullBack.failed'), 'error');
+          }
+        };
+        const runNowClick = async (li) => {
+          if (isRunningNow()) { flashTip(li, t('queueVault.runNow.running'), 'warn'); return; }
+          const list = li.parentElement;
+          if (!list) return;
+          const idx = rowIndexAt(li, list);
+          const base = (rowsRef.current || []).slice();
+          const row = idx >= 0 ? base[idx] : null;
+          if (!row) { flashTip(li, t('queueVault.runNow.gone'), 'warn'); return; }
+          const order = [idx];
+          for (let i = 0; i < base.length; i += 1) if (i !== idx) order.push(i);
+          try {
+            const res = await performResume(order, base);
+            flashTip(li, t(res && res.ok ? 'queueVault.runNow.done' : 'queueVault.runNow.failed'), res && res.ok ? null : 'error');
+          } catch (err) {
+            console.warn(LOG, 'queue run-now failed:', String((err && err.message) || err || ''));
+            flashTip(li, t('queueVault.runNow.failed'), 'error');
+          }
+        };
+        const playSvg = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
+        const pullSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>';
+        const makeBtn = (attr, cls, tipKey, glyph, onClick) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `${NS}-${cls}`;
+          btn.setAttribute(attr, '');
+          const tip = t(tipKey);
+          btn.setAttribute('aria-label', tip);
+          btn.innerHTML = `<span class="${NS}-${cls}-glyph" aria-hidden="true">${glyph}</span>`;
+          btn.addEventListener('mouseenter', () => showQvBtnTip(btn, tip));
+          btn.addEventListener('mouseleave', hideQvBtnTip);
+          btn.addEventListener('focus', () => showQvBtnTip(btn, tip));
+          btn.addEventListener('blur', hideQvBtnTip);
+          btn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); void onClick(); });
+          return btn;
+        };
+        const sync = () => {
+          const docks = document.querySelectorAll('[data-queue-dock]');
+          for (const dock of Array.from(docks)) {
+            const list = dock.querySelector('ul');
+            if (!list) continue;
+            let seen = 0;
+            for (const li of Array.from(list.children)) {
+              if (!(li instanceof HTMLElement) || li.hasAttribute('data-submission-echo')) continue;
+              if (seen >= liveCount) break;
+              seen += 1;
+              const actions = li.lastElementChild;
+              if (!actions || actions.tagName !== 'DIV') continue;
+              const buttons = actions.querySelectorAll('button');
+              if (buttons.length < 3) continue;
+              // 取回功能开启时：隐藏宿主原生「编辑」按钮（由我们的 ↺ 取回取代）。
+              // 只 display:none 不删除 DOM，保持 buttons 数量与宿主结构；关闭取回时在 clearExtras 恢复。
+              if (pullBackOn) {
+                const natives = Array.from(buttons).filter((b) => !Array.from(b.attributes).some((a) => a.name.indexOf(`data-${NS}`) === 0));
+                const editBtn = natives.length >= 3 ? natives[0] : null;
+                if (editBtn && !editBtn.hasAttribute(`data-${NS}-qv-hidenedit`)) {
+                  editBtn.setAttribute(`data-${NS}-qv-hidenedit`, '');
+                  editBtn.style.display = 'none';
+                }
+              }
+              if (runNowOn && !actions.querySelector(`[${runAttr}]`)) {
+                insertQvAction(actions, makeBtn(runAttr, 'qv-run', 'queueVault.runNow.tip', playSvg, () => runNowClick(li)), 'run');
+              }
+              if (pullBackOn && !actions.querySelector(`[${pullAttr}]`)) {
+                insertQvAction(actions, makeBtn(pullAttr, 'qv-pull', 'queueVault.pullBack.tip', pullSvg, () => runPull(li)), 'pull');
+              }
+            }
+          }
+        };
+        let frame = 0;
+        const schedule = () => { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; sync(); }); };
+        sync();
+        const obs = new MutationObserver(schedule);
+        obs.observe(document.body, { childList: true, subtree: true });
+        return () => { obs.disconnect(); if (frame) cancelAnimationFrame(frame); clearExtras(); };
+      }, [sessionId, rows.length, pullBackOn, runNowOn]);
+
+      // 拖拽排序：每行最左注入「六点把手」，按住拖动整行，松手调 host 半 reorderQueue 原子重排。
+      // 仅当 canReorder（宿主已提供 reorderQueue）且队列 >1 条时生效；否则完全不注入（优雅缺席）。
+      useEffect(() => {
+        if (!canReorder || typeof document === 'undefined') return undefined;
+        const gripAttr = `data-${NS}-qv-grip`;
+        const liveCount = rows.length;
+        const clearGrips = () => {
+          for (const node of Array.from(document.querySelectorAll(`[${gripAttr}]`))) {
+            if (node.parentNode) node.parentNode.removeChild(node);
+          }
+        };
+        if (!sessionId || liveCount < 2) { clearGrips(); return undefined; }
+        const rowsNowIds = () => (rowsRef.current || []).map((r) => r && r.id).filter(Boolean);
+        const liveLis = (list) => {
+          const out = [];
+          for (const child of Array.from(list.children)) {
+            if (!(child instanceof HTMLElement)) continue;
+            if (child.tagName !== 'LI') continue; // 仅真实队列行；排除拖拽时临时插入的 drop-line 等
+            if (child.hasAttribute('data-submission-echo')) continue;
+            out.push(child);
+          }
+          return out;
+        };
+        let drag = null;
+        const cleanupDrag = () => {
+          if (drag) {
+            try { window.removeEventListener('pointermove', drag.onMove, true); } catch (_) {}
+            try { window.removeEventListener('pointerup', drag.onUp, true); } catch (_) {}
+            try { window.removeEventListener('pointercancel', drag.onCancel, true); } catch (_) {}
+            if (drag.ghost && drag.ghost.parentNode) drag.ghost.parentNode.removeChild(drag.ghost);
+            if (drag.line && drag.line.parentNode) drag.line.parentNode.removeChild(drag.line);
+            // 注意：源行半透明态记在 drag.li 上（不是 drag.origin）——之前写成 drag.origin 是 bug，
+            // 导致拖动后整行停留在 opacity:.32「发灰」且只能重开会话才恢复。这里按 li 清。
+            try { drag.li?.classList.remove(`${NS}-qv-drag-origin`); } catch (_) {}
+            if (drag.list && drag.listPos !== null) { try { drag.list.style.position = drag.listPos; } catch (_) {} }
+            try { document.body.style.userSelect = drag.userSelect || ''; } catch (_) {}
+            drag = null;
+          }
+          // 兜底清扫：任何残留的拖动痕迹（半透明源行 / 幽灵副本 / 落点线）都清掉，杜绝「拖动后发灰」。
+          try {
+            for (const el of Array.from(document.querySelectorAll(`.${NS}-qv-drag-origin`))) el.classList.remove(`${NS}-qv-drag-origin`);
+            for (const el of Array.from(document.querySelectorAll(`.${NS}-qv-drag-ghost, .${NS}-qv-drop-line`))) { if (el.parentNode) el.parentNode.removeChild(el); }
+          } catch (_) {}
+        };
+        const commitDrop = async (st) => {
+          const ids = st.ids.slice();
+          const movedId = ids[st.fromIdx];
+          if (!movedId) return;
+          const without = ids.slice();
+          without.splice(st.fromIdx, 1);
+          let pos = st.lastInsert;
+          if (st.lastInsert > st.fromIdx) pos -= 1;
+          if (pos < 0) pos = 0;
+          if (pos > without.length) pos = without.length;
+          without.splice(pos, 0, movedId);
+          if (without.join('|') === ids.join('|')) return;
+          const anchorEl = st.list;
+          try {
+            const res = await (typeof reorderQueueRef.current === 'function' ? reorderQueueRef.current(without) : null);
+            if (res && res.ok === false) flashTip(anchorEl, t('queueVault.drag.failed'), 'error');
+          } catch (err) {
+            console.warn(LOG, 'queue reorder failed:', String((err && err.message) || err || ''));
+            flashTip(anchorEl, t('queueVault.drag.failed'), 'error');
+          }
+        };
+        const beginDrag = (ev, li, list) => {
+          if (drag) return;
+          const ids = rowsNowIds();
+          const lis = liveLis(list);
+          if (lis.length !== ids.length || lis.length < 2) return;
+          const fromIdx = lis.indexOf(li);
+          if (fromIdx < 0) return;
+          const rect = li.getBoundingClientRect();
+          const startY = ev.clientY;
+          const ghost = li.cloneNode(true);
+          ghost.classList.add(`${NS}-qv-drag-ghost`);
+          ghost.classList.remove(`${NS}-qv-drag-origin`);
+          ghost.style.left = `${rect.left}px`;
+          ghost.style.top = `${rect.top}px`;
+          ghost.style.width = `${rect.width}px`;
+          document.body.appendChild(ghost);
+          li.classList.add(`${NS}-qv-drag-origin`);
+          let listPos = null;
+          try {
+            if (getComputedStyle(list).position === 'static') { listPos = list.style.position || ''; list.style.position = 'relative'; }
+          } catch (_) {}
+          const line = document.createElement('div');
+          line.className = `${NS}-qv-drop-line`;
+          list.appendChild(line);
+          const updateDrop = (clientY) => {
+            const lineRect = list.getBoundingClientRect();
+            let insert = lis.length;
+            for (let i = 0; i < lis.length; i += 1) {
+              const r = lis[i].getBoundingClientRect();
+              if (clientY < r.top + r.height / 2) { insert = i; break; }
+            }
+            state.lastInsert = insert;
+            let y;
+            if (insert <= 0) y = lis[0].getBoundingClientRect().top;
+            else if (insert >= lis.length) y = lis[lis.length - 1].getBoundingClientRect().bottom;
+            else y = (lis[insert - 1].getBoundingClientRect().bottom + lis[insert].getBoundingClientRect().top) / 2;
+            line.style.top = `${Math.max(0, y - lineRect.top)}px`;
+          };
+          const state = {
+            fromIdx, startY, list, li, ghost, line, ids, listPos,
+            userSelect: (document.body.style && document.body.style.userSelect) || '',
+            lastInsert: fromIdx, moved: false, onMove: null, onUp: null, onCancel: null,
+          };
+          updateDrop(ev.clientY);
+          state.onMove = (me) => {
+            me.preventDefault();
+            if (!state.moved && Math.abs(me.clientY - startY) < 3) return;
+            state.moved = true;
+            try { document.body.style.userSelect = 'none'; } catch (_) {}
+            ghost.style.top = `${rect.top + (me.clientY - startY)}px`;
+            updateDrop(me.clientY);
+          };
+          state.onUp = () => { const st = state; cleanupDrag(); if (st.moved) void commitDrop(st); };
+          state.onCancel = () => { cleanupDrag(); };
+          window.addEventListener('pointermove', state.onMove, true);
+          window.addEventListener('pointerup', state.onUp, true);
+          window.addEventListener('pointercancel', state.onCancel, true);
+          drag = state;
+        };
+        const buildGrip = (li, list) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `${NS}-qv-grip`;
+          btn.setAttribute(gripAttr, '');
+          const tip = t('queueVault.drag.tip');
+          btn.setAttribute('aria-label', tip);
+          btn.setAttribute('title', tip);
+          btn.innerHTML = `<span class="${NS}-qv-grip-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>`;
+          btn.addEventListener('pointerdown', (ev) => {
+            if (typeof ev.button === 'number' && ev.button !== 0) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            beginDrag(ev, li, list);
+          });
+          btn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); });
+          return btn;
+        };
+        const sync = () => {
+          for (const dock of Array.from(document.querySelectorAll('[data-queue-dock]'))) {
+            const list = dock.querySelector('ul');
+            if (!list) continue;
+            const lis = liveLis(list);
+            if (lis.length < 2) continue;
+            for (const li of lis) {
+              if (li.querySelector(`[${gripAttr}]`)) continue;
+              li.insertBefore(buildGrip(li, list), li.firstChild);
+            }
+          }
+        };
+        let frame = 0;
+        const schedule = () => { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; sync(); }); };
+        sync();
+        const obs = new MutationObserver(schedule);
+        obs.observe(document.body, { childList: true, subtree: true });
+        return () => { obs.disconnect(); if (frame) cancelAnimationFrame(frame); cleanupDrag(); clearGrips(); };
+      }, [sessionId, rows.length, canReorder]);
+
+      useEffect(() => {
+        // 切会话：重读该会话自己的快照，收起提醒，不残留上一个会话的状态
+        setVault(readVault(sessionId));
+        setAlertVisible(false);
+        setBusy(false);
+        setError(false);
+        busyRef.current = false;
+        sawRows.current = false;
+        seenRef.current = { ids: new Set(), keys: new Set() };
+        lastWrite.current = '';
+        setConfirmAction(null);
+        setPanelOpen(false);
+        setPanelStyle(null);
+        setExpanded(new Set());
+        setBusyId(null);
+        setPreview(null);
+        setRemoveArm(null);
+      }, [sessionId]);
+
+      // 删除是两段式：点一下进入「确认删除」，4s 内没再点就自动复原，防误删。
+      useEffect(() => {
+        if (!removeArm) return undefined;
+        const timer = setTimeout(() => { setRemoveArm(null); hideQvBtnTip(); }, 4000);
+        return () => clearTimeout(timer);
+      }, [removeArm]);
+
+      // 自绘 tooltip 挂 body，只靠图标 onMouseLeave 收；一旦图标随面板一起卸载
+      // （删到空 / 点外部 / Esc / 关清单），mouseleave 不再触发，提示就会僵在屏幕上。
+      // 这里兜底：任意 pointerdown / 滚动 / 缩放 / 组件卸载都收掉它。
+      useEffect(() => {
+        if (typeof document === 'undefined') return undefined;
+        const hide = () => hideQvBtnTip();
+        document.addEventListener('pointerdown', hide, true);
+        window.addEventListener('scroll', hide, true);
+        window.addEventListener('resize', hide);
+        return () => {
+          document.removeEventListener('pointerdown', hide, true);
+          window.removeEventListener('scroll', hide, true);
+          window.removeEventListener('resize', hide);
+          hide();
+        };
+      }, []);
+      // 面板关闭 / 提醒消失时也收掉（覆盖 Esc、放回成功后面板异步消失等无 pointerdown 的路径）。
+      // 同时复位待确认态：否则关清单再打开时 removeArm 还留着，第一下就会直接删掉（比要两下更危险）。
+      useEffect(() => {
+        if (!panelOpen) setRemoveArm(null);
+        if (!panelOpen || !alertVisible) hideQvBtnTip();
+      }, [panelOpen, alertVisible]);
+
+      // 清单打开时：按提醒条位置摆放（贴上方、右缘钳进视口），窗口变化时重算。
+      useEffect(() => {
+        if (!panelOpen) return undefined;
+        const place = () => {
+          const el = chipRef.current;
+          if (!el || typeof window === 'undefined') return;
+          const r = el.getBoundingClientRect();
+          const vw = (typeof document !== 'undefined' && document.documentElement.clientWidth)
+            || window.innerWidth || 1024;
+          // 宽度取输入框（提醒条所在 dock 行）宽度的 60%
+          const hostEl = el.parentElement || el;
+          const hostRect = hostEl.getBoundingClientRect();
+          const hostW = Math.round(hostRect.width) || Math.round(r.width) || 480;
+          const width = Math.max(260, Math.min(Math.round(hostW * 0.6), vw - 16));
+          // 左缘对齐输入框卡片左缘（dock 行比卡片再内缩 8px）
+          const left = Math.max(8, Math.min(hostRect.left - 8, vw - width - 8));
+          // 原地展开：底边压到「输入框卡片」上边缘上方 6px（此前贴的是提醒条，离输入框还隔着一整行），
+          // 展开时药丸隐藏，避免两个框同时出现。
+          const composerEl = qvComposerCardFor(r);
+          const anchorTop = composerEl ? composerEl.getBoundingClientRect().top : r.top;
+          const gap = 6;
+          const bottom = Math.max(8, (window.innerHeight || 768) - anchorTop + gap);
+          const maxHeight = Math.max(160, anchorTop - gap - 8);
+          setPanelStyle({ left, bottom, width, maxHeight });
+        };
+        place();
+        window.addEventListener('resize', place);
+        window.addEventListener('scroll', place, true);
+        return () => {
+          window.removeEventListener('resize', place);
+          window.removeEventListener('scroll', place, true);
+        };
+      }, [panelOpen]);
+
+      // 点面板/提醒条以外关闭；Esc 先收确认、再收清单、最后收大图。
+      useEffect(() => {
+        if (!panelOpen) return undefined;
+        const onDown = (e) => {
+          const p = panelRef.current;
+          const c = chipRef.current;
+          if (p && p.contains(e.target)) return;
+          if (c && c.contains(e.target)) return; // 提醒条自己负责开合
+          setPanelOpen(false);
+          setConfirmAction(null);
+        };
+        document.addEventListener('pointerdown', onDown, true);
+        return () => document.removeEventListener('pointerdown', onDown, true);
+      }, [panelOpen]);
+
+      useEffect(() => {
+        if (!panelOpen && !preview) return undefined;
+        const onKey = (e) => {
+          if (!e || e.key !== 'Escape') return;
+          if (preview) { setPreview(null); return; }
+          if (confirmAction) { setConfirmAction(null); return; }
+          setPanelOpen(false);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [panelOpen, preview, confirmAction]);
+
+      useEffect(() => {
+        if (!enabled || !sessionId) return undefined;
+        const hasRows = rows.length > 0;
+        if (hasRows) {
+          // 「见过」要同步记账，不等 250ms：消息可能在写回定时器到期前就被
+          // 删掉/消费掉，那时 cleanup 会取消定时器，漏记会把已删消息当
+          // 「从未出现」永久留在快照里造成误报。
+          const live = liveIndex(rows);
+          for (const id of live.ids) seenRef.current.ids.add(id);
+          for (const key of live.keys) seenRef.current.keys.add(key);
+          sawRows.current = true;
+        }
+        const timer = setTimeout(() => {
+          if (hasRows) {
+            const items = rows.map(vaultItemOf).filter(Boolean);
+            // 合并写回，绝不整体覆盖：旧快照里「从未在本轮出现过」的条目
+            // （重启丢失的保护消息）必须留着，发新消息入队不能把它冲掉。
+            const nowKeys = new Set(items.map(queueFingerprint));
+            const carried = readVaultItems(sessionId).filter((it) =>
+              !nowKeys.has(queueFingerprint(it)) && !seenHasItem(seenRef.current, it));
+            const next = { v: QUEUE_VAULT_VERSION, items: [...items, ...carried] };
+            const serialized = JSON.stringify(next);
+            // 内容指纹没变就不 setState，避免 projection 引用抖动引发写回循环
+            if (serialized !== lastWrite.current) {
+              lastWrite.current = serialized;
+              writeVault(sessionId, next);
+              setVault(next);
+            }
+          } else if (sawRows.current) {
+            // 队列被消费空/手动清空：只移除「曾出现过」的条目；重启丢失且从未
+            // 出现过的继续留在快照里，琥珀提醒不消失，用户随时可放回。
+            const kept = readVaultItems(sessionId)
+              .filter((it) => !seenHasItem(seenRef.current, it));
+            if (kept.length) {
+              const next = { v: QUEUE_VAULT_VERSION, items: kept };
+              const serialized = JSON.stringify(next);
+              if (serialized !== lastWrite.current) {
+                lastWrite.current = serialized;
+                writeVault(sessionId, next);
+                setVault(next);
+              }
+            } else {
+              // 本地确实把队列消费空了 → 保险箱同步清空，避免下次误报
+              writeVault(sessionId, null);
+              setVault(null);
+              sawRows.current = false;
+              lastWrite.current = '';
+            }
+          }
+        }, 250);
+        return () => clearTimeout(timer);
+      }, [enabled, sessionId, rows]);
+
+      // 重启/刷新边界核对：快照里「投影里没有」的条目，如果该会话已发送的用户消息
+      // 历史里已有同文本记录，说明它其实早已发出（只是重启那一刻恰好被消费/投递），
+      // 从快照里划掉，避免重启后误报「可放回」。真实丢失（从未发出）历史里没有对应
+      // 记录，继续保留、提醒照旧。判定只针对「投影里缺」的条目，动不到仍在队列里的。
+      useEffect(() => {
+        if (!enabled || !sessionId) return undefined;
+        let cancelled = false;
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+        // 直接读宿主 inbox 投影的最新快照，不依赖渲染时的旧 rows 闭包
+        const freshRows = () => {
+          try {
+            const svc = sessionService && sessionService();
+            const binding = svc && typeof svc.binding === 'function' ? svc.binding(sessionId) : null;
+            const inbox = binding && binding.session && binding.session.projections
+              ? binding.session.projections.faceOf('inbox').getSnapshot()
+              : null;
+            return inbox && Array.isArray(inbox['next-turn']) ? inbox['next-turn'] : [];
+          } catch (_) {
+            return [];
+          }
+        };
+        const run = async () => {
+          // 冷启动时投影/事件历史都要等宿主回流，轮询几次拿到发送历史再核对
+          for (let i = 0; i < 10 && !cancelled; i++) {
+            let texts = [];
+            try { texts = typeof readTranscript === 'function' ? readTranscript() : []; } catch (_) { texts = []; }
+            const sent = new Set(texts.map(norm).filter(Boolean));
+            if (sent.size) {
+              const cur = readVaultItems(sessionId);
+              if (cur.length) {
+                const lost = missingItems(cur, freshRows());
+                const hit = lost.filter((it) => sent.has(norm(it.text)));
+                if (hit.length) {
+                  const drop = new Set(hit.map((it) => it.id));
+                  const rest = readVaultItems(sessionId).filter((it) => !drop.has(it.id));
+                  const next = rest.length ? { v: QUEUE_VAULT_VERSION, items: rest } : null;
+                  writeVault(sessionId, next);
+                  lastWrite.current = JSON.stringify(next || {});
+                  setVault(next);
+                }
+              }
+              return; // 已拿到发送历史并核对完毕
+            }
+            await sleep(250);
+          }
+        };
+        run();
+        return () => { cancelled = true; };
+      }, [enabled, sessionId]);
+
+      // 保护标记不常驻左侧：把盾牌插到官方队列每条消息「编辑」按钮的左边，
+      // 悬浮提示该条已被保护。副作用绑定当前会话组件实例，切会话 / 关开关 /
+      // 队列清空 / 卸载时清干净，绝不给别的会话留残留标记。
+      useEffect(() => {
+        const markAttr = `data-${NS}-qv-mark`;
+        let tipEl = null;
+        const hideTip = () => {
+          if (tipEl && tipEl.parentNode) tipEl.parentNode.removeChild(tipEl);
+          tipEl = null;
+        };
+        const clearMarks = () => {
+          hideTip();
+          if (typeof document === 'undefined') return;
+          for (const node of Array.from(document.querySelectorAll(`[${markAttr}]`))) {
+            if (node.parentNode) node.parentNode.removeChild(node);
+          }
+        };
+        const liveCount = rows.length;
+        if (!enabled || !sessionId || liveCount === 0 || typeof document === 'undefined') {
+          clearMarks();
+          return undefined;
+        }
+        const tip = t('queueVault.mark.tip');
+        // 自绘 tooltip 挂 body，hover 立即出现（原生 title 要等 1~2 秒）；不受队列行 overflow 裁切。
+        const showTip = (mark) => {
+          hideTip();
+          const el = document.createElement('div');
+          el.className = `${NS}-qv-tip`;
+          el.setAttribute('role', 'tooltip');
+          el.textContent = tip;
+          document.body.appendChild(el);
+          const r = mark.getBoundingClientRect();
+          const w = el.offsetWidth;
+          const hgt = el.offsetHeight;
+          const maxLeft = (window.innerWidth || 1024) - w - 8;
+          let left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, maxLeft));
+          let top = r.top - hgt - 8;
+          if (top < 8) top = r.bottom + 8;
+          el.style.left = `${left}px`;
+          el.style.top = `${top}px`;
+          tipEl = el;
+        };
+        const shield =
+          '<svg viewBox="0 0 14 14" fill="none" aria-hidden="true">'
+          + '<path d="M7 1.2 11.8 3v3.7c0 3-2 5-4.8 6.1-2.8-1.1-4.8-3.1-4.8-6.1V3L7 1.2Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>'
+          + '<path d="m4.9 6.8 1.5 1.5 2.7-2.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>'
+          + '</svg>';
+        const sync = () => {
+          const docks = document.querySelectorAll('[data-queue-dock]');
+          for (const dock of Array.from(docks)) {
+            const list = dock.querySelector('ul');
+            if (!list) continue;
+            let seen = 0;
+            for (const li of Array.from(list.children)) {
+              // data-submission-echo 是本地乐观项，还没进 Host 队列/保险箱
+              if (!(li instanceof HTMLElement) || li.hasAttribute('data-submission-echo')) continue;
+              if (seen >= liveCount) break;
+              seen += 1;
+              // QueueDock 的 .actions 永远是 li 的最后一个子元素
+              const actions = li.lastElementChild;
+              if (!actions || actions.tagName !== 'DIV') continue;
+              const buttons = actions.querySelectorAll('button');
+              if (buttons.length < 3) continue; // 编辑态只有 保存/取消，别插
+              if (actions.querySelector(`[${markAttr}]`)) continue;
+              const mark = document.createElement('span');
+              mark.className = `${NS}-qv-mark`;
+              mark.setAttribute(markAttr, '');
+              mark.setAttribute('data-tip', tip);
+              mark.setAttribute('aria-label', tip);
+              mark.setAttribute('role', 'img');
+              mark.innerHTML = shield;
+              mark.addEventListener('mouseenter', () => showTip(mark));
+              mark.addEventListener('mouseleave', hideTip);
+              insertQvAction(actions, mark, 'mark');
+            }
+          }
+        };
+        let frame = 0;
+        const schedule = () => {
+          if (frame) return;
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            sync();
+          });
+        };
+        sync();
+        const obs = new MutationObserver(schedule);
+        obs.observe(document.body, { childList: true, subtree: true });
+        return () => {
+          obs.disconnect();
+          if (frame) cancelAnimationFrame(frame);
+          clearMarks();
+        };
+      }, [enabled, sessionId, rows.length]);
+
+      // 队列行「⑂ 分叉」：把某条排队消息另开一条新会话去跑（官方 fork 快照隔离，
+      // 切点=最近一个已完成 turn，天然不含进行中的半截），并从源队列删掉该条防双跑。
+      // DOM 注入方式与上面的保护盾一致：宿主 QueueDock 没有开放行级 slot，只能往每条
+      // 消息的 .actions 里插按钮。
+      useEffect(() => {
+        const forkAttr = `data-${NS}-qv-fork`;
+        const liveCount = rows.length;
+        const clearForks = () => {
+          if (typeof document === 'undefined') return;
+          for (const node of Array.from(document.querySelectorAll(`[${forkAttr}]`))) {
+            if (node.parentNode) node.parentNode.removeChild(node);
+          }
+        };
+        if (!sessionId || liveCount === 0 || typeof document === 'undefined') {
+          clearForks();
+          return undefined;
+        }
+        const tip = t('queueVault.fork.tip');
+
+        const runFork = async (li, btn) => {
+          if (btn.getAttribute('data-busy') === '1') return;
+          const list = li.parentElement;
+          if (!list) return;
+          // 点击时重新按 DOM 顺序算行号，避免队列增删后闭包里的旧下标错位
+          let idx = -1;
+          let n = 0;
+          for (const child of Array.from(list.children)) {
+            if (!(child instanceof HTMLElement) || child.hasAttribute('data-submission-echo')) continue;
+            if (child === li) { idx = n; break; }
+            n += 1;
+          }
+          const row = idx >= 0 ? (rowsRef.current || [])[idx] : null;
+          if (!row) { flashTip(btn, t('queueVault.fork.gone'), 'warn'); return; }
+          const svc = typeof sessionServiceRef.current === 'function' ? sessionServiceRef.current() : null;
+          if (!svc || typeof svc.fork !== 'function' || typeof svc.using !== 'function') {
+            flashTip(btn, t('queueVault.fork.unavailable'), 'error');
+            return;
+          }
+          btn.setAttribute('data-busy', '1');
+          btn.setAttribute('aria-busy', 'true');
+          try {
+            const item = vaultItemOf(row, idx);
+            // 先读内容（含图片字节）：源条删除后附件会被 retire，之后就再也读不回字节
+            const content = await queueContentOf(item, readImageRef.current);
+            // 官方 fork；atSeq 省略 = 最近一个已完成 turn 的结尾（不用「切运行中」）
+            const childId = await svc.fork({ sessionId, increaseTitle: true });
+            if (!childId) throw new Error('fork returned no session id');
+            console.info(LOG, 'queue fork -> child', childId);
+            // 把这条排队内容投到子会话（queue 模式：追加在当前轮之后，空闲则直接开跑）
+            await svc.using(childId, { source: 'dsh-cockpit-queue-fork' }, async (ref) => {
+              const child = ref && ref.binding && ref.binding.session;
+              if (!child || typeof child.prompt !== 'function') throw new Error('child session unavailable');
+              // 官方 fork 快照是把源会话前缀事件原样重放，其中也包括「排队消息」的 inbox 事件，
+              // 于是子会话会继承源队列里同一批待跑消息（含正在跑那一轮的输入），直接开跑就串了。
+              // 这里把子会话继承来的队列清空，只投我们这一条。
+              const readInbox = () => {
+                try {
+                  const p = child.projections;
+                  if (!p) return undefined;
+                  if (typeof p.get === 'function') return p.get('inbox');
+                  if (typeof p.values === 'function') return p.values().inbox;
+                } catch (_) { return undefined; }
+                return undefined;
+              };
+              let inbox = readInbox();
+              for (let i = 0; i < 20 && !inbox; i++) { await new Promise((r) => setTimeout(r, 100)); inbox = readInbox(); }
+              if (inbox) {
+                for (const target of ['next-turn', 'next-step']) {
+                  const queued = Array.isArray(inbox[target]) ? inbox[target] : [];
+                  for (const q of queued) {
+                    if (!q || !q.id) continue;
+                    try { await child.updateQueue(q.id, { kind: 'remove' }); } catch (_) { /* ignore */ }
+                  }
+                }
+              }
+              const res = await child.prompt(content, 'queue');
+              if (res && res.ok === false) throw new Error('child prompt rejected');
+            });
+            // 从源队列删掉这条，避免源会话再跑一遍
+            let removed = true;
+            try {
+              const src = typeof sourceFaceRef.current === 'function' ? sourceFaceRef.current() : null;
+              if (src && typeof src.updateQueue === 'function') {
+                const res = await src.updateQueue(row.id, { kind: 'remove' });
+                if (res && res.ok === false) {
+                  const code = res.error && res.error.code;
+                  if (code !== 'session/queue-item-not-found') removed = false;
+                }
+              } else {
+                removed = false;
+              }
+            } catch (_) { removed = false; }
+            if (readBoolPref(PREF_KEYS.forkAutoAside, true) && typeof mirrorOpener === 'function') {
+              try { mirrorOpener(childId); } catch (_) { /* 右栏不可用不影响分叉本身 */ }
+            }
+            if (!removed) flashTip(btn, t('queueVault.fork.dupRisk'), 'warn');
+          } catch (err) {
+            const msg = String((err && err.message) || err || '');
+            console.warn(LOG, 'queue fork failed:', msg);
+            const noTurn = /fork-unavailable|no completed turn/i.test(msg);
+            flashTip(btn, t(noTurn ? 'queueVault.fork.noTurn' : 'queueVault.fork.failed'), 'error');
+          } finally {
+            btn.removeAttribute('data-busy');
+            btn.removeAttribute('aria-busy');
+          }
+        };
+
+        const sync = () => {
+          const docks = document.querySelectorAll('[data-queue-dock]');
+          for (const dock of Array.from(docks)) {
+            const list = dock.querySelector('ul');
+            if (!list) continue;
+            let seen = 0;
+            for (const li of Array.from(list.children)) {
+              // data-submission-echo 是本地乐观项，还没进 Host 队列
+              if (!(li instanceof HTMLElement) || li.hasAttribute('data-submission-echo')) continue;
+              if (seen >= liveCount) break;
+              seen += 1;
+              const actions = li.lastElementChild;
+              if (!actions || actions.tagName !== 'DIV') continue;
+              const buttons = actions.querySelectorAll('button');
+              if (buttons.length < 3) continue; // 编辑态只有 保存/取消，别插
+              if (actions.querySelector(`[${forkAttr}]`)) continue;
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = `${NS}-qv-fork`;
+              btn.setAttribute(forkAttr, '');
+              btn.setAttribute('aria-label', tip);
+              const forkSvg = '<svg viewBox="0 0 16 16" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.01503 8.0001L5.6964 8.0001C6.41913 8.0001 6.78049 8.0001 7.12115 7.91951C7.4232 7.84804 7.71233 7.73014 7.97821 7.57C8.27809 7.38939 8.5364 7.13669 9.05303 6.63129L11.3281 4.40564" stroke="currentColor"/><path d="M1.01221 7.9999L5.6964 7.9999C6.41913 7.9999 6.78049 7.9999 7.12115 8.08049C7.4232 8.15196 7.71233 8.26986 7.97821 8.43C8.27809 8.61061 8.5364 8.86331 9.05303 9.36871L11.3281 11.5944" stroke="currentColor"/><circle cx="12.4502" cy="3.3079" r="1.56962" stroke="currentColor"/><circle cx="12.4502" cy="12.6921" r="1.56962" stroke="currentColor"/></svg>';
+              btn.innerHTML = `<span class="${NS}-qv-fork-glyph" aria-hidden="true">${forkSvg}</span>`;
+              btn.addEventListener('mouseenter', () => showQvBtnTip(btn, tip));
+              btn.addEventListener('mouseleave', hideQvBtnTip);
+              btn.addEventListener('focus', () => showQvBtnTip(btn, tip));
+              btn.addEventListener('blur', hideQvBtnTip);
+              btn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                void runFork(li, btn);
+              });
+              insertQvAction(actions, btn, 'fork');
+            }
+          }
+        };
+        let frame = 0;
+        const schedule = () => {
+          if (frame) return;
+          frame = requestAnimationFrame(() => { frame = 0; sync(); });
+        };
+        sync();
+        const obs = new MutationObserver(schedule);
+        obs.observe(document.body, { childList: true, subtree: true });
+        return () => {
+          obs.disconnect();
+          if (frame) cancelAnimationFrame(frame);
+          clearForks();
+        };
+      }, [sessionId, rows.length]);
+
+      const items = vault && Array.isArray(vault.items) ? vault.items : [];
+      // id / rpcId / 内容指纹三选一命中就认为「这条已经在队列里了」，避免误报
+      const pending = missingItems(items, rows);
+      const alert = pending.length > 0;
+      // 异步放回流程里必须读「最新」快照/清单，不能用渲染时的旧闭包
+      const itemsRef = useRef(items);
+      itemsRef.current = items;
+
+      // 删除/消费队列时投影先变、快照要 250ms 才跟上，那段窗口里 pending 会短暂 >0。
+      // 只有连续稳定 600ms 都仍有未显示消息（真·重启 cold session）才亮琥珀提醒，
+      // 这样正常删除绝不会闪出一块白底黄字。
+      useEffect(() => {
+        if (!enabled || !alert) {
+          setAlertVisible(false);
+          setError(false); // 提醒收起时顺手清掉上一轮的失败态，别带到下一次
+          setPanelOpen(false); // 没东西可放就收起清单/确认
+          setConfirmAction(null);
+          return undefined;
+        }
+        const timer = setTimeout(() => setAlertVisible(true), 600);
+        return () => clearTimeout(timer);
+      }, [enabled, alert]);
+
+      // 平时零打扰：队列正常时不渲染提醒条，保护状态改由队列行内的盾牌图标表达；
+      // 只有重启后「快照里有、投影里没有」才亮琥珀条，点开是「可放回清单」：
+      // 逐条查看完整内容（含图片）后单选放回，或一键全部放回；队列为空时先确认一次。
+      if (!enabled || !alertVisible) return null;
+
+      const pruneVault = (done) => {
+        const rest = readVaultItems(sessionId).filter((x) => !done.has(x.id));
+        const next = rest.length ? { v: QUEUE_VAULT_VERSION, items: rest } : null;
+        writeVault(sessionId, next);
+        lastWrite.current = JSON.stringify(next || {});
+        setVault(next);
+      };
+
+      /** 单条删除：两段式确认后，本地快照移除 + 同步删服务端队列那条（根治「删了又冒出来」）。 */
+      const removeOne = (it) => {
+        if (!it) return;
+        if (removeArm !== it.id) { setRemoveArm(it.id); return; }
+        setRemoveArm(null);
+        hideQvBtnTip();
+        // 1) 本地快照立即移除，不阻塞、不等网络。
+        pruneVault(new Set([it.id]));
+        // 2) 同步删服务端 pending 队列里这条（按 message.id 精确定位）。
+        //    宿主 updateQueue(remove) 会 agent.inbox.remove 并落一条 outcome=canceled 的
+        //    agent/inbox/spliced 事件，auto-resume 重放时据此判定「已取消」不再补回。
+        //    服务端本就不在队列(not-found)或其它异常都不影响本地删除结果，吞掉即可。
+        try {
+          const face = typeof sourceFaceRef.current === 'function' ? sourceFaceRef.current() : null;
+          if (face && typeof face.updateQueue === 'function') {
+            Promise.resolve(face.updateQueue(it.id, { kind: 'remove' })).catch(() => {});
+          }
+        } catch (_) { /* 无 face / session 不可用：本地已删，忽略 */ }
+      };
+
+      /** 真·放回若干条：先复核投影（服务端队列还在就只清快照、绝不重放），再逐条重新入队。 */
+      const putBack = async (targets) => {
+        if (busyRef.current) return;
+        const list = (Array.isArray(targets) ? targets : []).filter(Boolean);
+        if (!list.length) return;
+        busyRef.current = true;
+        setBusy(true);
+        setError(false);
+        setConfirmAction(null);
+        setBusyId(list.length === 1 ? list[0].id : '__all__');
+        try {
+          // 保险：先让宿主把 projection 重新拉一遍，再等它回流一小会儿。
+          // 若服务端队列其实还在、只是 UI 没加载出来，就不重放（重放会产生重复消息）。
+          if (typeof refreshProjections === 'function') {
+            try { await refreshProjections(sessionId); } catch (_) { /* 只读刷新，失败继续 */ }
+            for (let i = 0; i < 6; i += 1) {
+              if (!list.some((it) => missingItems([it], rowsRef.current).length > 0)) break;
+              await new Promise((resolve) => setTimeout(resolve, 150));
+            }
+          }
+          if (typeof submitQueue !== 'function') throw new Error('queue submitter unavailable');
+          const done = new Set();
+          for (const it of list) {
+            // 投影里已经有了（只是 QueueDock 没画出来）→ 只从快照划掉，绝不重放
+            if (missingItems([it], rowsRef.current).length === 0) {
+              done.add(it.id);
+              pruneVault(done);
+              continue;
+            }
+            // 放回 = 真·重新入队（含图片），图片随消息一起回去，不降级成占位文字
+            const content = await queueContentOf(it, readImageRef.current);
+            const result = await submitQueue(content, 'queue');
+            if (result && result.ok === false) throw new Error('submit rejected');
+            // 重放会生成新 attachmentId，内容指纹对不上旧快照；
+            // 成功一条立刻从快照划掉，避免下一轮又误报「未显示」或重复放回
+            done.add(it.id);
+            pruneVault(done);
+          }
+          lastWrite.current = '';
+        } catch (_) {
+          // 失败保留未放回的项，面板还开着，点「放回」即可重试；已成功的已从快照移除
+          setError(true);
+        } finally {
+          busyRef.current = false;
+          setBusy(false);
+          setBusyId(null);
+        }
+      };
+
+      const queueEmptyNow = () => (rowsRef.current || []).length === 0;
+
+      const askAll = () => {
+        if (busyRef.current) return;
+        const list = missingItems(itemsRef.current, rowsRef.current);
+        if (!list.length) return;
+        // 只有「队列空 + 本轮已空闲」时，放回的第一条才会立刻开跑，才需要二次确认；
+        // 队列空但会话正在跑 → 直接放回、入队等本轮结束，不弹确认。
+        if (queueEmptyNow() && !isRunningNow()) { setConfirmAction({ kind: 'all' }); return; }
+        void putBack(list);
+      };
+
+      const askOne = (it) => {
+        if (busyRef.current || !it) return;
+        if (queueEmptyNow() && !isRunningNow()) { setConfirmAction({ kind: 'one', id: it.id }); return; }
+        void putBack([it]);
+      };
+
+      const runConfirm = () => {
+        const act = confirmAction;
+        if (!act) return;
+        const list = missingItems(itemsRef.current, rowsRef.current);
+        if (act.kind === 'all') { void putBack(list); return; }
+        const one = list.find((x) => x.id === act.id);
+        if (one) void putBack([one]);
+        else {
+          setConfirmAction(null);
+          flashTip(chipRef.current, t('queueVault.panel.already'), 'warn');
+        }
+      };
+
+      const toggleExpanded = (id) => {
+        setExpanded((prev) => {
+          const next = new Set(prev);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          return next;
+        });
+      };
+
+      const closePanel = () => {
+        setPanelOpen(false);
+        setConfirmAction(null);
+      };
+
+      const onChipClick = () => {
+        if (busyRef.current) return;
+        setConfirmAction(null);
+        setPanelOpen((open) => !open);
+      };
+
+      const ignore = () => {
+        // 误报时丢掉这份快照，别再提醒；不影响服务端队列
+        writeVault(sessionId, null);
+        setVault(null);
+        setError(false);
+        setConfirmAction(null);
+        setPanelOpen(false);
+        setPreview(null);
+        lastWrite.current = '';
+      };
+
+      const label = busy
+        ? t('queueVault.restoring')
+        : error
+          ? t('queueVault.failed')
+          : t('queueVault.alert').replace('{n}', String(pending.length));
+
+      const confirmBlock = confirmAction
+        ? h(
+          'div',
+          {
+            className: `${NS}-qv-confirm ${NS}-qv-confirm-inline`,
+            role: 'dialog',
+            'aria-label': t('queueVault.confirm.title'),
+          },
+          h('div', { className: `${NS}-qv-confirm-title` }, t('queueVault.confirm.title')),
+          h('div', { className: `${NS}-qv-confirm-text` }, t('queueVault.confirm')),
+          h(
+            'div',
+            { className: `${NS}-qv-confirm-actions` },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: `${NS}-qv-confirm-btn`,
+                'data-variant': 'ghost',
+                onClick: () => setConfirmAction(null),
+              },
+              t('queueVault.confirm.cancel'),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: `${NS}-qv-confirm-btn`,
+                'data-variant': 'primary',
+                onClick: runConfirm,
+              },
+              t('queueVault.confirm.ok'),
+            ),
+          ),
+        )
+        : null;
+
+      const panelNode = panelOpen && panelStyle
+        ? portal(
+          h(
+            'div',
+            {
+              className: `${NS}-qv-panel`,
+              ref: panelRef,
+              role: 'dialog',
+              'aria-label': t('queueVault.panel.title'),
+              style: panelStyle,
+            },
+            h(
+              'div',
+              { className: `${NS}-qv-panel-head` },
+              h('span', { className: `${NS}-qv-panel-title` }, t('queueVault.panel.title')),
+              !confirmAction && pending.length > 0
+                ? h('button', {
+                  type: 'button',
+                  className: `${NS}-qv-panel-putall`,
+                  disabled: busy,
+                  'data-busy': busy ? '1' : undefined,
+                  'aria-label': t('queueVault.panel.restoreAll'),
+                  onMouseEnter: (e) => showQvBtnTip(e.currentTarget, busy ? t('queueVault.restoring') : t('queueVault.panel.restoreAll')),
+                  onMouseLeave: hideQvBtnTip,
+                  onFocus: (e) => showQvBtnTip(e.currentTarget, busy ? t('queueVault.restoring') : t('queueVault.panel.restoreAll')),
+                  onBlur: hideQvBtnTip,
+                  onClick: askAll,
+                }, qvIcon('restore'))
+                : null,
+              h('span', { className: `${NS}-qv-panel-count` }, String(pending.length)),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: `${NS}-qv-panel-close`,
+                  title: t('queueVault.panel.close'),
+                  'aria-label': t('queueVault.panel.close'),
+                  onClick: closePanel,
+                },
+                '×',
+              ),
+            ),
+            h(
+              'div',
+              { className: `${NS}-qv-panel-list` },
+              pending.map((it, i) => h(QueueVaultItem, {
+                key: it.id,
+                item: it,
+                index: i,
+                readImage,
+                expanded: expanded.has(it.id),
+                onToggle: () => toggleExpanded(it.id),
+                onRestore: () => askOne(it),
+                onRemove: () => removeOne(it),
+                removeArmed: removeArm === it.id,
+                onPreview: setPreview,
+                busy: busyId === it.id || busyId === '__all__',
+                disabled: busy,
+              })),
+            ),
+            confirmBlock || (error
+              ? h(
+                'div',
+                { className: `${NS}-qv-panel-foot` },
+                h(
+                  'span',
+                  { className: `${NS}-qv-panel-note`, 'data-tone': 'error' },
+                  t('queueVault.failed'),
+                ),
+              )
+              : null),
+          ),
+          typeof document !== 'undefined' ? document.body : null,
+        )
+        : null;
+
+      const previewNode = preview
+        ? portal(
+          h(
+            'div',
+            {
+              className: `${NS}-qv-preview`,
+              role: 'dialog',
+              'aria-label': t('queueVault.panel.preview'),
+              onClick: () => setPreview(null),
+            },
+            h('img', { src: preview, alt: '' }),
+          ),
+          typeof document !== 'undefined' ? document.body : null,
+        )
+        : null;
+
+      return h(
+        'div',
+        { className: `${NS}-qv`, 'data-open': panelOpen ? '1' : '0' },
+        panelNode,
+        previewNode,
+        h(
+          'button',
+          {
+            className: `${NS}-qv-chip`,
+            ref: chipRef,
+            'data-state': error ? 'error' : 'alert',
+            'aria-expanded': panelOpen ? 'true' : 'false',
+            'aria-haspopup': 'dialog',
+            disabled: busy,
+            onClick: onChipClick,
+          },
+          h('span', { className: `${NS}-qv-glyph` }, busy ? '⟳' : error ? '!' : '•'),
+          h('span', { className: `${NS}-qv-text` }, label),
+          h('span', { className: `${NS}-qv-caret`, 'aria-hidden': 'true' }, panelOpen ? '⌄' : '⌃'),
+        ),
+        h(
+          'button',
+          {
+            className: `${NS}-qv-ignore`,
+            disabled: busy,
+            title: t('queueVault.ignore'),
+            'aria-label': t('queueVault.ignore'),
+            onClick: ignore,
+          },
+          '×',
+        ),
+      );
+    }

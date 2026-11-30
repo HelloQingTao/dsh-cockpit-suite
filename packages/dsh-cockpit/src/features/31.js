@@ -1,0 +1,937 @@
+    // ---------- 增强插件画廊 ----------
+    // 「本作者的其他插件」清单：builtin（随 cockpit 内置分发）在渲染时排最前，其余按此处自然顺序；
+    // 会话回收站带开关（走 SessionBinSwitch）。示例图先占位，补图只改这一处。
+    const PLUGIN_GALLERY = [
+      { repo: 'dsh-session-bin', nameKey: 'settings.plugins.name.sessionbin', descKey: 'about.plugin.sessionbin', featured: true, toggle: true },
+      { repo: 'dsh-image-lightbox-plus', name: 'Image Lightbox+', descKey: 'about.plugin.lightbox', builtin: true },
+      { repo: 'dsh-markdown-fence', nameKey: 'settings.plugins.name.markdownfence', descKey: 'about.plugin.markdownfence', builtin: true },
+      { repo: 'dsh-power-menu', name: 'Power Menu', descKey: 'about.plugin.powermenu' },
+      { repo: 'dsh-webseek', nameKey: 'settings.plugins.name.webseek', descKey: 'about.plugin.webseek' },
+      { repo: 'dsh-plugin-keeper', name: 'Keeper', descKey: 'about.plugin.keeper' },
+      { repo: 'dsh-railist', name: 'Railist', descKey: 'about.plugin.railist' },
+      { repo: 'dsh-model-fallback-queue', name: 'Model Fallback', descKey: 'about.plugin.fallback' },
+      { repo: 'dsh-multi-folder', name: 'Multifolder', descKey: 'about.plugin.multifolder' },
+      { repo: 'dsh-rail-zero', name: 'Rail Zero', descKey: 'about.plugin.railzero' },
+      { repo: 'dsh-settings-arranger', name: 'Settings Arranger', descKey: 'about.plugin.arranger' },
+      { repo: 'dsh-global-prompt', name: 'Global Prompt', descKey: 'about.plugin.globalprompt' },
+      { repo: 'dsh-composer-tray', nameKey: 'settings.plugins.name.composetray', descKey: 'about.plugin.composetray' },
+    ];
+
+    // ── 扩展配置 UI ─────────────────────────────────────────────
+    // 订阅扩展描述符变化，让「配置」入口在插件晚于 cockpit 注册时也能出现。
+    function useExtension(repo) {
+      const [, setVersion] = useState(0);
+      useEffect(() => cockpitExtensions.subscribe(() => setVersion((v) => v + 1)), []);
+      return cockpitExtensions.list().find((descriptor) => descriptor.id === repo);
+    }
+
+    function pickExtText(text) {
+      if (!text || typeof text !== 'object') return String(text ?? '');
+      const lang = (document.documentElement.lang || navigator.language || '').toLowerCase();
+      return lang.startsWith('zh') ? (text.zh ?? text.en ?? '') : (text.en ?? text.zh ?? '');
+    }
+
+    // 一个扩展开关行：父开关关闭时子项缩进并置灰。
+    function ExtensionRow({ descriptor, item }) {
+      const read = () => {
+        const value = cockpitExtensions.get(descriptor.id, item.key, item.default);
+        return typeof value === 'boolean' ? value : !!item.default;
+      };
+      const [checked, setChecked] = useState(read);
+      useEffect(() => cockpitExtensions.subscribe(() => setChecked(read())), [descriptor.id, item.key]);
+      const parentOn = item.parent ? !!cockpitExtensions.get(descriptor.id, item.parent, true) : true;
+      const disabled = item.parent !== undefined && !parentOn;
+      return h(
+        'div',
+        { className: `${NS}-ext-row${item.parent !== undefined ? ` ${NS}-ext-row-child` : ''}${disabled ? ` ${NS}-ext-row-off` : ''}` },
+        h(
+          'div',
+          { className: `${NS}-ext-copy` },
+          h('div', { className: `${NS}-ext-name` }, pickExtText(item.title)),
+          h('div', { className: `${NS}-ext-desc` }, pickExtText(item.description)),
+        ),
+        h(Switch, {
+          checked,
+          label: pickExtText(item.title),
+          disabled,
+          onChange: (next) => { cockpitExtensions.set(descriptor.id, item.key, next); setChecked(next); },
+        }),
+      );
+    }
+
+    // 单个插件的内容卡：名称(+启用点) + 增强插件徽章 + 开关 / 简介 / 示例图占位 / 备注
+    function PluginCardBody({ item, face }) {
+      const sessionBinOn = usePref(PREF_KEYS.tabMenuDelete, false);
+      const extension = useExtension(item.repo);
+      const body = [
+        h(
+          'div',
+          { key: 'head', className: `${NS}-plugin-card-head` },
+          h(
+            'span',
+            { className: `${NS}-plugin-card-name` },
+            item.toggle ? h('span', { className: `${NS}-plugin-dot`, 'data-on': sessionBinOn ? '1' : undefined, 'aria-hidden': 'true' }) : null,
+            item.nameKey ? t(item.nameKey) : item.name,
+          ),
+          item.featured ? h('span', { className: `${NS}-plugin-card-badge` }, t('settings.plugins.badge')) : null,
+          item.builtin ? h('span', { className: `${NS}-plugin-card-badge` }, t('settings.plugins.builtin')) : null,
+          h('span', { className: `${NS}-plugin-card-spacer` }),
+          item.toggle ? h(SessionBinSwitch, { key: 'bin-switch', face }) : null,
+        ),
+        h('div', { key: 'desc', className: `${NS}-plugin-card-desc` }, t(item.descKey)),
+      ];
+      if (extension) {
+        body.push(
+          h('div', { key: 'ext', className: `${NS}-plugin-ext` },
+            extension.items.map((extItem) => h(ExtensionRow, { key: extItem.key, descriptor: extension, item: extItem })),
+          ),
+        );
+      }
+      body.push(h('div', { key: 'img', className: `${NS}-plugin-card-img` }, t('settings.plugins.sample')));
+      if (item.toggle) body.push(h('div', { key: 'note', className: `${NS}-plugin-card-note` }, t('settings.plugins.note')));
+      if (item.toggle) {
+        return h('div', { key: item.repo, className: `${NS}-plugin-card`, 'data-cockpit-jump': 'tabMenuDelete' }, body);
+      }
+      if (item.builtin) {
+        return h('div', { key: item.repo, className: `${NS}-plugin-card`, 'data-cockpit-builtin': '1' }, body);
+      }
+      return h(
+        'a',
+        {
+          key: item.repo,
+          className: `${NS}-plugin-card`,
+          href: `${ABOUT_GITHUB_URL}/${item.repo}`,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        },
+        body,
+      );
+    }
+
+    function queueSettingsChildren() {
+      // Cockpit 设置页「会话增强 → 2.6 会话队列」分区的内容：队列持久化 / 取回重编辑 / 立即运行 /
+      // 停止后自动发第一条 / 分叉并排，都收拢到这里。
+      return [
+        h(ToggleRow, {
+          key: 'set-queuevault',
+          titleKey: 'queueVault.settings.title',
+          descKey: 'queueVault.settings.desc',
+          descClamp: true,
+          prefKey: PREF_KEYS.queueVault,
+          fallback: true,
+        }),
+        h(ToggleRow, {
+          key: 'set-queue-pullback',
+          titleKey: 'settings.queuePullBack.title',
+          descKey: 'settings.queuePullBack.desc',
+          descClamp: true,
+          prefKey: PREF_KEYS.queuePullBack,
+          fallback: true,
+        }),
+        h(ToggleRow, {
+          key: 'set-queue-runnow',
+          titleKey: 'settings.queueRunNow.title',
+          descKey: 'settings.queueRunNow.desc',
+          descClamp: true,
+          prefKey: PREF_KEYS.queueRunNow,
+          fallback: true,
+        }),
+        h(ToggleRow, {
+          key: 'set-queue-autostop',
+          titleKey: 'settings.queueAutoSendOnStop.title',
+          descKey: 'settings.queueAutoSendOnStop.desc',
+          descClamp: true,
+          prefKey: PREF_KEYS.queueAutoSendOnStop,
+          fallback: true,
+        }),
+        h(ToggleRow, {
+          key: 'set-fork-aside',
+          titleKey: 'queueVault.forkAutoAside.title',
+          descKey: 'queueVault.forkAutoAside.desc',
+          descClamp: true,
+          prefKey: PREF_KEYS.forkAutoAside,
+          fallback: true,
+        }),
+      ];
+    }
+
+    // ---- Bike rider settings (hosted section inside the Sessions UI group) ----
+    // Rider rendering + config store live in dsh-composer-bike-rider and are read
+    // through window.__DSH_BIKE_RIDER; this section only renders pickers/previews.
+    function BikeRiderView({ role, motion, scale, still }) {
+      const ref = useRef(null)
+      useEffect(() => {
+        const el = ref.current
+        const BR = typeof window !== 'undefined' ? window.__DSH_BIKE_RIDER : null
+        if (!el || !BR || typeof BR.mountRider !== 'function') return undefined
+        const dispose = BR.mountRider(el, { role, motion, scale: scale || 1, still: !!still })
+        return () => { try { dispose && dispose() } catch (e) { /* ignore */ } }
+      }, [role, motion, scale, still])
+      const w = Math.round(46 * (scale || 1))
+      const ht = Math.round(28 * (scale || 1))
+      return h('span', { ref, style: { display: 'inline-block', width: w + 'px', height: ht + 'px', lineHeight: 0 } })
+    }
+
+    function BikeRiderSettings() {
+      const BR = typeof window !== 'undefined' ? window.__DSH_BIKE_RIDER : null
+      const [cfg, setCfg] = useState(() => (BR && BR.getConfig ? BR.getConfig() : { role: 'A', motion: 'V1', enabled: true, position: 'dock' }))
+      useEffect(() => {
+        if (!BR || typeof BR.subscribe !== 'function') return undefined
+        return BR.subscribe(() => setCfg(BR.getConfig()))
+      }, [])
+      useEffect(() => {
+        const id = `${NS}-br-style`
+        if (document.getElementById(id)) return
+        const st = document.createElement('style')
+        st.id = id
+        st.textContent = [
+          `.${NS}-br{display:flex;flex-direction:column;gap:14px;}`,
+          `.${NS}-br-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));}`,
+          `.${NS}-br-title{font-size:13px;color:var(--dsw-alias-label-primary,#ececf0);}`,
+          `.${NS}-br-sublabel{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#0f1115);opacity:.85;margin:2px 0 6px;}`,
+          `.${NS}-br-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}`,
+          `.${NS}-br-grid.motion{grid-template-columns:repeat(2,minmax(0,1fr));}`,
+          `.${NS}-br-grid.pos{grid-template-columns:repeat(2,minmax(0,1fr));}`,
+          `.${NS}-br-card.pos{padding:10px 8px;}`,
+          `.${NS}-br-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px 8px;border-radius:12px;border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 13%,transparent);background:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 5%,transparent);color:var(--dsw-alias-label-primary,#ececf0);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s;}`,
+          `.${NS}-br-card:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 45%,transparent);}`,
+          `.${NS}-br-card.sel{border-color:var(--dsw-alias-state-business-primary,#4f8cff);background:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 9%,transparent);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary,#4f8cff),0 2px 8px var(--dsw-alias-shadow-overlay,rgba(0,0,0,.10));}`,
+          `.${NS}-br-name{font-size:11px;color:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 78%,transparent);text-align:center;line-height:1.2;}`,
+          `.${NS}-br-switch{position:relative;flex:none;width:38px;height:22px;border-radius:11px;border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 20%,transparent);background:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 10%,transparent);cursor:pointer;padding:0;transition:background .15s,border-color .15s;}`,
+          `.${NS}-br-knob{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 45%,transparent);transition:transform .15s,background .15s;}`,
+          `.${NS}-br-switch.on{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#3b82f6) 22%,transparent);border-color:var(--dsw-alias-brand-primary,#3b82f6);}`,
+          `.${NS}-br-switch.on .${NS}-br-knob{transform:translateX(16px);background:var(--dsw-alias-brand-primary,#3b82f6);}`,
+          `.${NS}-br-hint{font-size:12px;color:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 55%,transparent);line-height:1.5;margin:2px 0 0;}`,
+        ].join('\n')
+        document.head.appendChild(st)
+      }, [])
+      if (!BR) return h('div', { className: `${NS}-br` }, h('div', { className: `${NS}-br-title` }, t('settings.bikerider.unavailable')))
+      const roles = BR.ROLE_IDS || ['A', 'B', 'C', 'D', 'E', 'F', 'G']
+      const motions = BR.MOTION_IDS || ['V1', 'V2', 'V3', 'V4']
+      const on = cfg.enabled !== false
+      const patch = (p) => { if (BR.setConfig) BR.setConfig(Object.assign({}, cfg, p)) }
+      return h('div', { className: `${NS}-br` },
+        h('div', { className: `${NS}-br-row` },
+          h('div', { className: `${NS}-br-title` }, t('settings.bikerider.show')),
+          h('button', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', className: `${NS}-br-switch` + (on ? ' on' : ''), onClick: () => patch({ enabled: !on }) },
+            h('span', { className: `${NS}-br-knob` }))
+        ),
+        h('div', { style: { opacity: on ? 1 : 0.5, pointerEvents: on ? 'auto' : 'none', display: 'flex', flexDirection: 'column', gap: '12px' } },
+          h('div', null,
+            h('div', { className: `${NS}-br-sublabel` }, t('settings.bikerider.position')),
+            h('div', { className: `${NS}-br-grid pos` }, ['dock', 'above'].map((pos) => h('button', {
+              key: pos, type: 'button',
+              className: `${NS}-br-card pos` + ((cfg.position || 'dock') === pos ? ' sel' : ''),
+              onClick: () => patch({ position: pos }),
+            }, h('span', { className: `${NS}-br-name` }, t('settings.bikerider.position.' + pos)))))
+          ),
+          h('div', null,
+            h('div', { className: `${NS}-br-sublabel` }, t('settings.bikerider.character')),
+            h('div', { className: `${NS}-br-grid` }, roles.map((r) => h('button', {
+              key: r, type: 'button', title: (BR.roleLabel && BR.roleLabel(r)) || r,
+              className: `${NS}-br-card` + (cfg.role === r ? ' sel' : ''), onClick: () => patch({ role: r }),
+            }, h(BikeRiderView, { role: r, motion: cfg.motion, scale: 1.1, still: true }), h('span', { className: `${NS}-br-name` }, (BR.roleLabel && BR.roleLabel(r)) || r))))
+          ),
+          h('div', null,
+            h('div', { className: `${NS}-br-sublabel` }, t('settings.bikerider.motion')),
+            h('div', { className: `${NS}-br-grid motion` }, motions.map((m) => h('button', {
+              key: m, type: 'button',
+              className: `${NS}-br-card` + (cfg.motion === m ? ' sel' : ''), onClick: () => patch({ motion: m }),
+            }, h(BikeRiderView, { role: cfg.role, motion: m, scale: 1.05, still: false }), h('span', { className: `${NS}-br-name` }, (BR.motionLabel && BR.motionLabel(m)) || m))))
+          )
+        ),
+        h('p', { className: `${NS}-br-hint` }, (BR.hint && BR.hint()) || '')
+      )
+    }
+
+    function SettingsPage({ ctx, face }) {
+      // 深浅分档：本页挂载即开启草稿会话（外观改动进草稿、即时预览），卸载时回滚未保存改动。
+      const [draftDirtyNow, setDraftDirtyNow] = useState(false);
+      const [, setDraftTick] = useState(0); // 深浅切换时强制刷新档名文案（dirty 布尔可能未变）
+      const [saveOpen, setSaveOpen] = useState(false);
+      const saveAnchorRef = useRef(null);
+      useEffect(() => {
+        beginDraftSession();
+        const unsub = draftSubscribe(() => {
+          setDraftDirtyNow(draftDirty);
+          setDraftTick((n) => n + 1);
+        });
+        return () => { unsub(); endDraftSession(true); setSaveOpen(false); };
+      }, []);
+      // 改动清空（如已保存 / 手动改回原值）→ 收起 Save 菜单，下次再出现时不残留展开态
+      useEffect(() => { if (!draftDirtyNow) setSaveOpen(false); }, [draftDirtyNow]);
+      // 点击弹框外关闭 Save 菜单
+      useEffect(() => {
+        if (!saveOpen) return undefined;
+        const onDocClick = (e) => {
+          if (saveAnchorRef.current && !saveAnchorRef.current.contains(e.target)) setSaveOpen(false);
+        };
+        document.addEventListener('pointerdown', onDocClick, true);
+        return () => document.removeEventListener('pointerdown', onDocClick, true);
+      }, [saveOpen]);
+      const doSave = (mode) => {
+        saveDraft(mode);
+        setSaveOpen(false);
+      };
+      // 一级分组（左栏竖排）+ 二级内容卡片；所有面板都挂载、只切显隐，设置项状态不丢。
+      // 上次停留的分组记住（旧的单页签值映射到新分组，非法/过期回 nav）。
+      const TAB_KEYS = ['theme', 'sidepanel', 'nav', 'session', 'enhance', 'search', 'plugins', 'about'];
+      const LEGACY_TAB = { rail: 'nav', capsule: 'enhance', other: 'enhance', queue: 'enhance', avatar: 'session', bubble: 'session', detail: 'session' };
+      const [tab, setTabRaw] = useState(() => {
+        const saved = String(readPref(PREF_KEYS.settingsTab, 'nav'));
+        return TAB_KEYS.includes(saved) ? saved : (LEGACY_TAB[saved] || 'nav');
+      });
+      const setTab = (key) => { const k = TAB_KEYS.includes(key) ? key : (LEGACY_TAB[key] || 'nav'); setTabRaw(k); writePref(PREF_KEYS.settingsTab, k); };
+      // 页签菜单「移入回收站」未启用时点击 → 打开设置并定位/高亮本开关（现在在「增强插件」分组）。
+      const [jumpTick, setJumpTick] = useState(0);
+      useEffect(() => settingsJumpStore.subscribe(() => setJumpTick((n) => n + 1)), []);
+      useEffect(() => {
+        const j = settingsJumpStore.cur;
+        if (!j || Date.now() - j.at > 8000) return undefined;
+        if (j.tab) setTab(j.tab);
+        const row = j.row;
+        settingsJumpStore.cur = null;
+        if (!row) return undefined;
+        const timer = setTimeout(() => {
+          try {
+            const el = document.querySelector(`[data-cockpit-jump="${row}"]`);
+            if (el) {
+              el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+              el.classList.add(`${NS}-jump-flash`);
+              setTimeout(() => { try { el.classList.remove(`${NS}-jump-flash`); } catch (e) { /* ignore */ } }, 2600);
+            }
+          } catch (e) { /* ignore */ }
+        }, 60);
+        return () => clearTimeout(timer);
+      }, [jumpTick]);
+      const tabBarOn = usePref(PREF_KEYS.tabBar, false);
+      const rightbarBacking = usePref(PREF_KEYS.rightbarBacking, 'fullscreen');
+      const tabBarMax = clampNum(usePref(PREF_KEYS.tabBarMax, 30), 1, 100, 30);
+      const tabBarMinW = clampNum(usePref(PREF_KEYS.tabBarMinW, 96), 48, 200, 96);
+      const spinStyle = usePref(PREF_KEYS.spinStyle, 'dual');
+      const tabStyle = usePref(PREF_KEYS.themeTabStyle, TAB_STYLE_DEFAULT);
+      const railNarrowOn = usePref(PREF_KEYS.railNarrow, true);
+      const railNarrowPct = clampNum(usePref(PREF_KEYS.railNarrowPct, 67), 40, 100, 67);
+      const railGap = clampNum(usePref(PREF_KEYS.railGap, 9), 2, 24, 9);
+      const composerBorderNow = usePref(PREF_KEYS.themeComposerBorder, 'default');
+      const tintStrengthVal = clampNum(usePref(PREF_KEYS.tintStrength, 16), 6, 40, 16);
+      const sessionTintOn = usePref(PREF_KEYS.sessionTint, true);
+      // 二级小节选择状态（分组 -> 小节 key）；切分组时各自独立记忆，且落盘持久化，下次进入自动回到上次所在二级
+      const [secPick, setSecPick] = useState(() => {
+        const saved = readPref(PREF_KEYS.settingsSec, null);
+        return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+      });
+      useEffect(() => {
+        try { writePref(PREF_KEYS.settingsSec, secPick); } catch (e) { /* ignore */ }
+      }, [secPick]);
+      // 一级分组：顶部横栏按钮（只放标题，宽度自适应，避免弹框宽度不够）
+      const navBtn = (key, titleKey) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            role: 'tab',
+            className: `${NS}-set-topbtn`,
+            'aria-selected': tab === key ? 'true' : 'false',
+            onClick: () => setTab(key),
+          },
+          t(titleKey),
+        );
+      // 二级小节卡片：标题（可带副说明）+ 内容；挂 data-sec-key / data-sec-label 供 panel 生成左栏
+      const sec = (titleKey, children, descKey) =>
+        h(
+          'section',
+          { className: `${NS}-set-sec`, 'data-sec-key': titleKey, 'data-sec-label': titleKey },
+          h(
+            'div',
+            { className: `${NS}-set-sec-head` },
+            h('span', { className: `${NS}-set-sec-title` }, t(titleKey)),
+            descKey ? h('span', { className: `${NS}-set-sec-desc` }, t(descKey)) : null,
+          ),
+          h('div', { className: `${NS}-set-sec-body` }, children),
+        );
+      // 增强插件：每个插件一个小节，左侧标签=插件名，右侧=该插件配置/信息（无小节标题头）
+      const psec = (p) =>
+        h(
+          'section',
+          { className: `${NS}-set-sec ${NS}-plugin-sec`, 'data-sec-key': p.repo, 'data-sec-label': p.nameKey || p.name },
+          h('div', { className: `${NS}-set-sec-body ${NS}-plugin-sec-body` }, h(PluginCardBody, { item: p, face })),
+        );
+      // 主题外观：把 ThemeColorPicker 内部 8 个分节直接提为二级（左栏），右侧只渲染选中的那一节
+      const THEME_SECS = [
+        { key: 'presets', labelKey: 'tint.presets' },
+        { key: 'themePresets', labelKey: 'theme.presets.title' },
+        { key: 'bg', labelKey: 'theme.wallpaper.title' },
+        { key: 'fx', labelKey: 'theme.fx.title' },
+        { key: 'texture', labelKey: 'theme.texture.title', descKey: 'theme.texture.desc' },
+        { key: 'glow', labelKey: 'theme.glow.title', descKey: 'theme.glow.desc' },
+      ];
+      const themePanel = () => {
+        const pick = secPick.theme;
+        const active = THEME_SECS.some((s) => s.key === pick) ? pick : 'presets';
+        const activeLabel = (THEME_SECS.find((s) => s.key === active) || THEME_SECS[0]).labelKey;
+        const activeDesc = (THEME_SECS.find((s) => s.key === active) || {}).descKey;
+        const subnav = h('div', { className: `${NS}-set-subnav`, role: 'tablist' }, THEME_SECS.map((s) =>
+          h('button', {
+            key: s.key, type: 'button', role: 'tab',
+            className: `${NS}-set-subbtn`,
+            'aria-selected': active === s.key ? 'true' : 'false',
+            onClick: () => setSecPick((prev) => ({ ...prev, theme: s.key })),
+          }, t(s.labelKey))));
+        const content = h('div', { className: `${NS}-set-secwrap` },
+          h('section', { className: `${NS}-set-sec` },
+            h('div', { className: `${NS}-set-sec-head` },
+              h('span', { className: `${NS}-set-sec-title` }, t(activeLabel)),
+              activeDesc ? h('span', { className: `${NS}-set-sec-desc` }, t(activeDesc)) : null),
+            h('div', { className: `${NS}-set-sec-body` },
+              h(ThemeColorPicker, { key: 'set-theme-palette', hideToc: true, activeSection: active }))));
+        return h('div', { className: `${NS}-set-panel`, role: 'tabpanel', hidden: tab !== 'theme' ? true : undefined },
+          h('div', { className: `${NS}-set-split` }, subnav, content));
+      };
+      // 一级分组面板：左侧二级小节竖栏 + 右侧选中小节内容（全部挂载、只切显隐）
+      const panel = (key, children) => {
+        const arr = (Array.isArray(children) ? children : [children]).filter(Boolean);
+        const secs = arr.filter((c) => c && c.props && c.props['data-sec-key']);
+        let body;
+        if (secs.length > 0) {
+          const pick = secPick[key];
+          const activeKey = secs.some((c) => c.props['data-sec-key'] === pick) ? pick : secs[0].props['data-sec-key'];
+          const subnav = h(
+            'div',
+            { className: `${NS}-set-subnav`, role: 'tablist' },
+            secs.map((c) =>
+              h(
+                'button',
+                {
+                  key: c.props['data-sec-key'],
+                  type: 'button',
+                  role: 'tab',
+                  className: `${NS}-set-subbtn`,
+                  'aria-selected': c.props['data-sec-key'] === activeKey ? 'true' : 'false',
+                  onClick: () => setSecPick((prev) => ({ ...prev, [key]: c.props['data-sec-key'] })),
+                },
+                t(c.props['data-sec-label'] || c.props['data-sec-key']),
+              ),
+            ),
+          );
+          const content = h(
+            'div',
+            { className: `${NS}-set-secwrap` },
+            secs.map((c) =>
+              React.cloneElement(c, {
+                key: c.props['data-sec-key'],
+                hidden: c.props['data-sec-key'] !== activeKey ? true : undefined,
+              }),
+            ),
+          );
+          body = h('div', { className: `${NS}-set-split` }, subnav, content);
+        } else {
+          body = h('div', { className: `${NS}-set-plain` }, arr);
+        }
+        return h('div', { className: `${NS}-set-panel`, role: 'tabpanel', hidden: tab !== key ? true : undefined }, body);
+      };
+
+      const modeName = effectiveDark() ? t('save.mode.dark') : t('save.mode.light');
+      const saveIcon = h(
+        'svg',
+        { viewBox: '0 0 24 24', width: 13, height: 13, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+        h('path', { d: 'M5 4h11l3 3v13H5z' }),
+        h('path', { d: 'M8 4v6h8V4M8 20v-6h8v6' }),
+      );
+      const saveHead = h(
+        'div',
+        { className: `${NS}-sv-h`, ref: saveAnchorRef },
+        h('h2', null, t('settings.title')),
+        h('span', { className: `${NS}-sv-tip` }, draftDirtyNow ? t('save.dirty') : ''),
+        // 只有存在未保存改动时才出现 Save 按钮（无改动 → 隐藏）
+        draftDirtyNow
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: `${NS}-sv-btn act`,
+                'aria-label': t('save.button'),
+                'aria-expanded': saveOpen ? 'true' : 'false',
+                onClick: () => setSaveOpen((v) => !v),
+              },
+              saveIcon,
+              h('span', null, t('save.button')),
+            )
+          : null,
+        draftDirtyNow && saveOpen
+          ? h(
+              'div',
+              { className: `${NS}-sv-menu`, role: 'menu' },
+              h('div', { className: `${NS}-sv-menu-title` }, t('save.menu.title')),
+              h(
+                'button',
+                { type: 'button', className: `${NS}-sv-mi`, role: 'menuitem', onClick: () => doSave('current') },
+                t('save.onlyCurrent', { mode: modeName }),
+                h('small', null, t('save.onlyCurrent.sub', { mode: modeName })),
+              ),
+              h(
+                'button',
+                { type: 'button', className: `${NS}-sv-mi`, role: 'menuitem', onClick: () => doSave('both') },
+                t('save.both'),
+                h('small', null, t('save.both.sub')),
+              ),
+            )
+          : null,
+      );
+
+      return h(
+        'div',
+        { className: `${NS}-set` },
+        saveHead,
+        h(
+          'div',
+          { className: `${NS}-set-topbar`, role: 'tablist' },
+          navBtn('theme', 'settings.group.theme'),
+          navBtn('sidepanel', 'settings.group.sidepanel'),
+          navBtn('nav', 'settings.group.nav'),
+          navBtn('session', 'settings.group.session'),
+          navBtn('enhance', 'settings.group.enhance'),
+          navBtn('search', 'settings.group.search'),
+          navBtn('plugins', 'settings.group.plugins'),
+          navBtn('about', 'settings.group.about'),
+        ),
+        h(
+          'div',
+          { className: `${NS}-set-body` },
+            panel('nav', [
+              sec('settings.sec.navMode', [
+                h(ToggleRow, {
+                  key: 'set-nav',
+                  titleKey: 'settings.navToggle.title',
+                  descKey: 'settings.navToggle.desc',
+                  prefKey: PREF_KEYS.navEnabled,
+                  fallback: true,
+                  onToggle: (next) => setNavMaster('nav', next),
+                }),
+                h(ToggleRow, {
+                  key: 'set-railnav',
+                  titleKey: 'settings.railNav.title',
+                  descKey: 'settings.railNav.desc',
+                  prefKey: PREF_KEYS.railNav,
+                  fallback: true,
+                  onToggle: (next) => setNavMaster('rail', next),
+                }),
+                h(ToggleRow, {
+                  key: 'set-tabbar',
+                  titleKey: 'settings.tabBar.title',
+                  descKey: 'settings.tabBar.desc',
+                  prefKey: PREF_KEYS.tabBar,
+                  fallback: false,
+                  onToggle: (next) => setNavMaster('tab', next),
+                }),
+                h(ArNumRow, {
+                  key: 'set-tabbar-max',
+                  titleKey: 'settings.tabBarMax.title',
+                  descKey: 'settings.tabBarMax.desc',
+                  value: tabBarMax,
+                  min: 1,
+                  max: 100,
+                  unitKey: 'settings.tabBarMax.unit',
+                  onCommit: (v) => writePref(PREF_KEYS.tabBarMax, v),
+                  disabled: !tabBarOn,
+                  child: true,
+                }),
+                h(ArNumRow, {
+                  key: 'set-tabbar-minw',
+                  titleKey: 'settings.tabBarMinW.title',
+                  descKey: 'settings.tabBarMinW.desc',
+                  value: tabBarMinW,
+                  min: 48,
+                  max: 200,
+                  unitKey: 'settings.tabBarMinW.unit',
+                  onCommit: (v) => writePref(PREF_KEYS.tabBarMinW, v),
+                  disabled: !tabBarOn,
+                  child: true,
+                }),
+                h(TabStyleCards, {
+                  key: 'set-tabstyle',
+                  titleKey: 'settings.tabStyle.title',
+                  descKey: 'settings.tabStyle.desc',
+                  value: TAB_STYLE_KEYS.includes(tabStyle) ? tabStyle : TAB_STYLE_DEFAULT,
+                  options: TAB_STYLE_OPTIONS,
+                  onChange: (v) => writePref(PREF_KEYS.themeTabStyle, v),
+                  disabled: !tabBarOn,
+                  child: true,
+                }),
+              ]),
+              sec('settings.sec.tint', [
+                h(ToggleRow, {
+                  key: 'set-tint',
+                  titleKey: 'tint.settings.title',
+                  descKey: 'tint.settings.desc',
+                  prefKey: PREF_KEYS.sessionTint,
+                  fallback: true,
+                }),
+                h(SliderRow, {
+                  key: 'set-tintstrength',
+                  titleKey: 'tint.strength.title',
+                  descKey: 'tint.strength.desc',
+                  stops: [8, 12, 16, 20, 24, 28, 32].map((v) => ({ id: 'a' + v, value: v, labelKey: v + '%' })),
+                  value: tintStrengthVal,
+                  defaultValue: 16,
+                  child: true,
+                  disabled: !sessionTintOn,
+                  onChange: (val) => writePref(PREF_KEYS.tintStrength, val),
+                }),
+                h(ToggleRow, {
+                  key: 'set-tintglass',
+                  titleKey: 'tint.glass.title',
+                  descKey: 'tint.glass.desc',
+                  prefKey: PREF_KEYS.tintActiveGlass,
+                  fallback: true,
+                  disabledBy: PREF_KEYS.sessionTint,
+                }),
+                h(ToggleRow, {
+                  key: 'set-navtint',
+                  titleKey: 'tint.nav.title',
+                  descKey: 'tint.nav.desc',
+                  prefKey: PREF_KEYS.navTint,
+                  fallback: true,
+                }),
+                h(SpinStyleRow, {
+                  key: 'set-spinstyle',
+                  titleKey: 'settings.spin.title',
+                  descKey: 'settings.spin.desc',
+                  value: SPIN_STYLE_OPTIONS.some((o) => o.id === spinStyle) ? spinStyle : 'dual',
+                  options: SPIN_STYLE_OPTIONS,
+                  onChange: (v) => writePref(PREF_KEYS.spinStyle, v),
+                }),
+              ]),
+            ]),
+            panel('sidepanel', [
+              sec('settings.sec.rail', [
+                h(ToggleRow, {
+                  key: 'set-railzero',
+                  titleKey: 'settings.railZero.title',
+                  descKey: 'settings.railZero.desc',
+                  prefKey: PREF_KEYS.railZero,
+                  fallback: false,
+                  onToggle: (next) => {
+                    // 与「收窄轨道」互斥：打开清轨就关掉收窄。
+                    writePref(PREF_KEYS.railZero, next);
+                    if (next && readBoolPref(PREF_KEYS.railNarrow, true)) writePref(PREF_KEYS.railNarrow, false);
+                  },
+                }),
+                h(ToggleRow, {
+                  key: 'set-railnarrow',
+                  titleKey: 'settings.railNarrow.title',
+                  descKey: 'settings.railNarrow.desc',
+                  prefKey: PREF_KEYS.railNarrow,
+                  fallback: true,
+                  onToggle: (next) => {
+                    // 与「隐藏轨道」互斥：打开收窄就关掉清轨。
+                    writePref(PREF_KEYS.railNarrow, next);
+                    if (next && readBoolPref(PREF_KEYS.railZero, false)) writePref(PREF_KEYS.railZero, false);
+                  },
+                }),
+                h(SliderRow, {
+                  key: 'set-railwidth',
+                  titleKey: 'settings.railWidth.title',
+                  descKey: 'settings.railWidth.desc',
+                  stops: RAIL_WIDTH_PRESETS.map((o) => ({ id: o.id, value: o.pct, labelKey: o.labelKey })),
+                  value: railNarrowPct,
+                  defaultValue: 67,
+                  child: true,
+                  disabled: !railNarrowOn,
+                  onChange: (val) => writePref(PREF_KEYS.railNarrowPct, val),
+                }),
+                h(SliderRow, {
+                  key: 'set-railgap',
+                  titleKey: 'settings.railGap.title',
+                  descKey: 'settings.railGap.desc',
+                  stops: RAIL_GAP_PRESETS.map((o) => ({ id: o.id, value: o.px, labelKey: o.labelKey })),
+                  value: railGap,
+                  defaultValue: 9,
+                  child: true,
+                  disabled: !railNarrowOn,
+                  onChange: (val) => writePref(PREF_KEYS.railGap, val),
+                }),
+                h(RailGlassBackingRows, { key: 'rail-glass' }),
+                h(ToggleRow, {
+                  key: 'set-sidebar-edge',
+                  titleKey: 'settings.sidebarEdge.title',
+                  descKey: 'settings.sidebarEdge.desc',
+                  prefKey: PREF_KEYS.sidebarEdgeGuard,
+                  fallback: true,
+                  onToggle: (next) => {
+                    writePref(PREF_KEYS.sidebarEdgeGuard, next);
+                    try { applySidebarContrast(); } catch (e) { /* ignore */ }
+                  },
+                }),
+                h(ToggleRow, {
+                  key: 'set-sidebarkeep',
+                  titleKey: 'settings.sidebarKeep.title',
+                  descKey: 'settings.sidebarKeep.desc',
+                  prefKey: PREF_KEYS.sidebarKeepCollapsed,
+                  fallback: true,
+                }),
+                h('div', { key: 'chip-rail-label', className: `${NS}-set-row-title`, style: { marginTop: 8 } }, t('settings.chip.section')),
+                h(ChipMaterialRow, { key: 'chip-railnew', titleKey: 'settings.chip.railNew', prefKey: PREF_KEYS.themeRailNewChip }),
+                h(ChipMaterialRow, { key: 'chip-railwork', titleKey: 'settings.chip.railWork', prefKey: PREF_KEYS.themeRailWorkChip }),
+                h(ChipMaterialRow, { key: 'chip-railcollapse', titleKey: 'settings.chip.railCollapse', prefKey: PREF_KEYS.themeRailCollapseChip }),
+              ]),
+              sec('settings.sec.rightbar', [
+                h('div', { className: `${NS}-set-row ${NS}-set-row-col` },
+                  h('div', { style: { minWidth: 0 } },
+                    h('div', { className: `${NS}-set-row-title` }, t('settings.rightbarBacking.title')),
+                    h('div', { className: `${NS}-set-row-desc` }, t('settings.rightbarBacking.desc')),
+                  ),
+                  h('div', { className: `${NS}-theme-cards ${NS}-fx-cards ${NS}-fx-cards-3`, role: 'group', 'aria-label': t('settings.rightbarBacking.title') },
+                    RIGHTBAR_BACKING_OPTIONS.map((o) =>
+                      h(EffectCard, {
+                        key: o.id, active: rightbarBacking === o.id, label: t(o.labelKey),
+                        onPick: () => writePref(PREF_KEYS.rightbarBacking, o.id),
+                      },
+                        h('span', { className: `${NS}-fx-pv-canvas` },
+                          h('span', {
+                            style: {
+                              display: 'block', width: '100%', height: '100%', borderRadius: 5,
+                              border: o.id === 'none' ? '1px dashed rgba(127,127,127,.6)' : '1px solid transparent',
+                              background: o.id === 'none'
+                                ? 'transparent'
+                                : o.id === 'fullscreen'
+                                  ? 'linear-gradient(to bottom,rgba(255,255,255,.55) 0 58%,rgba(255,255,255,.14) 58% 100%)'
+                                  : 'rgba(255,255,255,.55)',
+                            },
+                          })),
+                      )),
+                  ),
+                ),
+                h('div', { key: 'chip-right-label', className: `${NS}-set-row-title`, style: { marginTop: 8 } }, t('settings.chip.section')),
+                h(ChipMaterialRow, { key: 'chip-rightbar', titleKey: 'settings.chip.rightbar', prefKey: PREF_KEYS.themeRightbarChip }),
+              ]),
+            ]),
+            panel('enhance', [
+              sec('settings.sec.capsule', [
+                h(ToggleRow, {
+                  key: 'set-caps',
+                  titleKey: 'settings.capsuleToggle.title',
+                  descKey: 'settings.capsuleToggle.desc',
+                  prefKey: PREF_KEYS.capsuleEnabled,
+                  fallback: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-hidetodo',
+                  titleKey: 'settings.hideTodoToggle.title',
+                  descKey: 'settings.hideTodoToggle.desc',
+                  prefKey: PREF_KEYS.hideOfficialTodo,
+                  fallback: true,
+                }),
+              ]),
+              sec('settings.sec.composer', [
+                h(ChipMaterialRow, {
+                  key: 'set-chip-composer',
+                  titleKey: 'settings.chip.composer',
+                  descKey: 'settings.chip.composer.desc',
+                  prefKey: PREF_KEYS.themeComposerChip,
+                }),
+                h(ChipMaterialRow, {
+                  key: 'set-chip-navarrow',
+                  titleKey: 'settings.chip.navArrow',
+                  descKey: 'settings.chip.navArrow.desc',
+                  prefKey: PREF_KEYS.themeNavArrowChip,
+                }),
+                h(ToggleRow, {
+                  key: 'set-navarrows',
+                  titleKey: 'settings.navArrows.title',
+                  descKey: 'settings.navArrows.desc',
+                  prefKey: PREF_KEYS.navArrows,
+                  fallback: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-navhistory',
+                  titleKey: 'settings.navHistory.title',
+                  descKey: 'settings.navHistory.desc',
+                  prefKey: PREF_KEYS.navHistory,
+                  fallback: true,
+                  descClamp: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-navkeyhistory',
+                  titleKey: 'settings.navKeyHistory.title',
+                  descKey: 'settings.navKeyHistory.desc',
+                  prefKey: PREF_KEYS.navKeyHistory,
+                  fallback: true,
+                  descClamp: true,
+                }),
+                h(SelectRow, {
+                  key: 'set-contentalign',
+                  titleKey: 'settings.contentAlign.title',
+                  descKey: 'settings.contentAlign.desc',
+                }),
+                h(ToggleRow, {
+                  key: 'set-draftkeep',
+                  titleKey: 'settings.draftKeep.title',
+                  descKey: 'settings.draftKeep.desc',
+                  prefKey: PREF_KEYS.draftKeep,
+                  fallback: true,
+                  descClamp: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-draftrepair',
+                  titleKey: 'settings.draftRepair.title',
+                  descKey: 'settings.draftRepair.desc',
+                  prefKey: PREF_KEYS.draftRepair,
+                  fallback: true,
+                  descClamp: true,
+                }),
+              ]),
+              sec('settings.sec.models', [
+                h(ToggleRow, {
+                  key: 'set-hide-account-models',
+                  titleKey: 'settings.hideAccount.title',
+                  descKey: 'settings.hideAccount.desc',
+                  descClamp: true,
+                  prefKey: PREF_KEYS.hideAccountModels,
+                  fallback: false,
+                }),
+                h(ToggleRow, {
+                  key: 'set-hide-official-models',
+                  titleKey: 'settings.hideOfficial.title',
+                  descKey: 'settings.hideOfficial.desc',
+                  descClamp: true,
+                  prefKey: PREF_KEYS.hideOfficialModels,
+                  fallback: false,
+                }),
+              ]),
+              sec('settings.sec.protect', [
+                h(AutoResumeSection, { key: 'ar-section', face }),
+              ]),
+              sec('settings.sec.mirror', [
+                h(ToggleRow, {
+                  key: 'set-mirror',
+                  titleKey: 'mirror.settings.title',
+                  descKey: 'mirror.settings.desc',
+                  descClamp: true,
+                  prefKey: PREF_KEYS.mirrorEnabled,
+                  fallback: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-mirror-instant',
+                  titleKey: 'mirror.settings.instant.title',
+                  descKey: 'mirror.settings.instant.desc',
+                  descClamp: true,
+                  prefKey: PREF_KEYS.mirrorInstant,
+                  fallback: true,
+                  disabledBy: PREF_KEYS.mirrorEnabled,
+                  child: true,
+                }),
+              ]),
+              sec('settings.sec.queue', queueSettingsChildren()),
+            ]),
+            panel('search', [
+              sec('settings.sec.search', [
+                h(ToggleRow, {
+                  key: 'set-search-content',
+                  titleKey: 'settings.searchContent.title',
+                  descKey: 'settings.searchContent.desc',
+                  descClamp: true,
+                  prefKey: PREF_KEYS.searchContent,
+                  fallback: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-search-names',
+                  titleKey: 'settings.searchNames.title',
+                  descKey: 'settings.searchNames.desc',
+                  descClamp: true,
+                  prefKey: PREF_KEYS.searchNames,
+                  fallback: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-conv-search',
+                  titleKey: 'settings.convSearch.title',
+                  descKey: 'settings.convSearch.desc',
+                  descClamp: true,
+                  prefKey: PREF_KEYS.convSearch,
+                  fallback: true,
+                }),
+              ]),
+              sec('settings.sec.quote', [
+                h(ToggleRow, {
+                  key: 'set-quote-selection',
+                  titleKey: 'settings.quoteSelection.title',
+                  descKey: 'settings.quoteSelection.desc',
+                  descClamp: true,
+                  prefKey: PREF_KEYS.quoteSelection,
+                  fallback: true,
+                }),
+              ]),
+            ]),
+            themePanel(),
+            panel('session', [
+              sec('settings.sec.bubbleMsg', [
+                h(AvatarSection, { key: 'set-avatar-section' }),
+              ]),
+              sec('settings.sec.sessionHeader', [
+                h(ChipMaterialRow, {
+                  key: 'set-chip-session-header',
+                  titleKey: 'settings.chip.sessionHeader',
+                  prefKey: PREF_KEYS.themeHeaderChip,
+                }),
+                h(ToggleRow, {
+                  key: 'set-embedtheme',
+                  titleKey: 'settings.embedTheme.title',
+                  descKey: 'settings.embedTheme.desc',
+                  prefKey: PREF_KEYS.embedThemeSync,
+                  fallback: true,
+                  descClamp: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-extras',
+                  titleKey: 'settings.extrasAlways.title',
+                  descKey: 'settings.extrasAlways.desc',
+                  prefKey: PREF_KEYS.extrasAlways,
+                  fallback: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-extrasauto',
+                  titleKey: 'settings.extrasAuto.title',
+                  descKey: 'settings.extrasAuto.desc',
+                  prefKey: PREF_KEYS.extrasAuto,
+                  fallback: false,
+                }),
+              ]),
+              sec('settings.sec.composerBorder', [
+                h('div', { className: `${NS}-theme-cards ${NS}-fx-cards ${NS}-fx-cards-3` },
+                  THEME_COMPOSER_BORDER_OPTIONS.map((o) =>
+                    h(EffectCard, {
+                      key: o.id, active: composerBorderNow === o.id, label: t(o.labelKey),
+                      onPick: () => writePref(PREF_KEYS.themeComposerBorder, o.id),
+                    },
+                      h('span', { className: `${NS}-fx-pv-canvas` },
+                        h('span', { className: `${NS}-cb-sample${o.id !== 'default' ? ` ${NS}-cb-${o.id}` : ''}` })),
+                    )),
+                ),
+                h(MaterialSelectRow, {
+                  key: 'composer-material',
+                  titleKey: 'composer.material.title',
+                  descKey: 'composer.material.desc',
+                  prefKey: PREF_KEYS.themeComposerMaterial,
+                }),
+              ]),
+              sec('settings.sec.detail', [
+                h(ToggleRow, {
+                  key: 'set-prettyscrollbar',
+                  titleKey: 'settings.prettyScrollbar.title',
+                  descKey: 'settings.prettyScrollbar.desc',
+                  prefKey: PREF_KEYS.prettyScrollbar,
+                  fallback: true,
+                }),
+              ]),
+              sec('settings.sec.composerIndicator', [
+                h(BikeRiderSettings, { key: 'set-bikerider' }),
+              ]),
+            ]),
+            // 内置插件排前、其余保持原顺序（sort 在现代引擎稳定，同组不重排）。
+            panel('plugins', PLUGIN_GALLERY.slice().sort((a, b) => (b.builtin ? 1 : 0) - (a.builtin ? 1 : 0)).map((p) => psec(p))),
+            panel('about', [
+              h(AboutPanel, { key: 'set-about', face }),
+            ]),
+          ),
+      );
+    }
