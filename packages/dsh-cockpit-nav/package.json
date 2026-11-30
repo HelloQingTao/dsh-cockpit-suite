@@ -1,0 +1,38 @@
+{
+  "name": "dsh-cockpit-nav",
+  "version": "0.1.0",
+  "private": false,
+  "description": "DSH Cockpit 标题栏导航/标签页/并排/底色对齐/消息跳转（可独立安装）：依赖 dsh-cockpit-core 提供的公共数据与运行时",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "license": "MIT",
+  "author": "hellocta",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "peerDependencies": {
+    "dsh-cockpit-core": ">=0.1.0"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "immediately": true
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
