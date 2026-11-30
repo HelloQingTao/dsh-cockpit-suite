@@ -133,6 +133,62 @@ function logFilePath() {
   return path.join(baseDataDir(), 'auto-resume.log');
 }
 
+/** 深读候选的安全上限（防止极端情况下窗口内会话过多一次冷读太多）。 */
+const CANDIDATE_SCAN_MAX = 64;
+
+/**
+ * 扫描 <DSH_HOME>/sessions/<workspace>/<session-*>/ 下会话日志文件的最新修改时间，
+ * 构建 sessionId → mtimeMs 映射，作为「最后活动时间」用于候选预筛。
+ * 为什么要它：宿主 listSessions 按 header.createdAt（创建时间）降序，老而一直在用的
+ * 会话会被新建会话挤出前 N 名而漏续（本次 session-43a60a6b 就是这样漏的）；文件 mtime
+ * 天然贴近「最后一次活动」，既不漏老会话、又能只深读窗口内的少数会话。
+ * 任何异常都静默跳过并返回空 Map，调用方退回旧逻辑。
+ */
+async function collectSessionMtimes() {
+  const home = process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
+  const root = path.join(home, 'sessions');
+  const out = new Map();
+  let workspaces;
+  try {
+    workspaces = await fs.readdir(root, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const ws of workspaces) {
+    if (!ws.isDirectory()) continue;
+    const wsPath = path.join(root, ws.name);
+    let sessions;
+    try {
+      sessions = await fs.readdir(wsPath, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const sd of sessions) {
+      if (!sd.isDirectory() || !sd.name.startsWith('session-')) continue;
+      const sPath = path.join(wsPath, sd.name);
+      let files;
+      try {
+        files = await fs.readdir(sPath);
+      } catch {
+        continue;
+      }
+      let best = -1;
+      for (const f of files) {
+        // session.v4.jsonl.zstd / session.jsonl.zstd 等：以 session 开头、含 .jsonl 即算。
+        if (!f.startsWith('session') || !f.includes('.jsonl')) continue;
+        try {
+          const st = await fs.stat(path.join(sPath, f));
+          if (st.mtimeMs > best) best = st.mtimeMs;
+        } catch {
+          /* 单个文件 stat 失败跳过 */
+        }
+      }
+      if (best >= 0) out.set(sd.name, best);
+    }
+  }
+  return out;
+}
+
 /**
  * 一次性迁移：老版本把 auto-resume.json 写在全局 <DSH_HOME>/storages/dsh-cockpit，
  * 升级到「按 profile 隔离」后若本 profile 还没有配置、而旧全局文件存在，则拷贝一份过来，
@@ -671,20 +727,42 @@ export function createAutoResume(ctx, log = (m) => console.info(`${LOG_TAG} ${m}
       emit('scan-records', `${trigger} total=${records.length}`);
       const now = Date.now();
       const windowMs = conf.restart.windowMs;
-      // 冷读预算：逐条 observeSession 有成本，只读最近更新的候选（按会话数上限截断）。
+      // 候选选取：优先按「会话文件落盘 mtime（最后活动时间）」筛窗口内的会话，而不是按
+      // 创建时间截断前 N 个。宿主 listSessions 按 header.createdAt 降序，老而活跃的会话
+      // （创建很早、一直在用）会被新建会话挤出前 N 名而漏续（实测 session-43a60a6b 的
+      // createdAt 排第 75，重启 10 秒内被中断却没被扫到）。用 mtime 天然贴近「最后活动」。
       // 注意：不再用 !r.live 过滤——用户要求「重启异常中断的会话不管是否已被浏览器
       // 打开都要自动继续」。live 与否在下面的循环里分别处理（running/已续过跳过，
       // idle 的直接接管续跑）。
-      const candidates = records
-        .filter((r) => {
-          const header = r?.header;
-          return (
-            typeof header?.id === 'string' && header.id !== '' &&
-            header?.origin !== 'subagent' &&
-            typeof query.observeSession === 'function'
-          );
-        })
-        .slice(0, 40);
+      const eligible = records.filter((r) => {
+        const header = r?.header;
+        return (
+          typeof header?.id === 'string' && header.id !== '' &&
+          header?.origin !== 'subagent' &&
+          typeof query.observeSession === 'function'
+        );
+      });
+      const mtimeById = await collectSessionMtimes();
+      let candidates;
+      if (mtimeById.size > 0) {
+        const scored = eligible.map((r) => {
+          const m = mtimeById.get(r.header.id);
+          return { record: r, mtime: typeof m === 'number' ? m : -Infinity };
+        });
+        // 只深读「最后活动时间落在窗口内」的会话；拿不到 mtime 的（如纯内存 live、尚未
+        // 落盘）保守纳入、排最后，交给下面的 events 判定兜底。按 mtime 从新到旧排后截
+        // 一个安全上限，防止极端情况下一次冷读过多。
+        const fresh = scored.filter((s) => s.mtime === -Infinity || now - s.mtime <= windowMs);
+        fresh.sort((a, b) => b.mtime - a.mtime);
+        candidates = fresh.slice(0, CANDIDATE_SCAN_MAX).map((s) => s.record);
+        emit(
+          'scan-candidates-mtime',
+          `${trigger} total=${scored.length} inWindow=${fresh.length} scanned=${candidates.length}`,
+        );
+      } else {
+        // 读不到 sessions 目录（异常兜底）：退回旧的「前 40」，保持不变更坏的语义。
+        candidates = eligible.slice(0, 40);
+      }
       emit('scan-candidates', `${trigger} candidates=${candidates.length}`);
 
       const hits = [];
