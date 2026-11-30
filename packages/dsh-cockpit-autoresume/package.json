@@ -1,0 +1,38 @@
+{
+  "name": "dsh-cockpit-autoresume",
+  "version": "0.1.0",
+  "private": false,
+  "description": "DSH Cockpit 自动继续（可独立安装）：设置页区块，依赖 dsh-cockpit-core",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "license": "MIT",
+  "author": "hellocta",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "peerDependencies": {
+    "dsh-cockpit-core": ">=0.1.0"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "immediately": true
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

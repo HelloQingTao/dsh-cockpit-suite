@@ -1,0 +1,39 @@
+{
+  "name": "dsh-cockpit-search",
+  "version": "0.1.0",
+  "private": false,
+  "description": "DSH Cockpit 搜索（可独立安装）：会话内搜索 + 工作区搜索/引用设置，依赖 dsh-cockpit-core",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "license": "MIT",
+  "author": "hellocta",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "peerDependencies": {
+    "dsh-cockpit-core": ">=0.1.0"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "immediately": true
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
