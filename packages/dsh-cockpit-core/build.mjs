@@ -1,0 +1,118 @@
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const coreDir = join(here, 'src/core');
+const parts = readdirSync(coreDir)
+  .filter((f) => /^\d+\.js$/.test(f))
+  .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+  .map((f) => readFileSync(join(coreDir, f), 'utf8').replace(/\n$/, ''));
+
+const header = `window.__ModuleLoader__.load({\n  id: 'dsh-cockpit-core',\n  factory(require) {\n`;
+const footer = `
+    // core 独立 bundle 兜底：startStateSync（core/07.js）会调 normalizeBubbleMaterial，
+    // 但该函数定义在元包 features/27.js（bubble 材质迁移，非 core 职责）。
+    // 元包场景 core 与 features 同 factory 作用域，调的是真函数；独立 feature 包只有 core，
+    // 这里用空函数兜底（函数声明提升到 factory 顶部），避免 ReferenceError。
+    // 注意：此兜底只在 core 的 build.mjs footer 里，meta 拼接的是 src/core 原分片，不受影响。
+    function normalizeBubbleMaterial() { /* no-op: bubble 迁移属 composer 包职责 */ }
+
+    // core 独立 bundle 兜底：core/07.js 的 readPref 对 APPEARANCE_KEYS 会调
+    // effectiveDark()→hostThemeIsDark()，但该函数定义在元包 features/16.js；
+    // 独立 feature 包没有它 → readPref 抛 ReferenceError 被 catch 吞掉 → 永远返回 fallback
+    // （设置页开关读不到 state 里的值）。这里补一份同逻辑兜底（与元包一致：读宿主 data 属性 + color-scheme）。
+    function hostThemeIsDark() {
+      try {
+        const src = document.documentElement.getAttribute('data-ds-theme-source');
+        if (src === 'dark') return true;
+        if (src === 'light') return false;
+      } catch (_) {}
+      try { if (document.body && document.body.hasAttribute('data-ds-dark-theme')) return true; } catch (_) {}
+      try {
+        const cs = getComputedStyle(document.documentElement).colorScheme || '';
+        if (cs.includes('dark')) return true;
+        if (cs.includes('light')) return false;
+      } catch (_) {}
+      return false;
+    }
+
+    // 公共运行时导出给 feature 包（通过 ctx.inject(['cockpitCore']) 取）
+    const cockpitCoreApi = {
+      version: '0.1.0',
+      NS, SERVICE, LOG, PREF_KEYS, PREF_PREFIX, EXT_PREFIX, APPEARANCE_KEYS,
+      NAV_MASTER_KEYS, NAV_MASTER_DEFAULTS, OVERLAY_TOP_Z, QV_BTN_ORDER, STRINGS,
+      React, ReactDOM, h, useState, useEffect, useLayoutEffect, useRef, useId, useCallback, t,
+      readPref, writePref, readBoolPref, usePref, lsGetItem, lsSetItem, lsRemoveItem, lsScopedKey,
+      portal, relativeTime, timeLabel, readService, unwrapRemote, jsonCodec,
+      installStyles,
+      cockpitExtensions, openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
+      subscribePref(fn) { prefListeners.add(fn); return () => prefListeners.delete(fn); },
+      TYPERT_REMOTE, typertSpec,
+    };
+    return {
+      inject: ['slots'],
+      apply(ctx) {
+        try {
+          // core 自带基础样式：feature 包单独安装时也有宿主同款外观（installStyles 幂等，与聚合包重复注入无副作用）。
+          installStyles();
+        } catch (e) {
+          console.warn(LOG, 'install base styles failed:', e?.message ?? e);
+        }
+        try {
+          if (ctx && typeof ctx.provide === 'function') ctx.provide('cockpitCore', cockpitCoreApi);
+        } catch (e) {
+          console.warn(LOG, 'provide cockpitCore failed:', e?.message ?? e);
+        }
+        try { window.__dshCockpitCore = cockpitCoreApi; } catch (e) { /* ignore */ }
+        // 状态同步是 core 的公共职责：元包在 features/40.js 内联调用 startStateSync，
+        // 但独立安装 feature 包时（只有 core，没有元包装配层）没人调 → stateFace 一直为 null
+        // → writePref 的 queueStatePatch 直接 return → pref 永不落盘（刷新即丢）。
+        // 这里由 core 自己 mount remote 并拉起；全局标志防止与元包重复 mount/sync。
+        try {
+          if (!window.__dshCockpitCoreStateSyncStarted) {
+            window.__dshCockpitCoreStateSyncStarted = true;
+            void (async () => {
+              // 两段式（照 autoresume 包）：先注入 remote 并 mount 命名空间，再注入 remote.<NS> 拿 face。
+              // 一次注入 remote.NS 会死锁——namespace 要 mount 后才存在。
+              try {
+                await ctx.inject(['remote'], async (rctx) => {
+                  const remote = rctx && rctx.remote;
+                  if (!remote || typeof remote.$mount !== 'function') return;
+                  let dispose = null;
+                  try {
+                    dispose = await remote.$mount(TYPERT_REMOTE);
+                  } catch (e) {
+                    console.warn(LOG, 'core remote mount failed, state sync skipped:', e?.message ?? e);
+                    return;
+                  }
+                  if (dispose && typeof ctx.effect === 'function') {
+                    try { ctx.effect(() => () => { void dispose(); }, 'dsh-cockpit-core remote'); } catch (_) { /* ignore */ }
+                  }
+                  await ctx.inject(['remote', 'remote.' + NS], (r2) => {
+                    const face = r2 && r2.remote ? r2.remote[NS] : null;
+                    if (face) {
+                      // 单一 mount 源：core 已 mount 该 namespace，feature 包不要再 $mount（会报 already mounted），
+                      // 而是从这里复用同一个 face（getState/patchState/getAutoResumeConfig 等 RPC 都在上面）。
+                      try { window.__dshCockpitCoreFace = face; } catch (_) { /* ignore */ }
+                      void startStateSync(face);
+                    }
+                  });
+                });
+              } catch (e) {
+                console.warn(LOG, 'core state sync inject failed:', e?.message ?? e);
+              }
+            })();
+          }
+        } catch (e) {
+          console.warn(LOG, 'core state sync setup failed:', e?.message ?? e);
+        }
+      },
+    };
+  },
+});
+`;
+const out = header + parts.join('\n') + footer;
+mkdirSync(join(here, 'lib'), { recursive: true });
+writeFileSync(join(here, 'lib/client.js'), out);
+console.log('[core-build] lib/client.js', out.length, 'units; parts', parts.length);
