@@ -24,9 +24,9 @@ DeepSeek Harness 的驾驶舱套件：把会话导航、输入框增强、侧栏
 
 ### dsh-cockpit-nav · 标题栏导航与并排会话
 
-![标题栏导航、标签页与并排会话](./packages/dsh-cockpit-nav/docs/images/overview.png)
+![三个会话同屏：主会话 + 右侧两个并行会话](./packages/dsh-cockpit-nav/docs/images/overview-3.png)
 
-会话标题栏直接切换工作区 / 会话；多会话标签页 + 左右并排对照。
+主会话 + 右侧并行会话（最多同时 3 个）；标题栏可直接切换工作区 / 会话。
 
 ![导航设置项](./packages/dsh-cockpit-nav/docs/images/settings.png)
 
