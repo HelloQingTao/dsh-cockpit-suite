@@ -52,5 +52,10 @@
   },
   "scripts": {
     "build": "node build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HelloQingTao/dsh-cockpit.git",
+    "directory": "packages/dsh-cockpit"
   }
 }

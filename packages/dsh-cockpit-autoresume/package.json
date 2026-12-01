@@ -12,7 +12,8 @@
   },
   "files": [
     "lib",
-    "README.md"
+    "README.md",
+    "cordis.patch.yml"
   ],
   "license": "MIT",
   "author": "hellocta",
@@ -34,5 +35,10 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HelloQingTao/dsh-cockpit.git",
+    "directory": "packages/dsh-cockpit-autoresume"
   }
 }

@@ -14,7 +14,8 @@
   "files": [
     "lib",
     "src",
-    "README.md"
+    "README.md",
+    "cordis.patch.yml"
   ],
   "license": "MIT",
   "author": "hellocta",
@@ -39,5 +40,10 @@
   },
   "scripts": {
     "build": "node build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HelloQingTao/dsh-cockpit.git",
+    "directory": "packages/dsh-cockpit-core"
   }
 }
