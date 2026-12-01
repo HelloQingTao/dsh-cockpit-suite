@@ -13365,10 +13365,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     // 质感层要落在「真实有盒子的表面」：宿主 [data-slot="sidebar"] / [data-slot="conversation.session.header"]
     // / [data-slot="rightbar"] 都是 display:contents 的 0×0 占位层，background-image 画上去永远不可见
     // （质感切换「没反应」的根因）。这里映射到各自真正的可视子节点；其余表面照旧用自身。
+    // header 一行都不锚：titleRow（标题栏）与 _tabs（对话/轨迹/上下文）都不是弹框，
+    // 套上质感 + :hover 发光就是「标题栏/悬浮对话行整条亮起弹框效果」（用户 2026-12-01 反馈）。
+    // header 本身 display:contents 画不上，所以 header 整体从质感表面摘除。
+    // 右栏并行会话 pane（_panel）是会话内容区不是弹框，同样摘除；质感收敛到
+    // 侧栏 / 输入卡 / 弹框 / radix 浮层四个真正的弹框表面。
     const THEME_TEXTURE_HOST_SELS = [
       '[data-slot="sidebar"]>div:first-child',
-      '[data-slot="conversation.session.header"]>div',
-      '[data-slot="rightbar.session"]>div',
       '[data-composer-card]',
       '[role="dialog"]',
       '[data-radix-popper-content-wrapper] > *',
@@ -16634,7 +16637,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         ) : '')
         + '.' + WECHAT_USER_STACK_CLS + '{margin-right:0;max-width:var(--dsh-cockpit-bubble-max,78%);display:flex;flex-direction:column;align-items:flex-end;min-width:0;}'
         + '.' + WECHAT_USER_STACK_CLS + ' img{max-width:100%;height:auto;display:block;}'
-        + '.' + WECHAT_USER_CLS + '{position:relative;box-sizing:border-box;max-width:var(--dsh-cockpit-bubble-max,78%);overflow-wrap:anywhere;word-break:break-word;}'
+        // width:fit-content：气泡按内容收缩，短消息不留右侧大空白（与助手气泡同款策略）。
+        // 注意保留 max-width 上限；flex 列里 fit-content 收缩正常，不会塌成 min-content（正文是块级 markdown 流）。
+        + '.' + WECHAT_USER_CLS + '{position:relative;box-sizing:border-box;width:fit-content;max-width:var(--dsh-cockpit-bubble-max,78%);overflow-wrap:anywhere;word-break:break-word;}'
         + '.' + WECHAT_USER_CLS + '::before{content:"";position:absolute;right:-46px;top:2px;width:30px;height:30px;'
         + 'border-radius:50%;background-color:#e7e7ee;background-image:' + me + ';background-size:cover;'
         + 'background-position:center;background-repeat:no-repeat;box-shadow:0 1px 3px rgba(0,0,0,.16);z-index:2;}'

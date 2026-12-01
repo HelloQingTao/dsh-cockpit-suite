@@ -2584,7 +2584,9 @@
         ) : '')
         + '.' + WECHAT_USER_STACK_CLS + '{margin-right:0;max-width:var(--dsh-cockpit-bubble-max,78%);display:flex;flex-direction:column;align-items:flex-end;min-width:0;}'
         + '.' + WECHAT_USER_STACK_CLS + ' img{max-width:100%;height:auto;display:block;}'
-        + '.' + WECHAT_USER_CLS + '{position:relative;box-sizing:border-box;max-width:var(--dsh-cockpit-bubble-max,78%);overflow-wrap:anywhere;word-break:break-word;}'
+        // width:fit-content：气泡按内容收缩，短消息不留右侧大空白（与助手气泡同款策略）。
+        // 注意保留 max-width 上限；flex 列里 fit-content 收缩正常，不会塌成 min-content（正文是块级 markdown 流）。
+        + '.' + WECHAT_USER_CLS + '{position:relative;box-sizing:border-box;width:fit-content;max-width:var(--dsh-cockpit-bubble-max,78%);overflow-wrap:anywhere;word-break:break-word;}'
         + '.' + WECHAT_USER_CLS + '::before{content:"";position:absolute;right:-46px;top:2px;width:30px;height:30px;'
         + 'border-radius:50%;background-color:#e7e7ee;background-image:' + me + ';background-size:cover;'
         + 'background-position:center;background-repeat:no-repeat;box-shadow:0 1px 3px rgba(0,0,0,.16);z-index:2;}'
