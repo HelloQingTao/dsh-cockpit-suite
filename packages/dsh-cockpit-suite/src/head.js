@@ -38,5 +38,5 @@
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-cockpit',
+  id: 'dsh-cockpit-suite',
   factory(require) {

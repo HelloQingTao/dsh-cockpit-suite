@@ -43,7 +43,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/HelloQingTao/dsh-cockpit.git",
+    "url": "git+https://github.com/HelloQingTao/dsh-cockpit-suite.git",
     "directory": "packages/dsh-cockpit-core"
   }
 }

@@ -38,7 +38,7 @@
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-cockpit',
+  id: 'dsh-cockpit-suite',
   factory(require) {
     const React = require('react');
     const { createElement: h, useState, useEffect, useLayoutEffect, useRef, useId, useCallback } = React;

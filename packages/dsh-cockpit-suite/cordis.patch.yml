@@ -1,6 +1,6 @@
 - insert:
-    - id: dsh-cockpit
-      name: 'dsh-cockpit'
+    - id: dsh-cockpit-suite
+      name: 'dsh-cockpit-suite'
     - id: dsh-cockpit-image-lightbox-plus
       name: 'dsh-image-lightbox-plus'
     - id: dsh-cockpit-markdown-fence
