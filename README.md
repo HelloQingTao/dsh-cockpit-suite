@@ -7,18 +7,28 @@ DeepSeek Harness 的驾驶舱套件：把会话导航、输入框增强、侧栏
 
 | 包 | 功能 | 安装 |
 | --- | --- | --- |
-| `dsh-cockpit-suite` | 全家桶，一次装齐下面所有功能 | `dsh plugin add dsh-cockpit-suite` |
-| `dsh-cockpit-nav` | 标题栏导航、标签页、并排会话、底色对齐、消息跳转 | `dsh plugin add dsh-cockpit-nav` |
-| `dsh-cockpit-composer` | 任务胶囊、队列保险箱、草稿保留、输入框材质与边框 | `dsh plugin add dsh-cockpit-composer` |
-| `dsh-cockpit-rail` | 侧栏清轨、收起态悬浮浮层、窄轨模式 | `dsh plugin add dsh-cockpit-rail` |
-| `dsh-cockpit-theme` | 主题色、预设主题、壁纸、质感、特效、滚动条 | `dsh plugin add dsh-cockpit-theme` |
-| `dsh-cockpit-search` | 会话内搜索、工作区内容搜索、文件名搜索、划选引用 | `dsh plugin add dsh-cockpit-search` |
-| `dsh-cockpit-autoresume` | 会话中断后自动继续（重启 / 限流 / 异常三种模式） | `dsh plugin add dsh-cockpit-autoresume` |
-| `dsh-image-lightbox-plus` | 图片灯箱：缩放、切换、下载、钉图 | `dsh plugin add dsh-image-lightbox-plus` |
-| `dsh-markdown-fence` | 代码块与 Markdown 围栏增强 | `dsh plugin add dsh-markdown-fence` |
-| `dsh-cockpit-core` | 公共底座，由上面的包自动安装，无需手动装 | — |
+| [`dsh-cockpit-suite`](./packages/dsh-cockpit-suite/README.md) | 全家桶，一次装齐下面所有功能 | `dsh plugin add dsh-cockpit-suite` |
+| [`dsh-cockpit-nav`](./packages/dsh-cockpit-nav/README.md) | 标题栏导航、标签页、并排会话、底色对齐、消息跳转 | `dsh plugin add dsh-cockpit-nav` |
+| [`dsh-cockpit-composer`](./packages/dsh-cockpit-composer/README.md) | 任务胶囊、队列保险箱、草稿保留、输入框材质与边框 | `dsh plugin add dsh-cockpit-composer` |
+| [`dsh-cockpit-rail`](./packages/dsh-cockpit-rail/README.md) | 侧栏清轨、收起态悬浮浮层、窄轨模式 | `dsh plugin add dsh-cockpit-rail` |
+| [`dsh-cockpit-theme`](./packages/dsh-cockpit-theme/README.md) | 主题色、预设主题、壁纸、质感、特效、滚动条 | `dsh plugin add dsh-cockpit-theme` |
+| [`dsh-cockpit-search`](./packages/dsh-cockpit-search/README.md) | 会话内搜索、工作区内容搜索、文件名搜索、划选引用 | `dsh plugin add dsh-cockpit-search` |
+| [`dsh-cockpit-autoresume`](./packages/dsh-cockpit-autoresume/README.md) | 会话中断后自动继续（重启 / 限流 / 异常三种模式） | `dsh plugin add dsh-cockpit-autoresume` |
+| [`dsh-image-lightbox-plus`](./packages/dsh-image-lightbox-plus/README.md) | 图片灯箱：缩放、切换、下载、钉图 | `dsh plugin add dsh-image-lightbox-plus` |
+| [`dsh-markdown-fence`](./packages/dsh-markdown-fence/README.md) | 代码块与 Markdown 围栏增强 | `dsh plugin add dsh-markdown-fence` |
+| [`dsh-cockpit-core`](./packages/dsh-cockpit-core/README.md) | 公共底座，由上面的包自动安装，无需手动装 | — |
 
 > 每个功能包都依赖 `dsh-cockpit-core`，安装时会自动带上，不用单独装。
+
+## 功能预览
+
+### dsh-cockpit-nav · 标题栏导航与并排会话
+
+![标题栏导航、标签页与并排会话](./packages/dsh-cockpit-nav/docs/images/overview.png)
+
+会话标题栏直接切换工作区 / 会话；多会话标签页 + 左右并排对照。
+
+![导航设置项](./packages/dsh-cockpit-nav/docs/images/settings.png)
 
 ## 安装示例
 
