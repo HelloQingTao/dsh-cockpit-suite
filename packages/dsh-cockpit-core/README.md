@@ -1,6 +1,6 @@
 # DSH Cockpit Core
 
-Cockpit 核心：宿主 RPC、自动继续/搜索服务，以及客户端共享基础设施（主题 token、prefs、设置页框架、i18n）。所有功能包依赖它。
+Cockpit 系列的公共底座：主题 token、对比度守卫、设置页框架、i18n、RPC 与状态同步。
 
 ## 安装
 
@@ -8,13 +8,28 @@ Cockpit 核心：宿主 RPC、自动继续/搜索服务，以及客户端共享�
 dsh plugin --profile <profile> add dsh-cockpit-core
 ```
 
-单独安装只有核心能力，不包含具体功能界面。
+## 提供的能力
+
+- 主题 token 与对比度守卫
+- 玻璃/质感表面名单
+- 设置页框架（cockpitExtensions）
+- 多语言文案（中文/英文）
+- 宿主 RPC 与状态同步
+
+## 说明
+
+这个包没有独立界面，通常由 `dsh-cockpit-nav` 等功能包自动安装，不需要手动装。
 
 ## 兼容性
 
 - DSH: `>=0.2.0-rc.2 <0.3.0`
 - Node: `>=20`
+- 平台: Web
 
 ## 许可证
 
-MIT
+本项目采用 **MIT + Commons Clause**：可以免费使用、修改、分发，包括在公司内部使用；
+但**不得转售**本软件或其修改版，也不得将其作为收费产品/服务提供。
+
+如需转售授权或商业合作，请通过邮件 hellocta@foxmail.com 联系作者。
+详见 [LICENSE](./LICENSE)。
