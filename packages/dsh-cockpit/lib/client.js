@@ -5182,7 +5182,8 @@ window.__ModuleLoader__.load({
         const rbW = rbEl ? rbEl.getBoundingClientRect().width : 0;
         const available = centerW + rbW;
         const panels = layout && layout.panels;
-        if (available > 360 && panels && typeof panels.setRightbar === 'function') {
+        // 单列（方案 A 的标签条模式）不抢宽度：保留宿主右栏当前宽度，只有多列才等分。
+        if (panes.length >= 2 && available > 360 && panels && typeof panels.setRightbar === 'function') {
           const totalCols = panes.length + 1;
           const target = Math.round((available / totalCols) * panes.length);
           // 只有真的需要改右栏总宽才动，否则聊天流式渲染每 120ms 触发一次会把「记录手动宽度」的静默窗无限续期。
@@ -5409,49 +5410,6 @@ window.__ModuleLoader__.load({
       };
     }
 
-    /** 找到某个 tab 现在在哪个停靠窗格。 */
-    function paneOfTab(layout, tabId) {
-      const nodes = layout && layout.nodes;
-      if (!nodes) return null;
-      for (const id in nodes) {
-        const node = nodes[id];
-        if (node && node.kind === 'pane' && node.host === 'dock' && node.tabs && node.tabs.indexOf(tabId) >= 0) return id;
-      }
-      return null;
-    }
-
-    /** 把刚开进目标列的 tab 挪到目标列的某一侧（宿主原生 dropTab(zone='left'|'right')
-     *  会生成 direction:"before"/"after" 的分栏），也就是「插在那个会话前面/后面」。
-     *  宿主布局提交是异步的，所以短轮询等 tab 出现，最多 600ms。 */
-    function splitTabAside(sidebarRight, address, targetPaneId, side) {
-      const zone = side === 'left' ? 'left' : 'right';
-      const deadline = Date.now() + 600;
-      const attempt = () => {
-        let screen;
-        try { screen = sidebarRight.screen ? sidebarRight.screen() : null; } catch { return; }
-        const mainId = screen && screen.sessionId;
-        const lay = screen && screen.surface && screen.surface.layout;
-        if (!mainId || !lay) { retry(); return; }
-        const tabs = lay.tabs || {};
-        let tabId = null;
-        for (const id in tabs) {
-          const tab = tabs[id];
-          if (tab && tab.kind === MIRROR_KIND && tab.contentId === address) { tabId = id; break; }
-        }
-        if (!tabId) { retry(); return; }
-        // 已经在别的列打开了：不去抢，保持原位置。
-        if (paneOfTab(lay, tabId) !== targetPaneId) return;
-        if (visibleDockPaneIds().length >= 2) return;
-        let actions = null;
-        try { actions = sidebarRight.actionsFor ? sidebarRight.actionsFor(mainId) : null; } catch { actions = null; }
-        if (!actions || typeof actions.dropTab !== 'function') return;
-        // bound actions 保留 (sessionId, ...) 首参：dropTab(d, sessionId, tabId, paneId, zone)
-        try { actions.dropTab(mainId, tabId, targetPaneId, zone); } catch { /* 忽略 */ }
-      };
-      const retry = () => { if (Date.now() < deadline) setTimeout(attempt, 60); };
-      attempt();
-    }
-
     function openMirrorSession(layout, sidebarRight, sessionId, targetPaneId, side) {
       if (!sessionId) return;
       // 主会话不能被拖走：否则它自己从列表消失、右侧又显示同一个会话。
@@ -5467,23 +5425,22 @@ window.__ModuleLoader__.load({
       const panes = visibleDockPaneIds();
       const docked = panes.length;
       const address = mirrorAddress(sessionId);
-      if (targetPaneId && panes.indexOf(targetPaneId) >= 0) {
-        if (docked < 2) {
-          // 放得下：先开进目标列的页签，再挪到它的左/右侧 → 新列就插在那个会话前面/后面。
-          sidebarRight.openResource(address, { kind: MIRROR_KIND, paneId: targetPaneId, replaceTab: false });
-          splitTabAside(sidebarRight, address, targetPaneId, side === 'left' ? 'left' : 'right');
-        } else {
-          // 已经两列到底：并进「拖到的那一列」的页签（一次显示一个）。
-          sidebarRight.openResource(address, { kind: MIRROR_KIND, paneId: targetPaneId, replaceTab: false });
-        }
+      // 方案 A：拖进右栏一律「并入该列的标签条」，不再新建整列（一次显示一个）。
+      // 右栏整体收起时，用 destination:'sidebar' 让宿主把列展开并落到默认 docked pane。
+      let barHidden = false;
+      try {
+        const rb = document.querySelector('[class*="rightbarCol"]');
+        barHidden = !rb || rb.getBoundingClientRect().width <= 4;
+      } catch { barHidden = false; }
+      if (barHidden) {
+        sidebarRight.openResource(address, { kind: MIRROR_KIND, destination: 'sidebar' });
       } else if (docked === 0) {
         // 右栏还是空的：直接开第一列。
-        sidebarRight.openResource(address, { kind: MIRROR_KIND, preferNewPane: true, replaceTab: false });
+        sidebarRight.openResource(address, { kind: MIRROR_KIND, preferNewPane: true });
       } else {
-        // 丢在空白处但已有列：先开成最后一列的页签，再靠 dropTab 分出一列到它右边。
-        const anchor = panes[panes.length - 1];
-        sidebarRight.openResource(address, { kind: MIRROR_KIND, paneId: anchor, replaceTab: false });
-        splitTabAside(sidebarRight, address, anchor, 'right');
+        // 落在已有列上 → 并进那一列；丢在空白处 → 并进最后一列。
+        const pane = (targetPaneId && panes.indexOf(targetPaneId) >= 0) ? targetPaneId : panes[panes.length - 1];
+        sidebarRight.openResource(address, { kind: MIRROR_KIND, paneId: pane });
       }
       // 布局提交是异步的，分两次触发等宽重排：快的一次先摆好，慢的一次兜住动画结束。
       const rerun = () => {
@@ -5847,12 +5804,10 @@ window.__ModuleLoader__.load({
           // 首次拖（还没有任何列）：按「当前会话实际宽度的一半」预告新列占右半边。
           width = Math.max(160, Math.round(rect.width / 2));
           left = Math.round(rect.left + rect.width / 2);
-        } else if (s.side === 'left') {
-          width = Math.round(rect.width / 2);
-          left = Math.round(rect.left);
         } else {
-          width = Math.round(rect.width / 2);
-          left = Math.round(rect.left + rect.width / 2);
+          // 方案 A：拖进右栏就是并入该列的标签条（一次显示一个），预览整列高亮。
+          width = Math.round(rect.width);
+          left = Math.round(rect.left);
         }
         edge.style.top = Math.max(0, Math.round(rect.top)) + 'px';
         edge.style.height = Math.max(0, Math.round(rect.height)) + 'px';
@@ -5909,17 +5864,17 @@ window.__ModuleLoader__.load({
         if (pane && !pane.closest('[hidden]')) {
           const r = pane.getBoundingClientRect();
           const side = x < r.left + r.width / 2 ? 'left' : 'right';
-          return { paneId: pane.getAttribute('data-dockkit-pane') || null, side, rect: r };
+          return { paneId: pane.getAttribute('data-dockkit-pane') || null, side, rect: r, tab: true };
         }
         const panes = panesNow();
         if (panes.length >= 1) {
           const rects = panes.map((p) => ({ id: p.getAttribute('data-dockkit-pane') || null, r: p.getBoundingClientRect() }));
           const first = rects[0];
-          if (x <= first.r.left) return { paneId: first.id, side: 'left', rect: first.r };
+          if (x <= first.r.left) return { paneId: first.id, side: 'left', rect: first.r, tab: true };
           const last = rects[rects.length - 1];
-          if (x >= last.r.right) return { paneId: last.id, side: 'right', rect: last.r };
-          for (const item of rects) { if (x < item.r.left) return { paneId: item.id, side: 'left', rect: item.r }; }
-          return { paneId: last.id, side: 'right', rect: last.r };
+          if (x >= last.r.right) return { paneId: last.id, side: 'right', rect: last.r, tab: true };
+          for (const item of rects) { if (x < item.r.left) return { paneId: item.id, side: 'left', rect: item.r, tab: true }; }
+          return { paneId: last.id, side: 'right', rect: last.r, tab: true };
         }
         let anchor = null;
         try {
@@ -7218,9 +7173,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         el.id = `${NS}-styles`;
         document.head.appendChild(el);
       }
+      // 常驻修正：宿主侧栏底部 .*_scrollFade 的渐变终点写死 #f9fafb，头像上方会留一条浅灰带；
+      // 该规则不依赖壁纸/主题开没开，随基础样式常驻。
+      const BASE_FIX_CSS = 'html:root [class*="scrollFade"]{background-image:none!important;}';
       // client-hmr 只热换 JS 模块，旧的 <style> 会残留首次加载时的 CSS。
       // 每次 apply 都用最新 STYLE_TEXT 刷新，否则新增的 CSS 规则（月牙/时间列等）永远不生效。
-      if (el.textContent !== STYLE_TEXT) el.textContent = STYLE_TEXT;
+      const fullCss = STYLE_TEXT + BASE_FIX_CSS;
+      if (el.textContent !== fullCss) el.textContent = fullCss;
     }
 
     // ---------- 提问卡选项说明：悬浮显示完整文案（portal tip，不占原空间、不撑高行） ----------
@@ -13403,9 +13362,21 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     // 这里把插件自绘表面并入质感层的选择器（浅色 + 深色两套）：
     // 以后往 THEME_TEXTURE_CSS 新增任何质感，只要用 THEME_TEXTURE_SURFACES / THEME_DARK_TEXTURE_SURFACES，
     // 就自动覆盖胶囊与全部自绘表面，无需再单独给胶囊写样式。
-    const THEME_TEXTURE_SEL_LIST = [...THEME_SURFACE_SELS, ...THEME_PLUGIN_GLASS_LIST.map((s) => `html:root ${s}`)];
+    // 质感层要落在「真实有盒子的表面」：宿主 [data-slot="sidebar"] / [data-slot="conversation.session.header"]
+    // / [data-slot="rightbar"] 都是 display:contents 的 0×0 占位层，background-image 画上去永远不可见
+    // （质感切换「没反应」的根因）。这里映射到各自真正的可视子节点；其余表面照旧用自身。
+    const THEME_TEXTURE_HOST_SELS = [
+      '[data-slot="sidebar"]>div:first-child',
+      '[data-slot="conversation.session.header"]>div',
+      '[data-slot="rightbar.session"]>div',
+      '[data-composer-card]',
+      '[role="dialog"]',
+      '[data-radix-popper-content-wrapper] > *',
+    ].map((s) => `html:root ${s}`);
+    const THEME_TEXTURE_SEL_LIST = [...THEME_TEXTURE_HOST_SELS, ...THEME_PLUGIN_GLASS_LIST.map((s) => `html:root ${s}`)];
     const THEME_TEXTURE_SURFACES = THEME_TEXTURE_SEL_LIST.join(',');
-    const THEME_DARK_TEXTURE_SURFACES = THEME_DARK_FX_SURFACES + ','
+    const THEME_DARK_TEXTURE_SURFACES = THEME_TEXTURE_HOST_SELS
+      .map((s) => `html:root body[data-ds-dark-theme] ${s.replace(/^html:root /, '')}`).join(',') + ','
       + THEME_PLUGIN_GLASS_LIST.map((s) => `html:root body[data-ds-dark-theme] ${s}`).join(',');
     const THEME_TEXTURE_CSS = {
       // 噪点质感：浅色黑噪 / 深色白噪，只叠贴图不动背景色、不动定位
@@ -14821,6 +14792,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       for (const p of SIDEBAR_CONTRAST_VARS) { try { el.style.removeProperty(p); } catch (e) { /* ignore */ } }
     }
     let lastContrastState = null;
+    let lastSidebarColEl = null;
     // 把侧栏算出的极性/纱量镜像给任务胶囊：同一张壁纸、同一主题，同款技术。
     // 胶囊没常驻（无任务 / 被关）时安全跳过；capsule-box 是胶囊的固定浮层容器，变量会继承给胶囊与面板。
     function mirrorContrastToCapsule() {
@@ -14862,7 +14834,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       if (typeof document === 'undefined') return;
       const btns = document.querySelectorAll(THEME_COMPOSER_CHIP_HEADER_LIFT_SEL);
       const url = lastBgImageUrl();
-      if (!url) { btns.forEach((b) => b.removeAttribute('data-hdr-fg')); return; }
+      if (!url) {
+        const vink = videoInk();
+        if (vink) btns.forEach((b) => b.setAttribute('data-hdr-fg', vink));
+        else btns.forEach((b) => b.removeAttribute('data-hdr-fg'));
+        return;
+      }
       const layer = document.getElementById(THEME_BG_LAYER_ID);
       const cvObj = getTabWallCanvas(url);
       if (!layer || !cvObj) { btns.forEach((b) => b.removeAttribute('data-hdr-fg')); return; }
@@ -15003,6 +14980,33 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     // CSS 里两套文字墨色的相对亮度（#f7f5ef≈0.910 / #12141a≈0.0061），用于挑对比度更高的那一种
     const TB_LIGHT_L = 0.910;
     const TB_DARK_L = 0.0061;
+    // 视频/动图壁纸没有静态图 URL（lastBgImageUrl 为空），逐点采样会整体退化。
+    // 直接从 <video> 当前帧做同步亮度采样，让 header/tabbar/hero/rightbar 的守卫在视频壁纸下也生效。
+    function liveBgVideoEl() {
+      const layer = document.getElementById(THEME_BG_LAYER_ID);
+      const v = layer ? layer.querySelector('video') : null;
+      return (v && v.readyState >= 2 && v.videoWidth) ? v : null;
+    }
+    function videoInk() {
+      const v = liveBgVideoEl();
+      if (!v) return null;
+      try {
+        const s = 24;
+        const cv = document.createElement('canvas'); cv.width = s; cv.height = s;
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        if (!cx) return null;
+        cx.drawImage(v, 0, 0, s, s);
+        const d = cx.getImageData(0, 0, s, s).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        const avg = sum / (s * s);
+        const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+        const bgL = lin(avg);
+        const cWhite = (0.910 + 0.05) / (bgL + 0.05);
+        const cDark = (bgL + 0.05) / (0.0061 + 0.05);
+        return cDark > cWhite ? 'dark' : 'light';
+      } catch (e) { return null; }
+    }
     function refreshTabbarColors() {
       if (typeof document === 'undefined') return;
       const host = document.querySelector(`.${NS}-tabbar-host`);
@@ -15013,8 +15017,15 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const ctrls = host.querySelectorAll(`.${NS}-tabbar-new,.${NS}-tabbar-all`);
       const clearAll = () => { tabs.forEach((t) => t.removeAttribute('data-tb-fg')); ctrls.forEach((t) => t.removeAttribute('data-tb-fg')); };
       if (!url) {
-        host.removeAttribute('data-tb-wall');
-        clearAll();
+        const vink = videoInk();
+        if (vink) {
+          host.setAttribute('data-tb-wall', '1');
+          tabs.forEach((t) => t.setAttribute('data-tb-fg', vink));
+          ctrls.forEach((t) => t.setAttribute('data-tb-fg', vink));
+        } else {
+          host.removeAttribute('data-tb-wall');
+          clearAll();
+        }
         return;
       }
       host.setAttribute('data-tb-wall', '1');
@@ -15178,6 +15189,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     function clearSidebarContrast() {
       const sb = typeof document !== 'undefined' ? document.querySelector('[data-slot="sidebar"]') : null;
       if (sb) clearContrastTokens(sb);
+      if (lastSidebarColEl) { clearContrastTokens(lastSidebarColEl); lastSidebarColEl = null; }
       try { clearSidebarColEdge(); } catch (e) { /* ignore */ }
       lastContrastState = null;
       mirrorContrastToCapsule();
@@ -15333,6 +15345,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         alpha = Number.isFinite(alpha) ? Math.max(0.1, Math.min(0.42, alpha)) : 0.18;
         // 侧栏：需要整块压暗/提亮 → surface:true；同一份极性/纱量再镜像给胶囊（同款技术）。
         applyContrastTokens(sb, darkCard, alpha, { surface: true });
+        // [data-slot="sidebar"] 是 display:contents 的占位层、其父级才是真正渲染的侧栏列
+        // （pI_x6G_sidebarCol）；变量只向下继承，不会上溢到父列，故父列及列内直挂元素（品牌/标题）
+        // 必须同款贴一份 token，否则壁纸下仍是宿主默认深墨。
+        const colEl = (sb.parentElement && /sidebarCol/.test(String(sb.parentElement.className || ''))) ? sb.parentElement : null;
+        if (colEl) { applyContrastTokens(colEl, darkCard, alpha, { surface: true }); lastSidebarColEl = colEl; }
         // 同一份极性再给「侧栏右边分割线」：深卡浅线 / 浅卡深线，随壁纸明暗翻转。
         try { applySidebarColEdge(sb, darkCard); } catch (e) { /* ignore */ }
         lastContrastState = { darkCard, alpha };
@@ -15401,6 +15418,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         l = darkTheme ? veilDark(l, l) : veilLight(l, l);
         applyLuma(aFade * baseLuma + (1 - aFade) * l);
       } else {
+        // 视频/动图壁纸：没有静态图 URL，按 <video> 当前帧取极性（否则会退回主题底色、深墨压深视频）
+        const vink = videoInk();
+        if (vink) { applyLuma(vink === 'light' ? 0.05 : 0.95); return; }
         // 渐变预设：无纱，半透明彩色叠加在主题底色上，区域亮度≈主题底色
         applyLuma(aFade * baseLuma + (1 - aFade) * baseLuma);
       }
@@ -15471,7 +15491,22 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       if (backing === 'always' || (backing === 'fullscreen' && mode === 'fullscreen')) { clearRightbarContrast(panel); return; }
       // 采「实际绘制的那张壁纸」（提亮缓存版/原图），避免再套一层假提亮把暗壁纸误判成亮底。
       const url = lastBgImageUrl() || readPref(PREF_KEYS.themeBgImage, '');
-      if (!url) { keepRightbarContrast(panel); return; }
+      if (!url) {
+        const vink = videoInk();
+        if (vink) {
+          const darkWall = vink === 'light';
+          const labels = darkWall ? CONTRAST_LABEL_TOKENS.dark : CONTRAST_LABEL_TOKENS.light;
+          panel.setAttribute('data-cx-rb', darkWall ? 'dark' : 'light');
+          for (const k of ['primary', 'secondary', 'tertiary', 'quaternary', 'dimmed']) {
+            panel.style.setProperty(`--dsw-alias-label-${k}`, labels[k]);
+          }
+          panel.style.setProperty('--dsw-alias-label-primary-inverted', labels.inverted);
+          stampRightbarHeaderInk(panel, darkWall);
+          return;
+        }
+        keepRightbarContrast(panel);
+        return;
+      }
       const vw = Math.max(1, window.innerWidth || 1);
       const x0 = Math.max(0, Math.min(1, r.left / vw));
       const x1 = Math.max(x0 + 0.02, Math.min(1, r.right / vw));
@@ -15538,7 +15573,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       if (!(r.width > 60 && r.height > 60)) { clearPluginPanelContrast(panel); return; }
       // 采「实际绘制的那张壁纸」，与左右栏一致，避免假提亮把暗壁纸误判成亮底。
       const url = lastBgImageUrl() || readPref(PREF_KEYS.themeBgImage, '');
-      if (!url) { clearPluginPanelContrast(panel); return; }
+      if (!url) {
+        const vink = videoInk();
+        if (vink) { panel.setAttribute('data-cx-pp', vink === 'light' ? 'dark' : 'light'); return; }
+        clearPluginPanelContrast(panel); return;
+      }
       const vw = Math.max(1, window.innerWidth || 1);
       const x0 = Math.max(0, Math.min(1, r.left / vw));
       const x1 = Math.max(x0 + 0.02, Math.min(1, r.right / vw));
@@ -15582,7 +15621,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       try {
         if (!el) return null;
         const url = lastBgImageUrl();
-        if (!url) return null;
+        if (!url) return videoInk();
         const layer = document.getElementById(THEME_BG_LAYER_ID);
         const cvObj = getTabWallCanvas(url);
         if (!layer || !cvObj) return null;
@@ -15762,7 +15801,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       if (typeof document === 'undefined') return undefined;
       if (!isBackgroundVisible()) return null;
       const url = lastBgImageUrl();
-      if (!url) return null;
+      if (!url) return videoInk();
       const cvObj = getTabWallCanvas(url);
       if (!cvObj) return undefined;
       let g = null; try { g = tabRegionColor(cvObj, 0, 0, cvObj.imgNatW, cvObj.imgNatH); } catch (e) { g = null; }
@@ -15845,6 +15884,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           const layer = document.getElementById(THEME_BG_LAYER_ID);
           const cvObj = url ? getTabWallCanvas(url) : null;
           const r = dock.getBoundingClientRect();
+          if (!url) {
+            const vink = videoInk();
+            if (vink) { dock.setAttribute('data-cx-fg', vink); dock.removeAttribute('data-cx-onlight'); applied = true; }
+          }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
             const lr = layer.getBoundingClientRect();
             if (lr.width && lr.height) {
@@ -15886,6 +15929,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           const ph = cardEl.querySelector('[data-composer-placeholder]');
           const sampleEl = ph || cardEl;
           const r = sampleEl.getBoundingClientRect();
+          if (!url) {
+            const vink = videoInk();
+            if (vink) { cardEl.setAttribute('data-cx-ph', vink); cardEl.setAttribute('data-cx-text', vink); phApplied = true; }
+          }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
             const lr = layer.getBoundingClientRect();
             if (lr.width && lr.height) {
@@ -16289,12 +16336,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // fx=clear（通透材质）时玻璃化由本层管（可见度调和 + 轻模糊）；fx 开启时 fx 层的玻璃已覆盖
       if (readThemeFx() === 'clear') {
         const mix = 30; // 面板玻璃不透明度固定，与「可见度」解耦（可见度只调壁纸浓淡）
-        css += `${THEME_FX_SURFACES}{background:color-mix(in srgb,var(--dsw-alias-bg-base,#16161a) ${mix}%,transparent)!important;}`;
+        css += `${THEME_FX_SURFACES}{background-color:color-mix(in srgb,var(--dsw-alias-bg-base,#16161a) ${mix}%,transparent)!important;}`;
         // 容器（侧栏/输入卡）模糊改由 ::before 承担，避免破坏内部 fixed 弹层定位；弹窗类叶子层直接加
         css += themeContainerGlassCss('blur(10px)', 'blur(10px)');
         css += `${THEME_FX_POPUP}{backdrop-filter:blur(10px)!important;-webkit-backdrop-filter:blur(10px)!important;}`;
         // 插件自有表面（胶囊/自绘浮层）同样铺玻璃，避免只在宿主表面有玻璃、插件面还是实底
-        css += `${THEME_PLUGIN_GLASS_SELS}{background:color-mix(in srgb,var(--dsw-alias-bg-base,#16161a) ${mix}%,transparent)!important;backdrop-filter:blur(10px)!important;-webkit-backdrop-filter:blur(10px)!important;}`;
+        css += `${THEME_PLUGIN_GLASS_SELS}{background-color:color-mix(in srgb,var(--dsw-alias-bg-base,#16161a) ${mix}%,transparent)!important;backdrop-filter:blur(10px)!important;-webkit-backdrop-filter:blur(10px)!important;}`;
         // fx=clear 时也不再给思考表头补背景模糊：用户要求彻底去掉气泡/衬底（见上方统一透明化那条）
       }
       // ── 三方插件通用自动适配 ──────────────────────────────────────────────
@@ -16324,8 +16371,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           + `--dsw-alias-bg-layer-2:${baseOpaque}!important;`
           + `--dsw-alias-bg-overlay:${baseOpaque}!important;`
           + `--dsw-specific-sidebar-fill:${baseOpaque}!important;}`;
-        css += `${THEME_FX_SURFACES}{background:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
-          + `${THEME_PLUGIN_GLASS_SELS}{background:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
+        css += `${THEME_FX_SURFACES}{background-color:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
+          + `${THEME_PLUGIN_GLASS_SELS}{background-color:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
           + `${THEME_FX_POPUP}{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`;
         // 宿主真实侧栏是 CSS Modules 哈希类（如 hHd-Xa_root），自身底色带 ~24% alpha、不跟 token 走，
         // 只锁 token 仍会透出壁纸 → 按本文件既有惯例用语义段 [class*="sidebarCol"] 直接铺不透明底。
@@ -16343,6 +16390,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         + `--dsw-alias-bg-layer-2:color-mix(in srgb,${baseOpaque} ${_layerA}%,transparent)!important;`
         + `--dsw-alias-bg-overlay:color-mix(in srgb,${baseOpaque} ${_overlayA}%,transparent)!important;`
         + '--dsw-specific-sidebar-fill:transparent!important;}';
+        // 宿主侧栏滚动区底部有一条 24px 的渐隐（linear-gradient → sidebar-fill）。玻璃模式下
+        // sidebar-fill 被我们改成 transparent，它却在某些宿主版本里仍取到不透明底色，结果在
+        // 头像正上方留一条浅灰色横条。玻璃模式不需要它，直接去掉；实底模式保留（与实底同色）。
+        css += 'html:root [class*="scrollFade"]{background:none!important;}';
       }
       // ── 三方浮层可读性守卫 ────────────────────────────────────────────────
       // 能力面板的输入区弹层（.skp-composer-pop）自挂 role="dialog"：一方面会被 THEME_FX_SURFACES 的
@@ -16408,7 +16459,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // 注意：这里不再给侧栏本体加 backdrop-filter（否则会让侧栏成为内部 fixed 弹层的包含块）——
       // 侧栏玻璃模糊统一由 themeContainerGlassCss 的 ::before 承担。
       css += 'html:root [data-slot="sidebar"][data-cx-side]>div:first-child{'
-        + 'background:color-mix(in srgb,var(--cx-side-base,#0b0b0d) calc(var(--cx-side-alpha,0.2) * 100%),transparent)!important;}';
+        + 'background-color:color-mix(in srgb,var(--cx-side-base,#0b0b0d) calc(var(--cx-side-alpha,0.2) * 100%),transparent)!important;}';
       css += 'html:root [data-slot="sidebar"][data-cx-side="dark"]>div:first-child{color-scheme:dark;'
         + 'text-shadow:0 1px 2px rgba(0,0,0,.5),0 0 1px rgba(0,0,0,.45);}';
       css += 'html:root [data-slot="sidebar"][data-cx-side="light"]>div:first-child{'
@@ -21862,6 +21913,9 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
           const all = panel.querySelectorAll('*');
           for (let j = 0; j < all.length; j++) {
             const el = all[j];
+            // 主题卡里的迷你预览条本身就是用 label token 画的底色，再给它贴 token 会自我
+            // 指涉：写 token→改自身底色→下一轮 ink 翻转→闪烁。跳过整个预览区。
+            if (el.closest && el.closest('.' + NS + '-theme-pv')) continue;
             const ownBg = parseColor(getComputedStyle(el).backgroundColor);
             if (ownBg && ownBg.a >= 0.5) {
               const eff = effOf(el);

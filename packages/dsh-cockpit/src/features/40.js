@@ -1959,6 +1959,9 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
           const all = panel.querySelectorAll('*');
           for (let j = 0; j < all.length; j++) {
             const el = all[j];
+            // 主题卡里的迷你预览条本身就是用 label token 画的底色，再给它贴 token 会自我
+            // 指涉：写 token→改自身底色→下一轮 ink 翻转→闪烁。跳过整个预览区。
+            if (el.closest && el.closest('.' + NS + '-theme-pv')) continue;
             const ownBg = parseColor(getComputedStyle(el).backgroundColor);
             if (ownBg && ownBg.a >= 0.5) {
               const eff = effOf(el);

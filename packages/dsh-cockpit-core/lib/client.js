@@ -3225,9 +3225,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         el.id = `${NS}-styles`;
         document.head.appendChild(el);
       }
+      // 常驻修正：宿主侧栏底部 .*_scrollFade 的渐变终点写死 #f9fafb，头像上方会留一条浅灰带；
+      // 该规则不依赖壁纸/主题开没开，随基础样式常驻。
+      const BASE_FIX_CSS = 'html:root [class*="scrollFade"]{background-image:none!important;}';
       // client-hmr 只热换 JS 模块，旧的 <style> 会残留首次加载时的 CSS。
       // 每次 apply 都用最新 STYLE_TEXT 刷新，否则新增的 CSS 规则（月牙/时间列等）永远不生效。
-      if (el.textContent !== STYLE_TEXT) el.textContent = STYLE_TEXT;
+      const fullCss = STYLE_TEXT + BASE_FIX_CSS;
+      if (el.textContent !== fullCss) el.textContent = fullCss;
     }
     // core 独立 bundle 兜底：startStateSync（core/07.js）会调 normalizeBubbleMaterial，
     // 但该函数定义在元包 features/27.js（bubble 材质迁移，非 core 职责）。

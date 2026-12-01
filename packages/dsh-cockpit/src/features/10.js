@@ -381,7 +381,8 @@
         const rbW = rbEl ? rbEl.getBoundingClientRect().width : 0;
         const available = centerW + rbW;
         const panels = layout && layout.panels;
-        if (available > 360 && panels && typeof panels.setRightbar === 'function') {
+        // 单列（方案 A 的标签条模式）不抢宽度：保留宿主右栏当前宽度，只有多列才等分。
+        if (panes.length >= 2 && available > 360 && panels && typeof panels.setRightbar === 'function') {
           const totalCols = panes.length + 1;
           const target = Math.round((available / totalCols) * panes.length);
           // 只有真的需要改右栏总宽才动，否则聊天流式渲染每 120ms 触发一次会把「记录手动宽度」的静默窗无限续期。
@@ -608,49 +609,6 @@
       };
     }
 
-    /** 找到某个 tab 现在在哪个停靠窗格。 */
-    function paneOfTab(layout, tabId) {
-      const nodes = layout && layout.nodes;
-      if (!nodes) return null;
-      for (const id in nodes) {
-        const node = nodes[id];
-        if (node && node.kind === 'pane' && node.host === 'dock' && node.tabs && node.tabs.indexOf(tabId) >= 0) return id;
-      }
-      return null;
-    }
-
-    /** 把刚开进目标列的 tab 挪到目标列的某一侧（宿主原生 dropTab(zone='left'|'right')
-     *  会生成 direction:"before"/"after" 的分栏），也就是「插在那个会话前面/后面」。
-     *  宿主布局提交是异步的，所以短轮询等 tab 出现，最多 600ms。 */
-    function splitTabAside(sidebarRight, address, targetPaneId, side) {
-      const zone = side === 'left' ? 'left' : 'right';
-      const deadline = Date.now() + 600;
-      const attempt = () => {
-        let screen;
-        try { screen = sidebarRight.screen ? sidebarRight.screen() : null; } catch { return; }
-        const mainId = screen && screen.sessionId;
-        const lay = screen && screen.surface && screen.surface.layout;
-        if (!mainId || !lay) { retry(); return; }
-        const tabs = lay.tabs || {};
-        let tabId = null;
-        for (const id in tabs) {
-          const tab = tabs[id];
-          if (tab && tab.kind === MIRROR_KIND && tab.contentId === address) { tabId = id; break; }
-        }
-        if (!tabId) { retry(); return; }
-        // 已经在别的列打开了：不去抢，保持原位置。
-        if (paneOfTab(lay, tabId) !== targetPaneId) return;
-        if (visibleDockPaneIds().length >= 2) return;
-        let actions = null;
-        try { actions = sidebarRight.actionsFor ? sidebarRight.actionsFor(mainId) : null; } catch { actions = null; }
-        if (!actions || typeof actions.dropTab !== 'function') return;
-        // bound actions 保留 (sessionId, ...) 首参：dropTab(d, sessionId, tabId, paneId, zone)
-        try { actions.dropTab(mainId, tabId, targetPaneId, zone); } catch { /* 忽略 */ }
-      };
-      const retry = () => { if (Date.now() < deadline) setTimeout(attempt, 60); };
-      attempt();
-    }
-
     function openMirrorSession(layout, sidebarRight, sessionId, targetPaneId, side) {
       if (!sessionId) return;
       // 主会话不能被拖走：否则它自己从列表消失、右侧又显示同一个会话。
@@ -666,23 +624,22 @@
       const panes = visibleDockPaneIds();
       const docked = panes.length;
       const address = mirrorAddress(sessionId);
-      if (targetPaneId && panes.indexOf(targetPaneId) >= 0) {
-        if (docked < 2) {
-          // 放得下：先开进目标列的页签，再挪到它的左/右侧 → 新列就插在那个会话前面/后面。
-          sidebarRight.openResource(address, { kind: MIRROR_KIND, paneId: targetPaneId, replaceTab: false });
-          splitTabAside(sidebarRight, address, targetPaneId, side === 'left' ? 'left' : 'right');
-        } else {
-          // 已经两列到底：并进「拖到的那一列」的页签（一次显示一个）。
-          sidebarRight.openResource(address, { kind: MIRROR_KIND, paneId: targetPaneId, replaceTab: false });
-        }
+      // 方案 A：拖进右栏一律「并入该列的标签条」，不再新建整列（一次显示一个）。
+      // 右栏整体收起时，用 destination:'sidebar' 让宿主把列展开并落到默认 docked pane。
+      let barHidden = false;
+      try {
+        const rb = document.querySelector('[class*="rightbarCol"]');
+        barHidden = !rb || rb.getBoundingClientRect().width <= 4;
+      } catch { barHidden = false; }
+      if (barHidden) {
+        sidebarRight.openResource(address, { kind: MIRROR_KIND, destination: 'sidebar' });
       } else if (docked === 0) {
         // 右栏还是空的：直接开第一列。
-        sidebarRight.openResource(address, { kind: MIRROR_KIND, preferNewPane: true, replaceTab: false });
+        sidebarRight.openResource(address, { kind: MIRROR_KIND, preferNewPane: true });
       } else {
-        // 丢在空白处但已有列：先开成最后一列的页签，再靠 dropTab 分出一列到它右边。
-        const anchor = panes[panes.length - 1];
-        sidebarRight.openResource(address, { kind: MIRROR_KIND, paneId: anchor, replaceTab: false });
-        splitTabAside(sidebarRight, address, anchor, 'right');
+        // 落在已有列上 → 并进那一列；丢在空白处 → 并进最后一列。
+        const pane = (targetPaneId && panes.indexOf(targetPaneId) >= 0) ? targetPaneId : panes[panes.length - 1];
+        sidebarRight.openResource(address, { kind: MIRROR_KIND, paneId: pane });
       }
       // 布局提交是异步的，分两次触发等宽重排：快的一次先摆好，慢的一次兜住动画结束。
       const rerun = () => {
@@ -1046,12 +1003,10 @@
           // 首次拖（还没有任何列）：按「当前会话实际宽度的一半」预告新列占右半边。
           width = Math.max(160, Math.round(rect.width / 2));
           left = Math.round(rect.left + rect.width / 2);
-        } else if (s.side === 'left') {
-          width = Math.round(rect.width / 2);
-          left = Math.round(rect.left);
         } else {
-          width = Math.round(rect.width / 2);
-          left = Math.round(rect.left + rect.width / 2);
+          // 方案 A：拖进右栏就是并入该列的标签条（一次显示一个），预览整列高亮。
+          width = Math.round(rect.width);
+          left = Math.round(rect.left);
         }
         edge.style.top = Math.max(0, Math.round(rect.top)) + 'px';
         edge.style.height = Math.max(0, Math.round(rect.height)) + 'px';
@@ -1108,17 +1063,17 @@
         if (pane && !pane.closest('[hidden]')) {
           const r = pane.getBoundingClientRect();
           const side = x < r.left + r.width / 2 ? 'left' : 'right';
-          return { paneId: pane.getAttribute('data-dockkit-pane') || null, side, rect: r };
+          return { paneId: pane.getAttribute('data-dockkit-pane') || null, side, rect: r, tab: true };
         }
         const panes = panesNow();
         if (panes.length >= 1) {
           const rects = panes.map((p) => ({ id: p.getAttribute('data-dockkit-pane') || null, r: p.getBoundingClientRect() }));
           const first = rects[0];
-          if (x <= first.r.left) return { paneId: first.id, side: 'left', rect: first.r };
+          if (x <= first.r.left) return { paneId: first.id, side: 'left', rect: first.r, tab: true };
           const last = rects[rects.length - 1];
-          if (x >= last.r.right) return { paneId: last.id, side: 'right', rect: last.r };
-          for (const item of rects) { if (x < item.r.left) return { paneId: item.id, side: 'left', rect: item.r }; }
-          return { paneId: last.id, side: 'right', rect: last.r };
+          if (x >= last.r.right) return { paneId: last.id, side: 'right', rect: last.r, tab: true };
+          for (const item of rects) { if (x < item.r.left) return { paneId: item.id, side: 'left', rect: item.r, tab: true }; }
+          return { paneId: last.id, side: 'right', rect: last.r, tab: true };
         }
         let anchor = null;
         try {

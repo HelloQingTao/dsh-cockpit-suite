@@ -691,9 +691,21 @@
     // 这里把插件自绘表面并入质感层的选择器（浅色 + 深色两套）：
     // 以后往 THEME_TEXTURE_CSS 新增任何质感，只要用 THEME_TEXTURE_SURFACES / THEME_DARK_TEXTURE_SURFACES，
     // 就自动覆盖胶囊与全部自绘表面，无需再单独给胶囊写样式。
-    const THEME_TEXTURE_SEL_LIST = [...THEME_SURFACE_SELS, ...THEME_PLUGIN_GLASS_LIST.map((s) => `html:root ${s}`)];
+    // 质感层要落在「真实有盒子的表面」：宿主 [data-slot="sidebar"] / [data-slot="conversation.session.header"]
+    // / [data-slot="rightbar"] 都是 display:contents 的 0×0 占位层，background-image 画上去永远不可见
+    // （质感切换「没反应」的根因）。这里映射到各自真正的可视子节点；其余表面照旧用自身。
+    const THEME_TEXTURE_HOST_SELS = [
+      '[data-slot="sidebar"]>div:first-child',
+      '[data-slot="conversation.session.header"]>div',
+      '[data-slot="rightbar.session"]>div',
+      '[data-composer-card]',
+      '[role="dialog"]',
+      '[data-radix-popper-content-wrapper] > *',
+    ].map((s) => `html:root ${s}`);
+    const THEME_TEXTURE_SEL_LIST = [...THEME_TEXTURE_HOST_SELS, ...THEME_PLUGIN_GLASS_LIST.map((s) => `html:root ${s}`)];
     const THEME_TEXTURE_SURFACES = THEME_TEXTURE_SEL_LIST.join(',');
-    const THEME_DARK_TEXTURE_SURFACES = THEME_DARK_FX_SURFACES + ','
+    const THEME_DARK_TEXTURE_SURFACES = THEME_TEXTURE_HOST_SELS
+      .map((s) => `html:root body[data-ds-dark-theme] ${s.replace(/^html:root /, '')}`).join(',') + ','
       + THEME_PLUGIN_GLASS_LIST.map((s) => `html:root body[data-ds-dark-theme] ${s}`).join(',');
     const THEME_TEXTURE_CSS = {
       // 噪点质感：浅色黑噪 / 深色白噪，只叠贴图不动背景色、不动定位

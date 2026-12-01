@@ -742,6 +742,7 @@
       for (const p of SIDEBAR_CONTRAST_VARS) { try { el.style.removeProperty(p); } catch (e) { /* ignore */ } }
     }
     let lastContrastState = null;
+    let lastSidebarColEl = null;
     // 把侧栏算出的极性/纱量镜像给任务胶囊：同一张壁纸、同一主题，同款技术。
     // 胶囊没常驻（无任务 / 被关）时安全跳过；capsule-box 是胶囊的固定浮层容器，变量会继承给胶囊与面板。
     function mirrorContrastToCapsule() {
@@ -783,7 +784,12 @@
       if (typeof document === 'undefined') return;
       const btns = document.querySelectorAll(THEME_COMPOSER_CHIP_HEADER_LIFT_SEL);
       const url = lastBgImageUrl();
-      if (!url) { btns.forEach((b) => b.removeAttribute('data-hdr-fg')); return; }
+      if (!url) {
+        const vink = videoInk();
+        if (vink) btns.forEach((b) => b.setAttribute('data-hdr-fg', vink));
+        else btns.forEach((b) => b.removeAttribute('data-hdr-fg'));
+        return;
+      }
       const layer = document.getElementById(THEME_BG_LAYER_ID);
       const cvObj = getTabWallCanvas(url);
       if (!layer || !cvObj) { btns.forEach((b) => b.removeAttribute('data-hdr-fg')); return; }
@@ -924,6 +930,33 @@
     // CSS 里两套文字墨色的相对亮度（#f7f5ef≈0.910 / #12141a≈0.0061），用于挑对比度更高的那一种
     const TB_LIGHT_L = 0.910;
     const TB_DARK_L = 0.0061;
+    // 视频/动图壁纸没有静态图 URL（lastBgImageUrl 为空），逐点采样会整体退化。
+    // 直接从 <video> 当前帧做同步亮度采样，让 header/tabbar/hero/rightbar 的守卫在视频壁纸下也生效。
+    function liveBgVideoEl() {
+      const layer = document.getElementById(THEME_BG_LAYER_ID);
+      const v = layer ? layer.querySelector('video') : null;
+      return (v && v.readyState >= 2 && v.videoWidth) ? v : null;
+    }
+    function videoInk() {
+      const v = liveBgVideoEl();
+      if (!v) return null;
+      try {
+        const s = 24;
+        const cv = document.createElement('canvas'); cv.width = s; cv.height = s;
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        if (!cx) return null;
+        cx.drawImage(v, 0, 0, s, s);
+        const d = cx.getImageData(0, 0, s, s).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        const avg = sum / (s * s);
+        const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+        const bgL = lin(avg);
+        const cWhite = (0.910 + 0.05) / (bgL + 0.05);
+        const cDark = (bgL + 0.05) / (0.0061 + 0.05);
+        return cDark > cWhite ? 'dark' : 'light';
+      } catch (e) { return null; }
+    }
     function refreshTabbarColors() {
       if (typeof document === 'undefined') return;
       const host = document.querySelector(`.${NS}-tabbar-host`);
@@ -934,8 +967,15 @@
       const ctrls = host.querySelectorAll(`.${NS}-tabbar-new,.${NS}-tabbar-all`);
       const clearAll = () => { tabs.forEach((t) => t.removeAttribute('data-tb-fg')); ctrls.forEach((t) => t.removeAttribute('data-tb-fg')); };
       if (!url) {
-        host.removeAttribute('data-tb-wall');
-        clearAll();
+        const vink = videoInk();
+        if (vink) {
+          host.setAttribute('data-tb-wall', '1');
+          tabs.forEach((t) => t.setAttribute('data-tb-fg', vink));
+          ctrls.forEach((t) => t.setAttribute('data-tb-fg', vink));
+        } else {
+          host.removeAttribute('data-tb-wall');
+          clearAll();
+        }
         return;
       }
       host.setAttribute('data-tb-wall', '1');
@@ -1099,6 +1139,7 @@
     function clearSidebarContrast() {
       const sb = typeof document !== 'undefined' ? document.querySelector('[data-slot="sidebar"]') : null;
       if (sb) clearContrastTokens(sb);
+      if (lastSidebarColEl) { clearContrastTokens(lastSidebarColEl); lastSidebarColEl = null; }
       try { clearSidebarColEdge(); } catch (e) { /* ignore */ }
       lastContrastState = null;
       mirrorContrastToCapsule();
@@ -1254,6 +1295,11 @@
         alpha = Number.isFinite(alpha) ? Math.max(0.1, Math.min(0.42, alpha)) : 0.18;
         // 侧栏：需要整块压暗/提亮 → surface:true；同一份极性/纱量再镜像给胶囊（同款技术）。
         applyContrastTokens(sb, darkCard, alpha, { surface: true });
+        // [data-slot="sidebar"] 是 display:contents 的占位层、其父级才是真正渲染的侧栏列
+        // （pI_x6G_sidebarCol）；变量只向下继承，不会上溢到父列，故父列及列内直挂元素（品牌/标题）
+        // 必须同款贴一份 token，否则壁纸下仍是宿主默认深墨。
+        const colEl = (sb.parentElement && /sidebarCol/.test(String(sb.parentElement.className || ''))) ? sb.parentElement : null;
+        if (colEl) { applyContrastTokens(colEl, darkCard, alpha, { surface: true }); lastSidebarColEl = colEl; }
         // 同一份极性再给「侧栏右边分割线」：深卡浅线 / 浅卡深线，随壁纸明暗翻转。
         try { applySidebarColEdge(sb, darkCard); } catch (e) { /* ignore */ }
         lastContrastState = { darkCard, alpha };
@@ -1322,6 +1368,9 @@
         l = darkTheme ? veilDark(l, l) : veilLight(l, l);
         applyLuma(aFade * baseLuma + (1 - aFade) * l);
       } else {
+        // 视频/动图壁纸：没有静态图 URL，按 <video> 当前帧取极性（否则会退回主题底色、深墨压深视频）
+        const vink = videoInk();
+        if (vink) { applyLuma(vink === 'light' ? 0.05 : 0.95); return; }
         // 渐变预设：无纱，半透明彩色叠加在主题底色上，区域亮度≈主题底色
         applyLuma(aFade * baseLuma + (1 - aFade) * baseLuma);
       }
@@ -1392,7 +1441,22 @@
       if (backing === 'always' || (backing === 'fullscreen' && mode === 'fullscreen')) { clearRightbarContrast(panel); return; }
       // 采「实际绘制的那张壁纸」（提亮缓存版/原图），避免再套一层假提亮把暗壁纸误判成亮底。
       const url = lastBgImageUrl() || readPref(PREF_KEYS.themeBgImage, '');
-      if (!url) { keepRightbarContrast(panel); return; }
+      if (!url) {
+        const vink = videoInk();
+        if (vink) {
+          const darkWall = vink === 'light';
+          const labels = darkWall ? CONTRAST_LABEL_TOKENS.dark : CONTRAST_LABEL_TOKENS.light;
+          panel.setAttribute('data-cx-rb', darkWall ? 'dark' : 'light');
+          for (const k of ['primary', 'secondary', 'tertiary', 'quaternary', 'dimmed']) {
+            panel.style.setProperty(`--dsw-alias-label-${k}`, labels[k]);
+          }
+          panel.style.setProperty('--dsw-alias-label-primary-inverted', labels.inverted);
+          stampRightbarHeaderInk(panel, darkWall);
+          return;
+        }
+        keepRightbarContrast(panel);
+        return;
+      }
       const vw = Math.max(1, window.innerWidth || 1);
       const x0 = Math.max(0, Math.min(1, r.left / vw));
       const x1 = Math.max(x0 + 0.02, Math.min(1, r.right / vw));
@@ -1459,7 +1523,11 @@
       if (!(r.width > 60 && r.height > 60)) { clearPluginPanelContrast(panel); return; }
       // 采「实际绘制的那张壁纸」，与左右栏一致，避免假提亮把暗壁纸误判成亮底。
       const url = lastBgImageUrl() || readPref(PREF_KEYS.themeBgImage, '');
-      if (!url) { clearPluginPanelContrast(panel); return; }
+      if (!url) {
+        const vink = videoInk();
+        if (vink) { panel.setAttribute('data-cx-pp', vink === 'light' ? 'dark' : 'light'); return; }
+        clearPluginPanelContrast(panel); return;
+      }
       const vw = Math.max(1, window.innerWidth || 1);
       const x0 = Math.max(0, Math.min(1, r.left / vw));
       const x1 = Math.max(x0 + 0.02, Math.min(1, r.right / vw));
@@ -1503,7 +1571,7 @@
       try {
         if (!el) return null;
         const url = lastBgImageUrl();
-        if (!url) return null;
+        if (!url) return videoInk();
         const layer = document.getElementById(THEME_BG_LAYER_ID);
         const cvObj = getTabWallCanvas(url);
         if (!layer || !cvObj) return null;
@@ -1683,7 +1751,7 @@
       if (typeof document === 'undefined') return undefined;
       if (!isBackgroundVisible()) return null;
       const url = lastBgImageUrl();
-      if (!url) return null;
+      if (!url) return videoInk();
       const cvObj = getTabWallCanvas(url);
       if (!cvObj) return undefined;
       let g = null; try { g = tabRegionColor(cvObj, 0, 0, cvObj.imgNatW, cvObj.imgNatH); } catch (e) { g = null; }
@@ -1766,6 +1834,10 @@
           const layer = document.getElementById(THEME_BG_LAYER_ID);
           const cvObj = url ? getTabWallCanvas(url) : null;
           const r = dock.getBoundingClientRect();
+          if (!url) {
+            const vink = videoInk();
+            if (vink) { dock.setAttribute('data-cx-fg', vink); dock.removeAttribute('data-cx-onlight'); applied = true; }
+          }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
             const lr = layer.getBoundingClientRect();
             if (lr.width && lr.height) {
@@ -1807,6 +1879,10 @@
           const ph = cardEl.querySelector('[data-composer-placeholder]');
           const sampleEl = ph || cardEl;
           const r = sampleEl.getBoundingClientRect();
+          if (!url) {
+            const vink = videoInk();
+            if (vink) { cardEl.setAttribute('data-cx-ph', vink); cardEl.setAttribute('data-cx-text', vink); phApplied = true; }
+          }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
             const lr = layer.getBoundingClientRect();
             if (lr.width && lr.height) {
@@ -2210,12 +2286,12 @@
       // fx=clear（通透材质）时玻璃化由本层管（可见度调和 + 轻模糊）；fx 开启时 fx 层的玻璃已覆盖
       if (readThemeFx() === 'clear') {
         const mix = 30; // 面板玻璃不透明度固定，与「可见度」解耦（可见度只调壁纸浓淡）
-        css += `${THEME_FX_SURFACES}{background:color-mix(in srgb,var(--dsw-alias-bg-base,#16161a) ${mix}%,transparent)!important;}`;
+        css += `${THEME_FX_SURFACES}{background-color:color-mix(in srgb,var(--dsw-alias-bg-base,#16161a) ${mix}%,transparent)!important;}`;
         // 容器（侧栏/输入卡）模糊改由 ::before 承担，避免破坏内部 fixed 弹层定位；弹窗类叶子层直接加
         css += themeContainerGlassCss('blur(10px)', 'blur(10px)');
         css += `${THEME_FX_POPUP}{backdrop-filter:blur(10px)!important;-webkit-backdrop-filter:blur(10px)!important;}`;
         // 插件自有表面（胶囊/自绘浮层）同样铺玻璃，避免只在宿主表面有玻璃、插件面还是实底
-        css += `${THEME_PLUGIN_GLASS_SELS}{background:color-mix(in srgb,var(--dsw-alias-bg-base,#16161a) ${mix}%,transparent)!important;backdrop-filter:blur(10px)!important;-webkit-backdrop-filter:blur(10px)!important;}`;
+        css += `${THEME_PLUGIN_GLASS_SELS}{background-color:color-mix(in srgb,var(--dsw-alias-bg-base,#16161a) ${mix}%,transparent)!important;backdrop-filter:blur(10px)!important;-webkit-backdrop-filter:blur(10px)!important;}`;
         // fx=clear 时也不再给思考表头补背景模糊：用户要求彻底去掉气泡/衬底（见上方统一透明化那条）
       }
       // ── 三方插件通用自动适配 ──────────────────────────────────────────────
@@ -2245,8 +2321,8 @@
           + `--dsw-alias-bg-layer-2:${baseOpaque}!important;`
           + `--dsw-alias-bg-overlay:${baseOpaque}!important;`
           + `--dsw-specific-sidebar-fill:${baseOpaque}!important;}`;
-        css += `${THEME_FX_SURFACES}{background:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
-          + `${THEME_PLUGIN_GLASS_SELS}{background:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
+        css += `${THEME_FX_SURFACES}{background-color:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
+          + `${THEME_PLUGIN_GLASS_SELS}{background-color:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
           + `${THEME_FX_POPUP}{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`;
         // 宿主真实侧栏是 CSS Modules 哈希类（如 hHd-Xa_root），自身底色带 ~24% alpha、不跟 token 走，
         // 只锁 token 仍会透出壁纸 → 按本文件既有惯例用语义段 [class*="sidebarCol"] 直接铺不透明底。
@@ -2264,6 +2340,10 @@
         + `--dsw-alias-bg-layer-2:color-mix(in srgb,${baseOpaque} ${_layerA}%,transparent)!important;`
         + `--dsw-alias-bg-overlay:color-mix(in srgb,${baseOpaque} ${_overlayA}%,transparent)!important;`
         + '--dsw-specific-sidebar-fill:transparent!important;}';
+        // 宿主侧栏滚动区底部有一条 24px 的渐隐（linear-gradient → sidebar-fill）。玻璃模式下
+        // sidebar-fill 被我们改成 transparent，它却在某些宿主版本里仍取到不透明底色，结果在
+        // 头像正上方留一条浅灰色横条。玻璃模式不需要它，直接去掉；实底模式保留（与实底同色）。
+        css += 'html:root [class*="scrollFade"]{background:none!important;}';
       }
       // ── 三方浮层可读性守卫 ────────────────────────────────────────────────
       // 能力面板的输入区弹层（.skp-composer-pop）自挂 role="dialog"：一方面会被 THEME_FX_SURFACES 的
@@ -2329,7 +2409,7 @@
       // 注意：这里不再给侧栏本体加 backdrop-filter（否则会让侧栏成为内部 fixed 弹层的包含块）——
       // 侧栏玻璃模糊统一由 themeContainerGlassCss 的 ::before 承担。
       css += 'html:root [data-slot="sidebar"][data-cx-side]>div:first-child{'
-        + 'background:color-mix(in srgb,var(--cx-side-base,#0b0b0d) calc(var(--cx-side-alpha,0.2) * 100%),transparent)!important;}';
+        + 'background-color:color-mix(in srgb,var(--cx-side-base,#0b0b0d) calc(var(--cx-side-alpha,0.2) * 100%),transparent)!important;}';
       css += 'html:root [data-slot="sidebar"][data-cx-side="dark"]>div:first-child{color-scheme:dark;'
         + 'text-shadow:0 1px 2px rgba(0,0,0,.5),0 0 1px rgba(0,0,0,.45);}';
       css += 'html:root [data-slot="sidebar"][data-cx-side="light"]>div:first-child{'
