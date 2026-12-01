@@ -689,61 +689,79 @@
     // 效果层早已用 THEME_PLUGIN_GLASS_SELS 把插件自绘表面并进来，质感层历史上只挑宿主表面，
     // 导致「任务胶囊选质感没反应」，且以后新增的质感永远轮不到胶囊与自绘浮层。
     // 这里把插件自绘表面并入质感层的选择器（浅色 + 深色两套）：
-    // 以后往 THEME_TEXTURE_CSS 新增任何质感，只要用 THEME_TEXTURE_SURFACES / THEME_DARK_TEXTURE_SURFACES，
+    // 以后往 THEME_TEXTURE_CSS 新增任何质感，用回调参数 S（浅色表面名单）/ D（深色表面名单）拼选择器，
     // 就自动覆盖胶囊与全部自绘表面，无需再单独给胶囊写样式。
     // 质感层要落在「真实有盒子的表面」：宿主 [data-slot="sidebar"] / [data-slot="conversation.session.header"]
     // / [data-slot="rightbar"] 都是 display:contents 的 0×0 占位层，background-image 画上去永远不可见
     // （质感切换「没反应」的根因）。这里映射到各自真正的可视子节点；其余表面照旧用自身。
-    const THEME_TEXTURE_HOST_SELS = [
+    // header 一行都不锚：titleRow（标题栏）与 _tabs（对话/轨迹/上下文）都不是弹框，
+    // 套上质感 + :hover 发光就是「标题栏/悬浮对话行整条亮起弹框效果」（用户 2026-12-01 反馈）。
+    // header 本身 display:contents 画不上，所以 header 整体从质感表面摘除。
+    // 右栏并行会话 pane（_panel）是会话内容区不是弹框，同样摘除；质感收敛到
+    // 侧栏 / 输入卡 / 弹框 / radix 浮层四个真正的弹框表面。
+    const THEME_TEXTURE_HOST_RAW = [
       '[data-slot="sidebar"]>div:first-child',
-      '[data-slot="conversation.session.header"]>div',
-      '[data-slot="rightbar.session"]>div',
       '[data-composer-card]',
       '[role="dialog"]',
       '[data-radix-popper-content-wrapper] > *',
-    ].map((s) => `html:root ${s}`);
-    const THEME_TEXTURE_SEL_LIST = [...THEME_TEXTURE_HOST_SELS, ...THEME_PLUGIN_GLASS_LIST.map((s) => `html:root ${s}`)];
-    const THEME_TEXTURE_SURFACES = THEME_TEXTURE_SEL_LIST.join(',');
-    const THEME_DARK_TEXTURE_SURFACES = THEME_TEXTURE_HOST_SELS
-      .map((s) => `html:root body[data-ds-dark-theme] ${s.replace(/^html:root /, '')}`).join(',') + ','
-      + THEME_PLUGIN_GLASS_LIST.map((s) => `html:root body[data-ds-dark-theme] ${s}`).join(',');
+    ];
+    const THEME_TEXTURE_RAIL_RAW = THEME_TEXTURE_HOST_RAW[0];
+    const THEME_TEXTURE_COMPOSER_RAW = THEME_TEXTURE_HOST_RAW[1];
+    /** 当前「吃全局质感」的宿主表面。
+     *  侧栏/输入卡一旦开了「不跟随全局质感」，就从质感名单里剔除——它们只显示自己的材质，
+     *  否则两个 style 都往同一个元素写 background-image !important，head 里靠后的那个赢，
+     *  材质就会「调了没反应」（本次 bug 的根因）。 */
+    function themeTextureHostRaw() {
+      const railIndep = readBoolPref(PREF_KEYS.railGlassIndependent, true);
+      const compIndep = readBoolPref(PREF_KEYS.themeComposerMaterialIndependent, true);
+      return THEME_TEXTURE_HOST_RAW.filter((s) =>
+        !(railIndep && s === THEME_TEXTURE_RAIL_RAW)
+        && !(compIndep && s === THEME_TEXTURE_COMPOSER_RAW));
+    }
+    function themeTextureSelList() {
+      return [...themeTextureHostRaw().map((s) => `html:root ${s}`), ...THEME_PLUGIN_GLASS_LIST.map((s) => `html:root ${s}`)];
+    }
+    function themeTextureSurfaces() { return themeTextureSelList().join(','); }
+    function themeDarkTextureSurfaces() {
+      return themeTextureHostRaw().map((s) => `html:root body[data-ds-dark-theme] ${s}`).join(',') + ','
+        + THEME_PLUGIN_GLASS_LIST.map((s) => `html:root body[data-ds-dark-theme] ${s}`).join(',');
+    }
     const THEME_TEXTURE_CSS = {
       // 噪点质感：浅色黑噪 / 深色白噪，只叠贴图不动背景色、不动定位
-      grain: `${THEME_TEXTURE_SURFACES}{background-image:${THEME_GRAIN_BG}}`
-        + `${THEME_DARK_TEXTURE_SURFACES}{background-image:${grainBg(THEME_GRAIN_URL_LIGHT)}}`,
+      grain: (S, D) => `${S}{background-image:${THEME_GRAIN_BG}}`
+        + `${D}{background-image:${grainBg(THEME_GRAIN_URL_LIGHT)}}`,
       // 纸质质感：用「半透明纸色渐变 + 淡噪点」叠在玻璃之上，只动 background-image、不再动 background-color 实色底。
       // 旧实现用实色 background-color 把玻璃半透明底整个盖死 → 就是「纸质质感把毛玻璃/液态玻璃吃掉」的现象。
       // 现在纸色以半透明叠层形式（浅 .22 / 深 .10）+ 噪点一起走 background-image，与效果层的 background-color 正交共存。
-      paper: `${THEME_TEXTURE_SURFACES}{background-image:linear-gradient(rgba(246,241,231,.22),rgba(246,241,231,.22)),${THEME_GRAIN_URL_RAW}!important;background-size:auto,140px 140px!important;}`
-        + `${THEME_DARK_TEXTURE_SURFACES}{background-image:linear-gradient(rgba(246,241,231,.10),rgba(246,241,231,.10)),${THEME_GRAIN_URL_LIGHT}!important;background-size:auto,140px 140px!important;}`,
+      paper: (S, D) => `${S}{background-image:linear-gradient(rgba(246,241,231,.22),rgba(246,241,231,.22)),${THEME_GRAIN_URL_RAW}!important;background-size:auto,140px 140px!important;}`
+        + `${D}{background-image:linear-gradient(rgba(246,241,231,.10),rgba(246,241,231,.10)),${THEME_GRAIN_URL_LIGHT}!important;background-size:auto,140px 140px!important;}`,
       // 细砂质感：比噪点更细更密的雾面砂纸；只换贴图（90px）+ 更淡的透明度。
-      sand: `${THEME_TEXTURE_SURFACES}{background-image:${THEME_SAND_URL_RAW}!important;background-size:90px 90px!important;}`
-        + `${THEME_DARK_TEXTURE_SURFACES}{background-image:${THEME_SAND_URL_LIGHT}!important;background-size:90px 90px!important;}`,
+      sand: (S, D) => `${S}{background-image:${THEME_SAND_URL_RAW}!important;background-size:90px 90px!important;}`
+        + `${D}{background-image:${THEME_SAND_URL_LIGHT}!important;background-size:90px 90px!important;}`,
       // 方格纸：正交细网格（22px），浅色黑线 / 深色白线。
-      grid: `${THEME_TEXTURE_SURFACES}{background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.11) 0 1px,transparent 1px 22px),repeating-linear-gradient(90deg,rgba(0,0,0,.11) 0 1px,transparent 1px 22px)!important;background-size:auto!important;}`
-        + `${THEME_DARK_TEXTURE_SURFACES}{background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.075) 0 1px,transparent 1px 22px),repeating-linear-gradient(90deg,rgba(255,255,255,.075) 0 1px,transparent 1px 22px)!important;background-size:auto!important;}`,
+      grid: (S, D) => `${S}{background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.11) 0 1px,transparent 1px 22px),repeating-linear-gradient(90deg,rgba(0,0,0,.11) 0 1px,transparent 1px 22px)!important;background-size:auto!important;}`
+        + `${D}{background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.075) 0 1px,transparent 1px 22px),repeating-linear-gradient(90deg,rgba(255,255,255,.075) 0 1px,transparent 1px 22px)!important;background-size:auto!important;}`,
       // 拉丝金属：45° 细条纹（4px），浅深两套线色。
-      brushed: `${THEME_TEXTURE_SURFACES}{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.07) 0 1px,transparent 1px 4px)!important;background-size:auto!important;}`
-        + `${THEME_DARK_TEXTURE_SURFACES}{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.055) 0 1px,transparent 1px 4px)!important;background-size:auto!important;}`,
+      brushed: (S, D) => `${S}{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.07) 0 1px,transparent 1px 4px)!important;background-size:auto!important;}`
+        + `${D}{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.055) 0 1px,transparent 1px 4px)!important;background-size:auto!important;}`,
     };
     // 发光层（独立于质感、可叠加）：每种都只写 hover 时的 box-shadow，颜色全部从主题 token 派生。
     // soft=大范围低强度柔光；neon=亮描边+聚拢光；inner=卡内内发光；aurora=三层同色光晕；
     // pulse=柔光基础上做明暗呼吸（仅 hover 时跑动画，reduced-motion 下退化为静态柔光）。
-    const THEME_GLOW_HOVER = THEME_TEXTURE_SEL_LIST.map((s) => `${s}:hover`).join(',');
-    const THEME_GLOW_SOFT = `${THEME_TEXTURE_SURFACES}{transition:box-shadow .25s ease;}`
-      + `${THEME_GLOW_HOVER}{box-shadow:0 0 26px color-mix(in srgb,var(--dsw-static-deepseek-500,#4176e6) 30%,transparent);}`;
+    function themeGlowHover() { return themeTextureSelList().map((s) => `${s}:hover`).join(','); }
     const THEME_GLOW_CSS = {
-      soft: THEME_GLOW_SOFT,
-      neon: `${THEME_TEXTURE_SURFACES}{transition:box-shadow .25s ease;}`
-        + `${THEME_GLOW_HOVER}{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 88%,transparent),0 0 18px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 55%,transparent);}`,
-      inner: `${THEME_TEXTURE_SURFACES}{transition:box-shadow .25s ease;}`
-        + `${THEME_GLOW_HOVER}{box-shadow:inset 0 0 24px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 55%,transparent);}`,
-      aurora: `${THEME_TEXTURE_SURFACES}{transition:box-shadow .25s ease;}`
-        + `${THEME_GLOW_HOVER}{box-shadow:0 0 0 1px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 40%,transparent),0 0 22px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 30%,transparent),0 0 46px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 22%,transparent);}`,
-      pulse: `@keyframes ${NS}-glow-pulse{0%,100%{box-shadow:0 0 16px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 18%,transparent);}50%{box-shadow:0 0 34px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 45%,transparent);}}`
-        + `${THEME_TEXTURE_SURFACES}{transition:none;}`
-        + `${THEME_GLOW_HOVER}{animation:${NS}-glow-pulse 1.8s ease-in-out infinite;}`
-        + `@media (prefers-reduced-motion: reduce){${THEME_GLOW_HOVER}{animation:none;box-shadow:0 0 26px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 30%,transparent);}}`,
+      soft: (S, H) => `${S}{transition:box-shadow .25s ease;}`
+        + `${H}{box-shadow:0 0 26px color-mix(in srgb,var(--dsw-static-deepseek-500,#4176e6) 30%,transparent);}`,
+      neon: (S, H) => `${S}{transition:box-shadow .25s ease;}`
+        + `${H}{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 88%,transparent),0 0 18px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 55%,transparent);}`,
+      inner: (S, H) => `${S}{transition:box-shadow .25s ease;}`
+        + `${H}{box-shadow:inset 0 0 24px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 55%,transparent);}`,
+      aurora: (S, H) => `${S}{transition:box-shadow .25s ease;}`
+        + `${H}{box-shadow:0 0 0 1px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 40%,transparent),0 0 22px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 30%,transparent),0 0 46px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 22%,transparent);}`,
+      pulse: (S, H) => `@keyframes ${NS}-glow-pulse{0%,100%{box-shadow:0 0 16px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 18%,transparent);}50%{box-shadow:0 0 34px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 45%,transparent);}}`
+        + `${S}{transition:none;}`
+        + `${H}{animation:${NS}-glow-pulse 1.8s ease-in-out infinite;}`
+        + `@media (prefers-reduced-motion: reduce){${H}{animation:none;box-shadow:0 0 26px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 30%,transparent);}}`,
     };
     const THEME_TEXTURE_OPTIONS = [
       { id: 'none', labelKey: 'theme.texture.none' },
@@ -782,17 +800,23 @@
     }
     function applyThemeTextureNow(changedKey) {
       if (changedKey && changedKey !== PREF_KEYS.themeEnabled && changedKey !== PREF_KEYS.themeTexture && changedKey !== PREF_KEYS.themeGlow
-        && changedKey !== PREF_KEYS.themeDotSpacing && changedKey !== PREF_KEYS.themeDotOpacity) return;
+        && changedKey !== PREF_KEYS.themeDotSpacing && changedKey !== PREF_KEYS.themeDotOpacity
+        && changedKey !== PREF_KEYS.railGlassIndependent && changedKey !== PREF_KEYS.themeComposerMaterialIndependent) return;
       // 质感(无/噪点/纸质/细砂/方格/拉丝/点阵) 与 发光(无+5种) 分成两层合成进同一个 style：
       // 质感只管 background-image，发光只管 hover box-shadow，两者正交可叠加。
       // 兼容旧值：早期「悬浮柔光」是质感里的单选项 themeTexture==='glow' → 按「发光柔光 + 质感无」解释。
       let tex = readPref(PREF_KEYS.themeTexture, 'none');
       if (tex === 'glow') tex = 'none';
+      // 表面名单每次重算：开了「不跟随全局质感」的材质表面（侧栏/输入卡）不在名单里，
+      // 这样质感的 !important 不会盖掉它们自己的材质。
+      const S = themeTextureSurfaces();
+      const D = themeDarkTextureSurfaces();
+      const H = themeGlowHover();
       const surfaceCss = tex === 'dot'
-        ? buildDotTextureCss()
-        : (tex !== 'none' && THEME_TEXTURE_CSS[tex]) ? THEME_TEXTURE_CSS[tex] : '';
+        ? buildDotTextureCss(S, D)
+        : (tex !== 'none' && THEME_TEXTURE_CSS[tex]) ? THEME_TEXTURE_CSS[tex](S, D) : '';
       const glow = readGlowMode();
-      const glowCss = (glow !== 'off' && THEME_GLOW_CSS[glow]) ? THEME_GLOW_CSS[glow] : '';
+      const glowCss = (glow !== 'off' && THEME_GLOW_CSS[glow]) ? THEME_GLOW_CSS[glow](S, H) : '';
       applyThemeTextureStyle((surfaceCss + glowCss) || null);
     }
 
@@ -1120,14 +1144,14 @@
       return { base, image: `${gx},${gy},url("${src}")`, size: `${cell} ${cell},${cell} ${cell},cover`, position: '0 0,0 0,center' };
     }
     /** 质感层「点阵」CSS：浅色面黑点 / 深色面白点，间距与浓淡同整页点阵共用。 */
-    function buildDotTextureCss() {
+    function buildDotTextureCss(S, D) {
       const spacing = clampNum(readPref(PREF_KEYS.themeDotSpacing, 22), 8, 48, 22);
       const a = clampNum(readPref(PREF_KEYS.themeDotOpacity, 10), 3, 40, 10) / 100;
       const sz = `${spacing}px ${spacing}px`;
       const lightDots = `radial-gradient(circle,rgba(0,0,0,${Math.min(0.9, a * 1.6).toFixed(3)}) 1px,transparent 1.45px)`;
       const darkDots = `radial-gradient(circle,rgba(255,255,255,${Math.min(0.9, a * 1.15).toFixed(3)}) 1px,transparent 1.45px)`;
-      return `${THEME_TEXTURE_SURFACES}{background-image:${lightDots}!important;background-size:${sz}!important;}`
-        + `${THEME_DARK_TEXTURE_SURFACES}{background-image:${darkDots}!important;background-size:${sz}!important;}`;
+      return `${S}{background-image:${lightDots}!important;background-size:${sz}!important;}`
+        + `${D}{background-image:${darkDots}!important;background-size:${sz}!important;}`;
     }
     /** 设置页点阵小样内联样式（静态预览）。 */
     function dotSwatchStyle(mode) {

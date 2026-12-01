@@ -1,3 +1,5 @@
 - insert:
+    - id: dsh-cockpit-core-via-nav
+      name: 'dsh-cockpit-core'
     - id: dsh-cockpit-nav
       name: 'dsh-cockpit-nav'

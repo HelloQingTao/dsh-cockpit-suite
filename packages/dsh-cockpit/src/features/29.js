@@ -818,6 +818,16 @@
           child: true,
           disabled: !on,
         }),
+        // 材质独立：默认开 → 侧栏不再吃全局质感（网点/纸纹…），只显示上面的玻璃材质
+        h(ToggleRow, {
+          key: 'rail-glass-independent',
+          titleKey: 'settings.railGlass.independent.title',
+          descKey: 'settings.railGlass.independent.desc',
+          prefKey: PREF_KEYS.railGlassIndependent,
+          fallback: true,
+          child: true,
+          disabledBy: PREF_KEYS.railGlassBacking,
+        }),
         h('div', { className: `${NS}-set-row ${NS}-set-row-child`, style: { flexDirection: 'column', alignItems: 'stretch', gap: '2px', opacity: on ? undefined : 0.55 } },
           h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } },
             h('div', { className: `${NS}-set-row-desc`, style: { margin: 0 } }, t('settings.railGlass.tune')),

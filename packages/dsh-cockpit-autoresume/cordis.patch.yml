@@ -1,3 +1,5 @@
 - insert:
+    - id: dsh-cockpit-core-via-autoresume
+      name: 'dsh-cockpit-core'
     - id: dsh-cockpit-autoresume
       name: 'dsh-cockpit-autoresume'

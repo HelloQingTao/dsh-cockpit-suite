@@ -54,11 +54,15 @@
       themeComposerBorder: `${NS}.themeComposerBorder`,
       themeBubbleMaterial: `${NS}.themeBubbleMaterial`, // 气泡材质：follow/grid/flow（只作用于气泡）
       themeComposerMaterial: `${NS}.themeComposerMaterial`, // 输入框材质：follow/grid/flow（只作用于输入框）
+      // 输入框材质独立：默认开 → 输入卡从全局质感名单剔除，只显示自己的材质（不复刻「材质被质感盖掉」）
+      themeComposerMaterialIndependent: `${NS}.themeComposerMaterialIndependent`,
       // 左侧栏玻璃衬底：默认开；不透明度/模糊可调；材质取自公共库（follow/grid/flow）
       railGlassBacking: `${NS}.railGlassBacking`,
       railGlassAlpha: `${NS}.railGlassAlpha`,
       railGlassBlur: `${NS}.railGlassBlur`,
       railGlassMaterial: `${NS}.railGlassMaterial`,
+      // 左侧栏材质独立：默认开 → 该表面从全局质感名单剔除，只显示自己的玻璃材质
+      railGlassIndependent: `${NS}.railGlassIndependent`,
       // 侧栏右缘分割线「自动保持可见」独立开关：默认开；关闭则回到宿主原样细线（不接管）
       sidebarEdgeGuard: `${NS}.sidebarEdgeGuard`,
       themeComposerChip: `${NS}.themeComposerChip`,

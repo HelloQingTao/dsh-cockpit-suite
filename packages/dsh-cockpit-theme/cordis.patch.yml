@@ -1,3 +1,5 @@
 - insert:
+    - id: dsh-cockpit-core-via-theme
+      name: 'dsh-cockpit-core'
     - id: dsh-cockpit-theme
       name: 'dsh-cockpit-theme'
