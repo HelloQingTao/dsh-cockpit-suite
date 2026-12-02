@@ -15,7 +15,8 @@
     "lib",
     "src",
     "README.md",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "docs"
   ],
   "license": "SEE LICENSE IN LICENSE",
   "author": "hellocta",

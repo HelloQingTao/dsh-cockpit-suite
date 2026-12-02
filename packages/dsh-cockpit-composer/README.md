@@ -2,6 +2,20 @@
 
 任务胶囊、队列保险箱、草稿保留与输入框材质。
 
+## 功能预览
+
+![任务胶囊：把官方 todo 收进输入框上方，可展开收起](docs/images/task-capsule.png)
+
+*任务胶囊：把官方 todo 收进输入框上方，可展开收起*
+
+![输入框边框与材质设置](docs/images/bottom-input.png)
+
+*输入框边框与材质设置*
+
+![队列保险箱与会话队列设置](docs/images/session-queue.png)
+
+*队列保险箱与会话队列设置*
+
 ## 安装
 
 ```bash

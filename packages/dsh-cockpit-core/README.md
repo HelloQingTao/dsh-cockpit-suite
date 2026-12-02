@@ -2,6 +2,12 @@
 
 Cockpit 系列的公共底座：主题 token、对比度守卫、设置页框架、i18n、RPC 与状态同步。
 
+## 功能预览
+
+![Cockpit 套件信息与版本](docs/images/settings.png)
+
+*Cockpit 套件信息与版本*
+
 ## 安装
 
 ```bash

@@ -2,6 +2,12 @@
 
 会话中断后自动继续。
 
+## 功能预览
+
+![会话保护与自动继续设置](docs/images/session-protection.png)
+
+*会话保护与自动继续设置*
+
 ## 安装
 
 ```bash
