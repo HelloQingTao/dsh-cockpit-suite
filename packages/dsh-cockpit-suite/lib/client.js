@@ -6261,7 +6261,7 @@ header.${NS}-onerow.${NS}-onerow-collapsed div[class*="_tabs"]{display:none !imp
 /* 标签条本身没有底色、直接压在噪点壁纸上：中灰区(0.1~0.4)黑白字对比都不够、照片噪点还会让文字断断续续。
    给每个标签垫一层很淡的白磨砂（与按钮芯片同一族材质），把底色抬到可控范围后再选墨色，任何壁纸下都清楚。
    用户 2026-11-19 反馈「开多个标签页，标签页标题还是看不清」。 */
-.${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab:not([class*="glider"]){background-color:rgba(255,255,255,.26);border-radius:7px;}
+.${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab:not([class*="glider"]){background-color:transparent;}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="light"] .${NS}-tabbar-tab-close{color:rgba(255,255,255,.8);text-shadow:none;}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="dark"] .${NS}-tabbar-tab-close{color:rgba(20,22,28,.72);text-shadow:none;}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab.is-active{color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.14);font-weight:500;}
@@ -15065,6 +15065,16 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         return;
       }
       host.setAttribute('data-tb-wall', '1');
+      // 统一跟随全局壁纸极性（与 hero / 标题栏 / 下拉菜单一致）：整条标签条同一个墨色，
+      // 不再逐标签按局部亮度采样——否则激活标签被「亮胶囊 + 26% 白磨砂」抬高亮度误判成深墨，
+      // 用户 2026-12-02 报「激活的那个文案颜色没加守卫」即此。全局算不出时再逐标签兜底。
+      let gink = null;
+      try { gink = computeGlobalHeaderInk() || null; } catch (e) { gink = null; }
+      if (gink) {
+        tabs.forEach((t) => t.setAttribute('data-tb-fg', gink));
+        ctrls.forEach((t) => t.setAttribute('data-tb-fg', gink));
+        return;
+      }
       const layer = document.getElementById(THEME_BG_LAYER_ID);
       const cvObj = getTabWallCanvas(url);
       if (!layer || !cvObj) { clearAll(); return; }

@@ -979,6 +979,16 @@
         return;
       }
       host.setAttribute('data-tb-wall', '1');
+      // 统一跟随全局壁纸极性（与 hero / 标题栏 / 下拉菜单一致）：整条标签条同一个墨色，
+      // 不再逐标签按局部亮度采样——否则激活标签被「亮胶囊 + 26% 白磨砂」抬高亮度误判成深墨，
+      // 用户 2026-12-02 报「激活的那个文案颜色没加守卫」即此。全局算不出时再逐标签兜底。
+      let gink = null;
+      try { gink = computeGlobalHeaderInk() || null; } catch (e) { gink = null; }
+      if (gink) {
+        tabs.forEach((t) => t.setAttribute('data-tb-fg', gink));
+        ctrls.forEach((t) => t.setAttribute('data-tb-fg', gink));
+        return;
+      }
       const layer = document.getElementById(THEME_BG_LAYER_ID);
       const cvObj = getTabWallCanvas(url);
       if (!layer || !cvObj) { clearAll(); return; }
