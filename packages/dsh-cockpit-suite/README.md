@@ -4,6 +4,12 @@ Cockpit 全家桶：导航、输入框、侧栏、主题、搜索、自动继续
 
 > 也可以只装其中一个包，见[根 README](../../README.md)。
 
+## 功能预览
+
+![Cockpit 设置总览](docs/images/settings.png)
+
+*Settings → Cockpit：左侧按功能分组*
+
 ## 安装
 
 ```bash

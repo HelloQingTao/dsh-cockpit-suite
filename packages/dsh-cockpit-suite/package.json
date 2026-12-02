@@ -10,6 +10,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "docs",
     "lib",
     "cordis.patch.yml",
     "README.md",
