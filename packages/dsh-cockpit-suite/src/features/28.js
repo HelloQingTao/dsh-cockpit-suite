@@ -1663,7 +1663,10 @@
       const f = flyEl || document.querySelector(`.${NS}-rail-flyout`);
       if (!f || !f.isConnected) return;
       if (!isBackgroundVisible()) { f.removeAttribute('data-cx-fly'); return; }
-      const ink = backdropInkBehindEl(f);
+      // 同 refreshPopContrast：body 级玻璃浮层压在壁纸层上，优先采壁纸像素 + 自身玻璃 alpha，避免误判成浅底。
+      let ink = null;
+      try { ink = sampleWallBehindEl(f, { glassEl: f }); } catch (e) { ink = null; }
+      if (!ink) { try { ink = backdropInkBehindEl(f); } catch (e) { ink = null; } }
       if (ink) f.setAttribute('data-cx-fly', ink); else f.removeAttribute('data-cx-fly');
     }
 
@@ -1674,7 +1677,12 @@
       const el = popEl || null;
       if (!el || !el.isConnected) return;
       if (!isBackgroundVisible()) { el.removeAttribute('data-cx-pop'); return; }
-      const ink = backdropInkBehindEl(el);
+      // 优先按「壁纸局部像素 + 浮层自身玻璃 alpha」合成选墨：标题栏下拉是 body 级浮层，直接压在壁纸层上，
+      // 而壁纸是用 background-image 画的（background-color 透明），backdropInkBehindEl 逐层合成时会把底下
+      // 透出来的浅色主题面当成背衬 → 误判成浅底选深墨，黑字压在深壁纸上不辨。改用壁纸采样修正。
+      let ink = null;
+      try { ink = sampleWallBehindEl(el, { glassEl: el }); } catch (e) { ink = null; }
+      if (!ink) { try { ink = backdropInkBehindEl(el); } catch (e) { ink = null; } }
       if (ink) el.setAttribute('data-cx-pop', ink); else el.removeAttribute('data-cx-pop');
     }
 
@@ -1722,7 +1730,8 @@
       if (!el || !el.isConnected || el.dataset.on !== '1') return;
       if (!isBackgroundVisible()) { el.removeAttribute('data-cx-nhist'); return; }
       let ink = null;
-      try { ink = backdropInkBehindEl(el); } catch (e) { ink = null; }
+      try { ink = sampleWallBehindEl(el, { glassEl: el }); } catch (e) { ink = null; }
+      if (!ink) { try { ink = backdropInkBehindEl(el); } catch (e) { ink = null; } }
       if (ink) el.setAttribute('data-cx-nhist', ink); else el.removeAttribute('data-cx-nhist');
     }
 
@@ -1787,8 +1796,9 @@
       bars.forEach(app);
     }
 
-    /** 新会话 hero 文案守卫：hero 标题 / 工作区 / 创造模式标签是「直接压壁纸、无玻璃底」，逐元素采样壁纸局部亮度
-     *  → data-cx-hero=light|dark（深壁纸浅墨+深晕 / 浅壁纸深墨）。预览徽标自带浅底深蓝字，保持不动作。 */
+    /** 新会话 hero 文案守卫：hero 标题 / 工作区 / 创造模式标签是「直接压壁纸、无玻璃底」，
+     *  取墨极性统一跟随全局壁纸极性（与 crumb/侧栏同色）→ data-cx-hero=light|dark（深壁纸浅墨+深晕 / 浅壁纸深墨）；
+     *  全局算不出时回落逐元素局部采样。预览徽标自带浅底深蓝字，保持不动作。 */
     function refreshHeroContrast() {
       if (typeof document === 'undefined') return;
       const composer = document.querySelector('[data-slot="conversation.composer"]');
@@ -1798,19 +1808,26 @@
       if (!hero) return;
       const on = isBackgroundVisible();
       const mark = (el, ink) => { if (!el) return; if (ink) el.setAttribute('data-cx-hero', ink); else el.removeAttribute('data-cx-hero'); };
+      // 取墨极性统一跟随「全局壁纸极性」（与标题栏 crumb / 侧栏 / 搜索同一套），保证整屏文案同色。
+      // 历史坑（用户 2026-12-02 报「其他人白的，hero 黑的」）：原按逐元素局部亮度采样，hero 标题恰好压在
+      // 壁纸较亮的橙黄斑块上 → 判成浅底选深墨，与周围白字截然不同；改为跟全局极性后即与其它区域统一。
+      // 全局极性算不出（canvas 未就绪 / 视频壁纸）时，回落到逐元素局部采样兜底。
+      let gink = null;
+      if (on) { try { gink = computeGlobalHeaderInk() || null; } catch (e) { gink = null; } }
+      const pick = (el) => (on ? (gink || sampleWallBehindEl(el)) : null);
       // ① 标题（排除预览徽标 span）
       const titleGroup = hero.querySelector('[class*="titleGroup"]');
       if (titleGroup) {
         Array.from(titleGroup.querySelectorAll(':scope > span'))
           .filter((s) => !/previewBadge/.test(s.className || ''))
-          .forEach((s) => mark(s, on ? sampleWallBehindEl(s) : null));
+          .forEach((s) => mark(s, pick(s)));
       }
       // ② 工作区选择按钮（文件夹图标 + 工作区名）
       const wsBtn = hero.querySelector('[class*="heroWorkspaceRow"] button') || hero.querySelector('[class*="workspaceLabel"]');
-      mark(wsBtn, on ? sampleWallBehindEl(wsBtn) : null);
+      mark(wsBtn, pick(wsBtn));
       // ③ 创造模式 seat（Creator mode 标签 + 箭头）
       const creatorBtn = hero.querySelector('[data-slot="conversation.hero.agentPreset"] button') || hero.querySelector('[class*="seatLabel"]');
-      mark(creatorBtn, on ? sampleWallBehindEl(creatorBtn) : null);
+      mark(creatorBtn, pick(creatorBtn));
     }
 
     /**
