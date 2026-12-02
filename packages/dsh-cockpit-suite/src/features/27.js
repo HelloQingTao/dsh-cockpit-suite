@@ -713,7 +713,7 @@
      *  材质就会「调了没反应」（本次 bug 的根因）。 */
     function themeTextureHostRaw() {
       const railIndep = readBoolPref(PREF_KEYS.railGlassIndependent, true);
-      const compIndep = readBoolPref(PREF_KEYS.themeComposerMaterialIndependent, true);
+      const compIndep = readBoolPref(PREF_KEYS.themeComposerMaterialIndependent, false);
       return THEME_TEXTURE_HOST_RAW.filter((s) =>
         !(railIndep && s === THEME_TEXTURE_RAIL_RAW)
         && !(compIndep && s === THEME_TEXTURE_COMPOSER_RAW));

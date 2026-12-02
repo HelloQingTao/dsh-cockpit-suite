@@ -913,13 +913,13 @@
                   descKey: 'composer.material.desc',
                   prefKey: PREF_KEYS.themeComposerMaterial,
                 }),
-                // 材质独立：默认开 → 输入卡不再吃全局质感，只显示上面选的材质
+                // 材质独立：默认关 → 输入卡默认跟随全局质感；打开才只显示上面选的材质
                 h(ToggleRow, {
                   key: 'composer-material-independent',
                   titleKey: 'composer.material.independent.title',
                   descKey: 'composer.material.independent.desc',
                   prefKey: PREF_KEYS.themeComposerMaterialIndependent,
-                  fallback: true,
+                  fallback: false,
                   child: true,
                 }),
               ]),

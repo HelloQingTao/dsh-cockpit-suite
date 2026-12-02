@@ -414,7 +414,7 @@ window.__ModuleLoader__.load({
         'composer.material.title': 'Material',
         'composer.material.desc': 'Glass material of the composer background only.',
         'composer.material.independent.title': 'Ignore global texture',
-        'composer.material.independent.desc': 'When on, the composer shows only this material and no longer gets the global texture. On by default.',
+        'composer.material.independent.desc': 'When on, the composer shows only this material and no longer gets the global texture. Off by default.',
         'theme.texture.title': 'Texture',
         'theme.texture.none': 'None',
         'theme.texture.glow': 'Hover glow',
@@ -1032,7 +1032,7 @@ window.__ModuleLoader__.load({
         'composer.material.title': '材质',
         'composer.material.desc': '输入框背景的玻璃材质，只作用于输入框。',
         'composer.material.independent.title': '不跟随全局质感',
-        'composer.material.independent.desc': '打开后输入框只显示这里的材质，不再叠加全局质感；默认打开。',
+        'composer.material.independent.desc': '打开后输入框只显示这里的材质，不再叠加全局质感；默认关闭。',
         'theme.texture.title': '质感',
         'theme.texture.none': '无',
         'theme.texture.glow': '悬浮柔光',
@@ -13396,7 +13396,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
      *  材质就会「调了没反应」（本次 bug 的根因）。 */
     function themeTextureHostRaw() {
       const railIndep = readBoolPref(PREF_KEYS.railGlassIndependent, true);
-      const compIndep = readBoolPref(PREF_KEYS.themeComposerMaterialIndependent, true);
+      const compIndep = readBoolPref(PREF_KEYS.themeComposerMaterialIndependent, false);
       return THEME_TEXTURE_HOST_RAW.filter((s) =>
         !(railIndep && s === THEME_TEXTURE_RAIL_RAW)
         && !(compIndep && s === THEME_TEXTURE_COMPOSER_RAW));
@@ -18788,13 +18788,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                   descKey: 'composer.material.desc',
                   prefKey: PREF_KEYS.themeComposerMaterial,
                 }),
-                // 材质独立：默认开 → 输入卡不再吃全局质感，只显示上面选的材质
+                // 材质独立：默认关 → 输入卡默认跟随全局质感；打开才只显示上面选的材质
                 h(ToggleRow, {
                   key: 'composer-material-independent',
                   titleKey: 'composer.material.independent.title',
                   descKey: 'composer.material.independent.desc',
                   prefKey: PREF_KEYS.themeComposerMaterialIndependent,
-                  fallback: true,
+                  fallback: false,
                   child: true,
                 }),
               ]),
