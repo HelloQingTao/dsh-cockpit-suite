@@ -7,7 +7,9 @@
 
 标题栏导航（文件夹图标切工作区、尾部「…」切会话）：
 
-![标题栏导航](docs/images/nav-titlebar.png)
+![标题栏导航 - 切换工作区下拉](docs/images/nav-titlebar-workspace.png)
+
+![标题栏导航 - 切换会话下拉](docs/images/nav-titlebar-session.png)
 
 侧栏导航（悬停侧栏展开、收起后留图标轨道）：
 
@@ -16,6 +18,10 @@
 标签页导航（会话像浏览器标签一样排列）：
 
 ![标签页导航](docs/images/nav-tabs.png)
+
+**会话底色**（给不同会话上不同底色，一眼区分）：
+
+![会话底色设置](docs/images/session-colors.png)
 
 **两个会话并排**（主会话 + 右侧并排一个会话）
 
