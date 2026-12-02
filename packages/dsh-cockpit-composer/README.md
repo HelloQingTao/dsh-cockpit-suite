@@ -12,6 +12,14 @@
 
 *输入框边框与材质设置*
 
+![输入框材质：色彩玻璃（跟随全局主题）](docs/images/material-follow.png)
+
+*输入框材质：色彩玻璃（跟随全局主题）*
+
+![输入框材质：棱镜网格](docs/images/material-prism.png)
+
+*输入框材质：棱镜网格*
+
 ![队列保险箱与会话队列设置](docs/images/session-queue.png)
 
 *队列保险箱与会话队列设置*
