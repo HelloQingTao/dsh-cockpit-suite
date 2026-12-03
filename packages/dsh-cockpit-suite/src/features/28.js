@@ -785,7 +785,7 @@
       const btns = document.querySelectorAll(THEME_COMPOSER_CHIP_HEADER_LIFT_SEL);
       const url = lastBgImageUrl();
       if (!url) {
-        const vink = videoInk();
+        const vink = programmaticBgInk() || videoInk();
         if (vink) btns.forEach((b) => b.setAttribute('data-hdr-fg', vink));
         else btns.forEach((b) => b.removeAttribute('data-hdr-fg'));
         return;
@@ -937,6 +937,26 @@
       const v = layer ? layer.querySelector('video') : null;
       return (v && v.readyState >= 2 && v.videoWidth) ? v : null;
     }
+    /** 程序化背景的「静态极性表」（方案 A，用户 2026-12-02 报点阵黑字压黑底）：
+     *  点阵背景没有 backgroundImage URL（lastBgImageUrl 为空串），逐点采样链整体失效。
+     *  但点阵底色是我们自己写死的（buildDotBackground），极性可以直接查表：
+     *  - dots-dark：base #16161a 近黑 → 全局白墨（'light'）
+     *  - dots-light：base #f2f2f5 浅灰 → 全局深墨（'dark'）
+     *  - dots-tint：底色 color-mix(brand 12%, bg-base) 随主题深浅翻转 → 按当前主题极性给墨
+     *  返回 'light'(白墨) / 'dark'(深墨) / null（非点阵，交给 videoInk/既有兜底）。
+     *  注意：只查 bgPref，不碰图片/像素/视频壁纸路径——它们要么有 URL、要么走 videoInk，行为不变。 */
+    function programmaticBgInk() {
+      try {
+        if (!isBackgroundVisible()) return null;
+        const bgPref = String(readPref(PREF_KEYS.themeBgPreset, 'aurora'));
+        if (!THEME_DOT_PRESETS.some((p) => p.id === bgPref)) return null;
+        if (bgPref === 'dots-dark') return 'light';
+        if (bgPref === 'dots-light') return 'dark';
+        // dots-tint：底色随主题（浅主题=浅底→深墨，深主题=深底→白墨）
+        const darkTheme = !!(document.body && document.body.hasAttribute('data-ds-dark-theme'));
+        return darkTheme ? 'light' : 'dark';
+      } catch (e) { return null; }
+    }
     function videoInk() {
       const v = liveBgVideoEl();
       if (!v) return null;
@@ -967,7 +987,7 @@
       const ctrls = host.querySelectorAll(`.${NS}-tabbar-new,.${NS}-tabbar-all`);
       const clearAll = () => { tabs.forEach((t) => t.removeAttribute('data-tb-fg')); ctrls.forEach((t) => t.removeAttribute('data-tb-fg')); };
       if (!url) {
-        const vink = videoInk();
+        const vink = programmaticBgInk() || videoInk();
         if (vink) {
           host.setAttribute('data-tb-wall', '1');
           tabs.forEach((t) => t.setAttribute('data-tb-fg', vink));
@@ -1379,7 +1399,7 @@
         applyLuma(aFade * baseLuma + (1 - aFade) * l);
       } else {
         // 视频/动图壁纸：没有静态图 URL，按 <video> 当前帧取极性（否则会退回主题底色、深墨压深视频）
-        const vink = videoInk();
+        const vink = programmaticBgInk() || videoInk();
         if (vink) { applyLuma(vink === 'light' ? 0.05 : 0.95); return; }
         // 渐变预设：无纱，半透明彩色叠加在主题底色上，区域亮度≈主题底色
         applyLuma(aFade * baseLuma + (1 - aFade) * baseLuma);
@@ -1452,7 +1472,7 @@
       // 采「实际绘制的那张壁纸」（提亮缓存版/原图），避免再套一层假提亮把暗壁纸误判成亮底。
       const url = lastBgImageUrl() || readPref(PREF_KEYS.themeBgImage, '');
       if (!url) {
-        const vink = videoInk();
+        const vink = programmaticBgInk() || videoInk();
         if (vink) {
           const darkWall = vink === 'light';
           const labels = darkWall ? CONTRAST_LABEL_TOKENS.dark : CONTRAST_LABEL_TOKENS.light;
@@ -1534,7 +1554,7 @@
       // 采「实际绘制的那张壁纸」，与左右栏一致，避免假提亮把暗壁纸误判成亮底。
       const url = lastBgImageUrl() || readPref(PREF_KEYS.themeBgImage, '');
       if (!url) {
-        const vink = videoInk();
+        const vink = programmaticBgInk() || videoInk();
         if (vink) { panel.setAttribute('data-cx-pp', vink === 'light' ? 'dark' : 'light'); return; }
         clearPluginPanelContrast(panel); return;
       }
@@ -1581,7 +1601,7 @@
       try {
         if (!el) return null;
         const url = lastBgImageUrl();
-        if (!url) return videoInk();
+        if (!url) { const pink = programmaticBgInk(); return pink || videoInk(); }
         const layer = document.getElementById(THEME_BG_LAYER_ID);
         const cvObj = getTabWallCanvas(url);
         if (!layer || !cvObj) return null;
@@ -1770,7 +1790,7 @@
       if (typeof document === 'undefined') return undefined;
       if (!isBackgroundVisible()) return null;
       const url = lastBgImageUrl();
-      if (!url) return videoInk();
+      if (!url) { const pink = programmaticBgInk(); return pink || videoInk(); }
       const cvObj = getTabWallCanvas(url);
       if (!cvObj) return undefined;
       let g = null; try { g = tabRegionColor(cvObj, 0, 0, cvObj.imgNatW, cvObj.imgNatH); } catch (e) { g = null; }
@@ -1862,7 +1882,7 @@
           const cvObj = url ? getTabWallCanvas(url) : null;
           const r = dock.getBoundingClientRect();
           if (!url) {
-            const vink = videoInk();
+            const vink = programmaticBgInk() || videoInk();
             if (vink) { dock.setAttribute('data-cx-fg', vink); dock.removeAttribute('data-cx-onlight'); applied = true; }
           }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
@@ -1907,7 +1927,7 @@
           const sampleEl = ph || cardEl;
           const r = sampleEl.getBoundingClientRect();
           if (!url) {
-            const vink = videoInk();
+            const vink = programmaticBgInk() || videoInk();
             if (vink) { cardEl.setAttribute('data-cx-ph', vink); cardEl.setAttribute('data-cx-text', vink); phApplied = true; }
           }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
