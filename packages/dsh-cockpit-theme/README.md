@@ -29,51 +29,101 @@
 
 ![主题配色 - 粉色](docs/images/color-pink.png)
 
-### 品牌套装（8 种，配色 + 标志性底色联动）
+### 品牌套装（8 种，配色 + 标志性底色联动，深/浅色各一套）
 **Ubuntu**
+浅色 / 深色：
 
-![品牌套装 - Ubuntu](docs/images/distro-ubuntu.png)
+![品牌套装 - Ubuntu（浅色）](docs/images/distro-ubuntu.png)
+
+![品牌套装 - Ubuntu（深色）](docs/images/distro-ubuntu-dark.png)
 **Arch**
+浅色 / 深色：
 
-![品牌套装 - Arch](docs/images/distro-arch.png)
+![品牌套装 - Arch（浅色）](docs/images/distro-arch.png)
+
+![品牌套装 - Arch（深色）](docs/images/distro-arch-dark.png)
 **Debian**
+浅色 / 深色：
 
-![品牌套装 - Debian](docs/images/distro-debian.png)
+![品牌套装 - Debian（浅色）](docs/images/distro-debian.png)
+
+![品牌套装 - Debian（深色）](docs/images/distro-debian-dark.png)
 **Fedora**
+浅色 / 深色：
 
-![品牌套装 - Fedora](docs/images/distro-fedora.png)
+![品牌套装 - Fedora（浅色）](docs/images/distro-fedora.png)
+
+![品牌套装 - Fedora（深色）](docs/images/distro-fedora-dark.png)
 **Mint**
+浅色 / 深色：
 
-![品牌套装 - Mint](docs/images/distro-mint.png)
+![品牌套装 - Mint（浅色）](docs/images/distro-mint.png)
+
+![品牌套装 - Mint（深色）](docs/images/distro-mint-dark.png)
 **openSUSE**
+浅色 / 深色：
 
-![品牌套装 - openSUSE](docs/images/distro-opensuse.png)
+![品牌套装 - openSUSE（浅色）](docs/images/distro-opensuse.png)
+
+![品牌套装 - openSUSE（深色）](docs/images/distro-opensuse-dark.png)
 **Manjaro**
+浅色 / 深色：
 
-![品牌套装 - Manjaro](docs/images/distro-manjaro.png)
+![品牌套装 - Manjaro（浅色）](docs/images/distro-manjaro.png)
+
+![品牌套装 - Manjaro（深色）](docs/images/distro-manjaro-dark.png)
 **KDE Plasma**
+浅色 / 深色：
 
-![品牌套装 - KDE Plasma](docs/images/distro-kde.png)
+![品牌套装 - KDE Plasma（浅色）](docs/images/distro-kde.png)
 
-### 渐变壁纸（6 种）
+![品牌套装 - KDE Plasma（深色）](docs/images/distro-kde-dark.png)
+
+### 渐变壁纸（6 种，深/浅色各一套）
 **极光**
+浅色 / 深色：
 
-![渐变壁纸 - 极光](docs/images/wallpaper-aurora.png)
+![渐变壁纸 - 极光（浅色）](docs/images/wallpaper-aurora.png)
+
+![渐变壁纸 - 极光（深色）](docs/images/wallpaper-aurora-dark.png)
 **日落**
+浅色 / 深色：
 
-![渐变壁纸 - 日落](docs/images/wallpaper-sunset.png)
+![渐变壁纸 - 日落（浅色）](docs/images/wallpaper-sunset.png)
+
+![渐变壁纸 - 日落（深色）](docs/images/wallpaper-sunset-dark.png)
 **海洋**
+浅色 / 深色：
 
-![渐变壁纸 - 海洋](docs/images/wallpaper-ocean.png)
+![渐变壁纸 - 海洋（浅色）](docs/images/wallpaper-ocean.png)
+
+![渐变壁纸 - 海洋（深色）](docs/images/wallpaper-ocean-dark.png)
 **森林**
+浅色 / 深色：
 
-![渐变壁纸 - 森林](docs/images/wallpaper-forest.png)
+![渐变壁纸 - 森林（浅色）](docs/images/wallpaper-forest.png)
+
+![渐变壁纸 - 森林（深色）](docs/images/wallpaper-forest-dark.png)
 **午夜**
+浅色 / 深色：
 
-![渐变壁纸 - 午夜](docs/images/wallpaper-midnight.png)
+![渐变壁纸 - 午夜（浅色）](docs/images/wallpaper-midnight.png)
+
+![渐变壁纸 - 午夜（深色）](docs/images/wallpaper-midnight-dark.png)
 **蜜桃**
+浅色 / 深色：
 
-![渐变壁纸 - 蜜桃](docs/images/wallpaper-peach.png)
+![渐变壁纸 - 蜜桃（浅色）](docs/images/wallpaper-peach.png)
+
+![渐变壁纸 - 蜜桃（深色）](docs/images/wallpaper-peach-dark.png)
+
+### 静态壁纸（内置风景图，也可上传自己的图片）
+**松林迷雾**
+
+![静态壁纸 - 松林迷雾](docs/images/static-pines.png)
+**深海潮汐**
+
+![静态壁纸 - 深海潮汐](docs/images/static-deep-tide.png)
 
 ### 点阵壁纸（3 种，间距/浓度可调）
 **点阵·炭黑**
