@@ -686,6 +686,9 @@ html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [class*="pane
 html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [data-sidebar-workspace-header]{margin-bottom:var(--dsh-cockpit-rail-gap,12px)!important;}
 html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] div:has(> button[class*="searchButton"]){margin-bottom:var(--dsh-cockpit-rail-gap,12px)!important;}
 html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [class*="footArea"]{gap:var(--dsh-cockpit-rail-gap,12px)!important;}
+/* panelList 末尾的「更多」按钮与下方 regionArea（工作区/Add workspace）是兄弟节点，不属于 panelList 的 gap，
+   故 panelList→regionArea 之间原本 0 间距、按钮贴死；这里补 margin-top 与其它项等距（用户 2026-12-03 报蓝框重叠）。 */
+html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [class*="regionArea"]{margin-top:var(--dsh-cockpit-rail-gap,12px)!important;}
 /* 队列保险箱：输入框上方的一条提醒（数据按 sessionId 隔离） */
 /* 队列保险箱提醒条：宽度、居中、贴输入框的规则照抄宿主 QueueDock 的 .dock，
    于是它正好落在官方队列条原本占的位置，而不是 composerStack 的左缘。

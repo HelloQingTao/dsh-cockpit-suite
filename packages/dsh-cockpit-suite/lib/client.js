@@ -6843,6 +6843,9 @@ html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [class*="pane
 html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [data-sidebar-workspace-header]{margin-bottom:var(--dsh-cockpit-rail-gap,12px)!important;}
 html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] div:has(> button[class*="searchButton"]){margin-bottom:var(--dsh-cockpit-rail-gap,12px)!important;}
 html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [class*="footArea"]{gap:var(--dsh-cockpit-rail-gap,12px)!important;}
+/* panelList 末尾的「更多」按钮与下方 regionArea（工作区/Add workspace）是兄弟节点，不属于 panelList 的 gap，
+   故 panelList→regionArea 之间原本 0 间距、按钮贴死；这里补 margin-top 与其它项等距（用户 2026-12-03 报蓝框重叠）。 */
+html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [class*="regionArea"]{margin-top:var(--dsh-cockpit-rail-gap,12px)!important;}
 /* 队列保险箱：输入框上方的一条提醒（数据按 sessionId 隔离） */
 /* 队列保险箱提醒条：宽度、居中、贴输入框的规则照抄宿主 QueueDock 的 .dock，
    于是它正好落在官方队列条原本占的位置，而不是 composerStack 的左缘。
@@ -15907,6 +15910,14 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         let crumbInk = null;
         try { const c = document.querySelector(THEME_COMPOSER_CHIP_CRUMB_SEL); if (c) crumbInk = c.getAttribute('data-hdr-fg'); } catch (e) { crumbInk = null; }
         if (crumbInk === 'light' || crumbInk === 'dark') ink = crumbInk;
+        // 兜底：宿主没有原生 crumb（或 crumb 尚未打 data-hdr-fg）时，直接取全局壁纸极性，
+        // 避免标题栏回落 label-primary（浅色主题=深墨）压在深壁纸上看不清（用户 2026-12-03 报）。
+        if (!ink) {
+          try {
+            const g = computeGlobalHeaderInk() || programmaticBgInk() || videoInk();
+            if (g === 'light' || g === 'dark') ink = g;
+          } catch (e) { /* ignore */ }
+        }
       }
       const app = (node) => { if (!node) return; if (ink) node.setAttribute('data-cx-tb', ink); else node.removeAttribute('data-cx-tb'); };
       bars.forEach(app);
@@ -15944,6 +15955,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // ③ 创造模式 seat（Creator mode 标签 + 箭头）
       const creatorBtn = hero.querySelector('[data-slot="conversation.hero.agentPreset"] button') || hero.querySelector('[class*="seatLabel"]');
       mark(creatorBtn, pick(creatorBtn));
+      // ④ hero logo（鲸鱼 svg）：此前漏标，浅色主题 + 深色壁纸这种反色组合下 logo 深墨压深底会隐形。
+      //    其 path fill=currentColor，标记父容器（fishHitbox）后随 [data-cx-hero] 的 color 一起翻白/翻黑。
+      const heroLogo = hero.querySelector('[class*="fishHitbox"]') || hero.querySelector('[class*="headline"]');
+      mark(heroLogo, pick(heroLogo));
     }
 
     /**
