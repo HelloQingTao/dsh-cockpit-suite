@@ -86,25 +86,43 @@
 
 ![点阵壁纸 - 点阵·主题色](docs/images/grid-dots-accent.png)
 
-### 像素壁纸（6 种）
+### 像素壁纸（6 种，深/浅色各一套底图）
 **松林迷雾**
+浅色 / 深色：
 
-![像素壁纸 - 松林迷雾](docs/images/pixel-pines.png)
+![像素壁纸 - 松林迷雾（浅色）](docs/images/pixel-pines.png)
+
+![像素壁纸 - 松林迷雾（深色）](docs/images/pixel-pines-dark.png)
 **靛蓝星落**
+浅色 / 深色：
 
-![像素壁纸 - 靛蓝星落](docs/images/pixel-starfall.png)
+![像素壁纸 - 靛蓝星落（浅色）](docs/images/pixel-starfall.png)
+
+![像素壁纸 - 靛蓝星落（深色）](docs/images/pixel-starfall-dark.png)
 **紫罗兰山脊**
+浅色 / 深色：
 
-![像素壁纸 - 紫罗兰山脊](docs/images/pixel-ridges.png)
+![像素壁纸 - 紫罗兰山脊（浅色）](docs/images/pixel-ridges.png)
+
+![像素壁纸 - 紫罗兰山脊（深色）](docs/images/pixel-ridges-dark.png)
 **琥珀沙丘**
+浅色 / 深色：
 
-![像素壁纸 - 琥珀沙丘](docs/images/pixel-dunes.png)
+![像素壁纸 - 琥珀沙丘（浅色）](docs/images/pixel-dunes.png)
+
+![像素壁纸 - 琥珀沙丘（深色）](docs/images/pixel-dunes-dark.png)
 **苔原萤火**
+浅色 / 深色：
 
-![像素壁纸 - 苔原萤火](docs/images/pixel-fireflies.png)
+![像素壁纸 - 苔原萤火（浅色）](docs/images/pixel-fireflies.png)
+
+![像素壁纸 - 苔原萤火（深色）](docs/images/pixel-fireflies-dark.png)
 **深海潮汐**
+浅色 / 深色：
 
-![像素壁纸 - 深海潮汐](docs/images/pixel-tide.png)
+![像素壁纸 - 深海潮汐（浅色）](docs/images/pixel-tide.png)
+
+![像素壁纸 - 深海潮汐（深色）](docs/images/pixel-tide-dark.png)
 
 > 动态壁纸（视频/GIF）与自定义图片为用户本地上传，无内置预设图；上传后在「壁纸设置」中即时预览。
 
