@@ -125,6 +125,40 @@
 
 ![静态壁纸 - 深海潮汐](docs/images/static-deep-tide.png)
 
+### 个人上传壁纸（静态图片，上传后在「壁纸设置」即时预览）
+**乡野场景**
+
+![个人壁纸 - 乡野场景](docs/images/uploaded-countryside.jpg)
+**伦敦地标**
+
+![个人壁纸 - 伦敦地标](docs/images/uploaded-london.jpg)
+**古村落**
+
+![个人壁纸 - 古村落](docs/images/uploaded-village.jpg)
+**晴空仰视**
+
+![个人壁纸 - 晴空仰视](docs/images/uploaded-sky.jpg)
+**山林**
+
+![个人壁纸 - 山林](docs/images/uploaded-mountain.jpg)
+**城市夜景**
+
+![个人壁纸 - 城市夜景](docs/images/uploaded-citynight.jpg)
+**小船森林**
+
+![个人壁纸 - 小船森林](docs/images/uploaded-boat.jpg)
+**大树仰拍**
+
+![个人壁纸 - 大树仰拍](docs/images/uploaded-forest.jpg)
+**川西山峰**
+
+![个人壁纸 - 川西山峰](docs/images/uploaded-peaknight.jpg)
+**林间放牧**
+
+![个人壁纸 - 林间放牧](docs/images/uploaded-cattle.jpg)
+
+> 动态壁纸（视频/GIF）同样支持上传，在「壁纸设置」中即时预览。
+
 ### 点阵壁纸（3 种，间距/浓度可调）
 **点阵·炭黑**
 
