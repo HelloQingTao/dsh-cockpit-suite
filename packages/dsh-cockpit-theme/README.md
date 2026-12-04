@@ -125,40 +125,6 @@
 
 ![静态壁纸 - 深海潮汐](docs/images/static-deep-tide.png)
 
-### 个人上传壁纸（静态图片，上传后在「壁纸设置」即时预览）
-**乡野场景**
-
-![个人壁纸作为背景效果 - 乡野场景](docs/images/effect-uploaded-countryside.jpg)
-**伦敦地标**
-
-![个人壁纸作为背景效果 - 伦敦地标](docs/images/effect-uploaded-london.jpg)
-**古村落**
-
-![个人壁纸作为背景效果 - 古村落](docs/images/effect-uploaded-village.jpg)
-**晴空仰视**
-
-![个人壁纸作为背景效果 - 晴空仰视](docs/images/effect-uploaded-sky.jpg)
-**山林**
-
-![个人壁纸作为背景效果 - 山林](docs/images/effect-uploaded-mountain.jpg)
-**城市夜景**
-
-![个人壁纸作为背景效果 - 城市夜景](docs/images/effect-uploaded-citynight.jpg)
-**小船森林**
-
-![个人壁纸作为背景效果 - 小船森林](docs/images/effect-uploaded-boat.jpg)
-**大树仰拍**
-
-![个人壁纸作为背景效果 - 大树仰拍](docs/images/effect-uploaded-forest.jpg)
-**川西山峰**
-
-![个人壁纸作为背景效果 - 川西山峰](docs/images/effect-uploaded-peaknight.jpg)
-**林间放牧**
-
-![个人壁纸作为背景效果 - 林间放牧](docs/images/effect-uploaded-cattle.jpg)
-
-> 以上为壁纸应用后的实际界面效果（含文字对比度守卫）。动态壁纸（视频/GIF）同样支持上传，在「壁纸设置」中即时预览。
-
 ### 点阵壁纸（3 种，间距/浓度可调）
 **点阵·炭黑**
 
@@ -209,6 +175,40 @@
 ![像素壁纸 - 深海潮汐（深色）](docs/images/pixel-tide-dark.png)
 
 > 动态壁纸（视频/GIF）与自定义图片为用户本地上传，无内置预设图；上传后在「壁纸设置」中即时预览。
+
+### 个人上传壁纸（静态图片，上传后在「壁纸设置」即时预览）
+**乡野场景**
+
+![个人壁纸作为背景效果 - 乡野场景](docs/images/effect-uploaded-countryside.jpg)
+**伦敦地标**
+
+![个人壁纸作为背景效果 - 伦敦地标](docs/images/effect-uploaded-london.jpg)
+**古村落**
+
+![个人壁纸作为背景效果 - 古村落](docs/images/effect-uploaded-village.jpg)
+**晴空仰视**
+
+![个人壁纸作为背景效果 - 晴空仰视](docs/images/effect-uploaded-sky.jpg)
+**山林**
+
+![个人壁纸作为背景效果 - 山林](docs/images/effect-uploaded-mountain.jpg)
+**城市夜景**
+
+![个人壁纸作为背景效果 - 城市夜景](docs/images/effect-uploaded-citynight.jpg)
+**小船森林**
+
+![个人壁纸作为背景效果 - 小船森林](docs/images/effect-uploaded-boat.jpg)
+**大树仰拍**
+
+![个人壁纸作为背景效果 - 大树仰拍](docs/images/effect-uploaded-forest.jpg)
+**川西山峰**
+
+![个人壁纸作为背景效果 - 川西山峰](docs/images/effect-uploaded-peaknight.jpg)
+**林间放牧**
+
+![个人壁纸作为背景效果 - 林间放牧](docs/images/effect-uploaded-cattle.jpg)
+
+> 以上为壁纸应用后的实际界面效果（含文字对比度守卫）。动态壁纸（视频/GIF）同样支持上传，在「壁纸设置」中即时预览。
 
 ## 安装
 
