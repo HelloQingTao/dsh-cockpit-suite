@@ -207,6 +207,8 @@ window.__ModuleLoader__.load({
         'settings.railGlass.desc': 'Put a frosted glass backing behind the left sidebar to soften the wallpaper and keep text readable. On by default.',
         'settings.railGlass.material.title': 'Glass material',
         'settings.railGlass.material.desc': 'Same material library as bubbles and the input box.',
+        'settings.railGlass.independent.title': 'Ignore global texture',
+        'settings.railGlass.independent.desc': 'When on, the sidebar shows only this glass material and no longer gets the global texture (dots, paper, grain). On by default.',
         'settings.railGlass.tune': 'Substrate intensity and blur',
         'settings.railGlass.reset': 'Reset',
         'settings.railGlass.alpha': 'Substrate intensity',
@@ -371,6 +373,8 @@ window.__ModuleLoader__.load({
         'bubble.material.desc': 'Glass material of the bubble background only.',
         'composer.material.title': 'Material',
         'composer.material.desc': 'Glass material of the composer background only.',
+        'composer.material.independent.title': 'Ignore global texture',
+        'composer.material.independent.desc': 'When on, the composer shows only this material and no longer gets the global texture. Off by default.',
         'theme.texture.title': 'Texture',
         'theme.texture.none': 'None',
         'theme.texture.glow': 'Hover glow',
@@ -821,6 +825,8 @@ window.__ModuleLoader__.load({
         'settings.railGlass.desc': '给左侧栏铺一层磨砂玻璃衬底，柔化壁纸、让文字更清楚；默认打开。',
         'settings.railGlass.material.title': '玻璃材质',
         'settings.railGlass.material.desc': '与气泡、输入框同一套公共材质库。',
+        'settings.railGlass.independent.title': '不跟随全局质感',
+        'settings.railGlass.independent.desc': '打开后左侧栏只显示这里的玻璃材质，不再叠加全局质感（网点/纸纹等）；默认打开。',
         'settings.railGlass.tune': '衬底浓度与模糊',
         'settings.railGlass.reset': '恢复默认',
         'settings.railGlass.alpha': '衬底浓度',
@@ -985,6 +991,8 @@ window.__ModuleLoader__.load({
         'bubble.material.desc': '气泡背景的玻璃材质，只作用于气泡。',
         'composer.material.title': '材质',
         'composer.material.desc': '输入框背景的玻璃材质，只作用于输入框。',
+        'composer.material.independent.title': '不跟随全局质感',
+        'composer.material.independent.desc': '打开后输入框只显示这里的材质，不再叠加全局质感；默认关闭。',
         'theme.texture.title': '质感',
         'theme.texture.none': '无',
         'theme.texture.glow': '悬浮柔光',
@@ -1679,11 +1687,15 @@ window.__ModuleLoader__.load({
       themeComposerBorder: `${NS}.themeComposerBorder`,
       themeBubbleMaterial: `${NS}.themeBubbleMaterial`, // 气泡材质：follow/grid/flow（只作用于气泡）
       themeComposerMaterial: `${NS}.themeComposerMaterial`, // 输入框材质：follow/grid/flow（只作用于输入框）
+      // 输入框材质独立：默认开 → 输入卡从全局质感名单剔除，只显示自己的材质（不复刻「材质被质感盖掉」）
+      themeComposerMaterialIndependent: `${NS}.themeComposerMaterialIndependent`,
       // 左侧栏玻璃衬底：默认开；不透明度/模糊可调；材质取自公共库（follow/grid/flow）
       railGlassBacking: `${NS}.railGlassBacking`,
       railGlassAlpha: `${NS}.railGlassAlpha`,
       railGlassBlur: `${NS}.railGlassBlur`,
       railGlassMaterial: `${NS}.railGlassMaterial`,
+      // 左侧栏材质独立：默认开 → 该表面从全局质感名单剔除，只显示自己的玻璃材质
+      railGlassIndependent: `${NS}.railGlassIndependent`,
       // 侧栏右缘分割线「自动保持可见」独立开关：默认开；关闭则回到宿主原样细线（不接管）
       sidebarEdgeGuard: `${NS}.sidebarEdgeGuard`,
       themeComposerChip: `${NS}.themeComposerChip`,

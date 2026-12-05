@@ -4,6 +4,6 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "build": "pnpm -C packages/dsh-cockpit build"
+    "build": "node packages/dsh-cockpit-core/build.mjs && node packages/dsh-cockpit-suite/build.mjs"
   }
 }
