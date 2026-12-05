@@ -382,6 +382,13 @@
         console.warn(LOG, 'tab menu actions unavailable:', e?.message ?? e);
       }
 
+      // 5c. 右栏「打开的文档页签」右键 → 引用文件（复用宿主 sidebar.right.tab.menu.item 槽）
+      try {
+        registerDocumentTabQuoteMenu(ctx);
+      } catch (e) {
+        console.warn(LOG, 'doc tab quote menu unavailable:', e?.message ?? e);
+      }
+
       // 6. 工作区搜索 + 引用（IDEA 式）：快捷键/双 Shift、右键引用、预览划选引用。
       //    三条各自独立 try/catch：一个服务缺失只影响自己，不拖累其余 slot。
       try {

@@ -16648,7 +16648,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         // 气泡里若有「引用回复」块（markdown blockquote，颜色默认取 business-primary=主题色，
         // 与气泡底色同色会看不见），统一改成气泡前景色 + 下划线，做成超链接那种可辨识的样子。
         + '[data-message-bubble] [class*="_quote_"]{color:var(--dsw-alias-label-primary-foreground)!important;}'
-        + '[data-message-bubble] [class*="_quote_"] [class*="_source_"]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}';
+        + '[data-message-bubble] [class*="_quote_"] [class*="_source_"]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}'
+        // 「引用文件 chip」（宿主 yAWgPa_chip / ReferenceChip，文字色同样是 business-primary=主题色，
+        // 落在同色气泡底上会完全隐形），一并改成气泡前景色 + 下划线，和引用块保持一致。
+        + '[data-message-bubble] [class*="_chip_"],[data-message-bubble] [class*="_reference_"]{color:var(--dsw-alias-label-primary-foreground)!important;}'
+        + '[data-message-bubble] [class*="_chip_"]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}';
     }
     function applyThemeBubbleStyle(css) {
       let el = document.getElementById(THEME_BUBBLE_STYLE_ID);
@@ -19678,6 +19682,59 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       }
     }
 
+    // ----- 右栏「打开的文档页签」右键 → 引用文件（复用宿主 sidebar.right.tab.menu.item 槽） -----
+    // 文档页签是宿主 sidebar-documentpreview 渲染的，页签内容是 file 资源地址
+    // dsh-resource://file/session/<sid>/<相对路径>，从 tab.contentId 反解即可。
+    // 只对 file 资源页签生效；会话/并排页签（contentId 非 file 地址）返回 null 不显示。
+    function registerDocumentTabQuoteMenu(ctx) {
+      const FILE_PREFIX = 'dsh-resource://file/session/';
+      const parseFileTab = (props) => {
+        const tab = props && props.tab;
+        const contentId = tab && (typeof tab.contentId === 'string' ? tab.contentId : (typeof tab.address === 'string' ? tab.address : ''));
+        if (typeof contentId !== 'string' || !contentId.startsWith(FILE_PREFIX)) return null;
+        const rest = contentId.slice(FILE_PREFIX.length);
+        const slash = rest.indexOf('/');
+        if (slash <= 0) return null;
+        const addrSid = rest.slice(0, slash);
+        const relPath = rest.slice(slash + 1).split('/').filter(Boolean)
+          .map((s) => { try { return decodeURIComponent(s); } catch { return s; } }).join('/');
+        if (!relPath) return null;
+        return { addrSid, relPath };
+      };
+      const makeItem = (props) => {
+        const parsed = parseFileTab(props);
+        if (!parsed) return null;
+        const dismiss = () => { try { props && typeof props.dismiss === 'function' && props.dismiss(); } catch (e) { /* ignore */ } };
+        return h('button', {
+          type: 'button',
+          role: 'menuitem',
+          className: `${NS}-tabmenu-item`,
+          onClick: () => {
+            dismiss();
+            try {
+              const sessionId = (props && props.sessionId) || parsed.addrSid;
+              let abs = parsed.relPath;
+              if (!abs.startsWith('/')) {
+                let wsSnap = null, sessSnap = null;
+                try { const w = readService(ctx, 'workspaces'); wsSnap = w && w.list && typeof w.list.getSnapshot === 'function' ? w.list.getSnapshot() : null; } catch (e) { /* ignore */ }
+                try { const s = readService(ctx, 'sessions'); sessSnap = s && s.list && typeof s.list.getSnapshot === 'function' ? s.list.getSnapshot() : null; } catch (e) { /* ignore */ }
+                const root = resolveSearchRoot(wsSnap, sessSnap, null, sessionId) || resolveSearchRoot(wsSnap, sessSnap, null, parsed.addrSid);
+                if (root) abs = `${String(root).replace(/\/+$/, '')}/${parsed.relPath}`;
+              }
+              insertReferenceQuote(sessionId, referenceTextFor(abs, false), null);
+            } catch (e) { console.warn(LOG, 'doc tab quote failed:', e?.message ?? e); }
+          },
+        }, h(IconQuoteFile), h('span', null, t('quote.file')));
+      };
+      try {
+        const dispose = ctx.slots.inject('sidebar.right.tab.menu.item', () =>
+          ctx.slots.register({ name: 'sidebar.right.tab.menu.item', id: `${NS}-tab-quote-file`, order: 590 }, makeItem));
+        ctx.effect(() => dispose, 'dsh-cockpit: doc tab quote menu item');
+      } catch (e) {
+        console.warn(LOG, 'doc tab quote menu failed:', e?.message ?? e);
+      }
+    }
+
     // ----- 预览划选 → 浮出「引用」按钮 → 输入框（官方 text-interaction 只覆盖会话区，预览要自绘） -----
 
     const SELECTION_PREVIEW_SELECTOR = '[data-document-preview]';
@@ -20453,6 +20510,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         registerTabMenuActions(ctx);
       } catch (e) {
         console.warn(LOG, 'tab menu actions unavailable:', e?.message ?? e);
+      }
+
+      // 5c. 右栏「打开的文档页签」右键 → 引用文件（复用宿主 sidebar.right.tab.menu.item 槽）
+      try {
+        registerDocumentTabQuoteMenu(ctx);
+      } catch (e) {
+        console.warn(LOG, 'doc tab quote menu unavailable:', e?.message ?? e);
       }
 
       // 6. 工作区搜索 + 引用（IDEA 式）：快捷键/双 Shift、右键引用、预览划选引用。
