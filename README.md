@@ -8,7 +8,7 @@ DeepSeek Harness 的驾驶舱套件：把会话导航、输入框增强、侧栏
 | 包 | 功能 | 安装 |
 | --- | --- | --- |
 | [`dsh-cockpit-suite`](./packages/dsh-cockpit-suite/README.md) | 全家桶，一次装齐下面所有功能 | `dsh plugin add dsh-cockpit-suite` |
-| [`dsh-cockpit-nav`](./packages/dsh-cockpit-nav/README.md) | 标题栏导航、标签页、并排会话、底色对齐、消息跳转 | `dsh plugin add dsh-cockpit-nav` |
+| [`dsh-cockpit-nav`](./packages/dsh-cockpit-nav/README.md) | 标题栏导航、标签页、底色对齐、消息跳转 | `dsh plugin add dsh-cockpit-nav` |
 | [`dsh-cockpit-composer`](./packages/dsh-cockpit-composer/README.md) | 任务胶囊、队列保险箱、草稿保留、输入框材质与边框 | `dsh plugin add dsh-cockpit-composer` |
 | [`dsh-cockpit-rail`](./packages/dsh-cockpit-rail/README.md) | 侧栏清轨、收起态悬浮浮层、窄轨模式 | `dsh plugin add dsh-cockpit-rail` |
 | [`dsh-cockpit-theme`](./packages/dsh-cockpit-theme/README.md) | 主题色、预设主题、壁纸、质感、特效、滚动条 | `dsh plugin add dsh-cockpit-theme` |
@@ -28,13 +28,19 @@ DeepSeek Harness 的驾驶舱套件：把会话导航、输入框增强、侧栏
 
 一次装齐导航、输入框、侧栏、主题、搜索、自动继续，并内置图片灯箱与 Markdown 卡片增强；Settings → Cockpit 按功能分组统一配置。
 
-### dsh-cockpit-nav · 标题栏导航与并排会话
+### dsh-cockpit-nav · 标题栏导航与标签页
 
-![三个会话同屏：主会话 + 右侧两个并行会话](./packages/dsh-cockpit-nav/docs/images/overview-3.png)
+![标签页导航：会话像浏览器标签一样排列](./packages/dsh-cockpit-nav/docs/images/nav-tabs.png)
 
-主会话 + 右侧并行会话（最多同时 3 个）；标题栏可直接切换工作区 / 会话，另有标签页与侧栏两种导航模式。
+三种导航模式：标题栏导航、标签页、侧栏（悬停展开 / 收起留图标轨）；另有会话底色、内容对齐与消息跳转。
 
 ![导航设置项](./packages/dsh-cockpit-nav/docs/images/settings.png)
+
+### dsh-cockpit-core · 并排会话（底座提供）
+
+![三个会话同屏：主会话 + 右侧两个并行会话](./packages/dsh-cockpit-core/docs/images/overview-3.png)
+
+同一窗口左右分栏对照会话（主会话 + 最多右侧两个），拖到右侧即开列、列宽自动均分、刷新 / 重启后保留。
 
 ### dsh-cockpit-composer · 任务胶囊与输入框增强
 
@@ -43,8 +49,6 @@ DeepSeek Harness 的驾驶舱套件：把会话导航、输入框增强、侧栏
 任务胶囊把官方 todo 收进输入框上方；队列保险箱、草稿保留、输入框材质与边框都可调。
 
 ![队列保险箱与会话队列设置](./packages/dsh-cockpit-composer/docs/images/session-queue.png)
-
-![输入框材质：棱镜网格](./packages/dsh-cockpit-composer/docs/images/material-prism.png)
 
 ### dsh-cockpit-rail · 侧栏清轨与窄轨
 
@@ -72,7 +76,7 @@ DeepSeek Harness 的驾驶舱套件：把会话导航、输入框增强、侧栏
 
 ### dsh-cockpit-autoresume · 自动继续
 
-![会话保护与自动继续设置](./packages/dsh-cockpit-autoresume/docs/images/session-protection.png)
+![会话保护与自动继续设置](./packages/dsh-cockpit-autoresume/docs/images/session-protection-zh.png)
 
 会话中断后按重启 / 限流 / 异常三种模式自动继续，可配置重试次数与时间窗口。
 
