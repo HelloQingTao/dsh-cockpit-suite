@@ -2560,10 +2560,11 @@
         // 与气泡底色同色会看不见），统一改成气泡前景色 + 下划线，做成超链接那种可辨识的样子。
         + '[data-message-bubble] [class*="_quote_"]{color:var(--dsw-alias-label-primary-foreground)!important;}'
         + '[data-message-bubble] [class*="_quote_"] [class*="_source_"]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}'
-        // 「引用文件 chip」（宿主 yAWgPa_chip / ReferenceChip，文字色同样是 business-primary=主题色，
-        // 落在同色气泡底上会完全隐形），一并改成气泡前景色 + 下划线，和引用块保持一致。
-        + '[data-message-bubble] [class*="_chip_"],[data-message-bubble] [class*="_reference_"]{color:var(--dsw-alias-label-primary-foreground)!important;}'
-        + '[data-message-bubble] [class*="_chip_"]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}';
+        // 「引用文件 chip」：发送后的消息里是宿主 <button data-ref-chip="file" class="_refChip_.. _fileMention_..">，
+        // 文字色取 business-primary=主题色，落在同色气泡底上完全隐形。改成气泡前景色 + 下划线。
+        // 用稳定钩子 data-ref-chip（不依赖会变的前端构建 hash 类名）同时兜底 _refChip_/_fileMention_。
+        + '[data-message-bubble] [data-ref-chip],[data-message-bubble] [class*="_refChip_"],[data-message-bubble] [class*="_fileMention_"]{color:var(--dsw-alias-label-primary-foreground)!important;}'
+        + '[data-message-bubble] [data-ref-chip],[data-message-bubble] [class*="_refChip_"]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}';
     }
     function applyThemeBubbleStyle(css) {
       let el = document.getElementById(THEME_BUBBLE_STYLE_ID);
