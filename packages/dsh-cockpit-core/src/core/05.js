@@ -38,6 +38,7 @@
       embedThemeSync: `${NS}.embedThemeSync`,
       draftKeep: `${NS}.draftKeep`,
       draftRepair: `${NS}.draftRepair`,
+      imageMarkers: `${NS}.imageMarkers`,
       mirrorEnabled: `${NS}.mirrorEnabled`,
       mirrorInstant: `${NS}.mirrorInstant`,
       searchContent: `${NS}.searchContent`,

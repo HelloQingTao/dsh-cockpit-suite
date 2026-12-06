@@ -9,6 +9,9 @@
     const EMPTY_IDS = [];
     const draftFileVault = new Map();  // sessionId -> File[]（切走时暂存，切回重建）
     const keeperRebinders = new Set(); // 已挂载 keeper 的重绑定回调，boot 变更时统一触发
+    // 由 keeper 恢复（非用户新加）的图片 id：图片标记观察者据此跳过、不插 [图片N]，
+    // 避免「恢复草稿」被误当成「新加图片」而重复插标记。
+    const suppressedMarkerIds = new Set();
 
     // 刷新页面会丢掉内存里的附件对象（上传 receipt 也只活在页面/宿主内存里）。
     // 为了让「输入框里的图片/文件」也能跨刷新存活，按会话把它们持久化到 IndexedDB，
@@ -138,6 +141,8 @@
             const descs = conv.createDrafts(sessionId, files, false) || [];
             const newIds = descs.map((d) => d && d.id).filter(Boolean);
             if (newIds.length) {
+              // 标记这些是「恢复」而非用户新加，图片标记观察者不会为它们插 [图片N]
+              for (const id of newIds) suppressedMarkerIds.add(id);
               lastFilesRef.current = files;
               inputActions.addAttachments(newIds);
             }
@@ -190,6 +195,117 @@
         return () => { keeperRebinders.delete(fn); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [repair, sessionId]);
+
+      return null;
+    }
+
+    // ---------- 文内 [图片N] 位置标记（conversation.input.dock 隐形观察者） ----------
+    // 需求：发一段文案、在文中插入图片时，让文字与图片保持插入顺序。宿主原生把图片整体作为附件
+    // 排在消息最前面（sendSession: content = [...uploaded, ...text]），无法真内联；故用纯文本标记
+    // [图片N]：粘贴/拖入图片时在光标处插入标记，编号=该图在图片序列中的序号；删掉一张图，自动
+    // 删除其标记并把后面的标记顺延重编号。图片仍保留在输入框上方缩略图栏。
+    function imageMarkerWord() {
+      let w = '';
+      try { w = t('settings.imageMarkers.marker') || ''; } catch (e) { w = ''; }
+      if (!w || w === 'settings.imageMarkers.marker') w = '图片{n}';
+      return w.replace('{n}', '');
+    }
+    function imageMarkerText(n) {
+      let tpl = '';
+      try { tpl = t('settings.imageMarkers.marker') || ''; } catch (e) { tpl = ''; }
+      if (!tpl || tpl === 'settings.imageMarkers.marker') tpl = '图片{n}';
+      return '[' + tpl.replace('{n}', String(n)) + ']';
+    }
+    function imageMarkerRe() {
+      const esc = imageMarkerWord().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp('\\[' + esc + '(\\d+)\\]', 'g');
+    }
+
+    function ImageMarkerObserver({ ctx, useInput, inputActions, sessionId, input: inputProp }) {
+      if (typeof useInput !== 'function' || !inputActions || sessionId === undefined) return null;
+      return h(ImageMarkerObserverInner, { ctx, useInput, inputActions, sessionId, inputProp });
+    }
+
+    function ImageMarkerObserverInner({ ctx, useInput, inputActions, sessionId, inputProp }) {
+      const enabled = usePref(PREF_KEYS.imageMarkers, true);
+      const snap = useInput((s) => s) || inputProp || null;
+      const ids = snap && Array.isArray(snap.attachmentIds) ? snap.attachmentIds : EMPTY_IDS;
+      const idsKey = ids.join('|');
+      const prevImagesRef = useRef(null);
+
+      useEffect(() => {
+        const cv = getConversation(ctx);
+        const images = [];
+        if (cv && cv.draftAttachments && Array.isArray(ids)) {
+          for (const id of ids) {
+            const a = cv.draftAttachments.get(id);
+            if (a && a.kind === 'image') images.push(id);
+          }
+        }
+        if (!enabled) { prevImagesRef.current = null; return; }
+        const prev = prevImagesRef.current;
+        if (prev === null) {
+          // 首次观察（挂载/刚开启）：建立基线，并清掉可能遗留的「恢复」抑制 id
+          for (const id of images) suppressedMarkerIds.delete(id);
+          prevImagesRef.current = images.slice();
+          return;
+        }
+        const prevSet = new Set(prev);
+        const nextSet = new Set(images);
+        const added = images.filter((id) => !prevSet.has(id));
+        const removed = prev.filter((id) => !nextSet.has(id));
+        const realAdded = added.filter((id) => !suppressedMarkerIds.has(id));
+        for (const id of added) suppressedMarkerIds.delete(id);
+        prevImagesRef.current = images.slice();
+        if (realAdded.length === 0 && removed.length === 0) return;
+
+        try {
+          if (realAdded.length > 0) {
+            // 新增图片（正常为尾部追加）：在光标处依次插入 [图片N]
+            for (const id of realAdded) {
+              const n = images.indexOf(id) + 1;
+              if (n <= 0) continue;
+              const span = inputActions.captureInsertion();
+              inputActions.insertText(imageMarkerText(n), span);
+            }
+          } else {
+            // 删除图片：删除对应标记，并把其后的标记顺延重编号
+            const mapping = prev.map((id) => (nextSet.has(id) ? images.indexOf(id) + 1 : null));
+            const draft = snap && typeof snap.draft === 'string' ? snap.draft : '';
+            if (!draft) return;
+            const occs = snap && Array.isArray(snap.occurrences) ? snap.occurrences : [];
+            const clipToDetect = (clipOff) => {
+              let d = clipOff;
+              for (const o of occs) {
+                if (o && o.offset + o.length <= clipOff) d -= (String(o.clipboardText || '').length - 1);
+              }
+              return d;
+            };
+            const edits = [];
+            const re = imageMarkerRe();
+            let m;
+            while ((m = re.exec(draft)) !== null) {
+              const oldNum = parseInt(m[1], 10);
+              if (!Number.isFinite(oldNum)) continue;
+              const newNum = mapping[oldNum - 1];
+              if (newNum === null || newNum === undefined) {
+                edits.push({ clipStart: m.index, clipEnd: m.index + m[0].length, text: '' });
+              } else if (newNum !== oldNum) {
+                edits.push({ clipStart: m.index, clipEnd: m.index + m[0].length, text: imageMarkerText(newNum) });
+              }
+            }
+            edits.sort((a, b) => b.clipStart - a.clipStart);
+            for (const e of edits) {
+              const ds = clipToDetect(e.clipStart);
+              const span = { start: ds, end: ds + (e.clipEnd - e.clipStart), draftRev: inputActions.captureInsertion().draftRev };
+              inputActions.insertText(e.text, span);
+            }
+          }
+        } catch (err) {
+          console.warn(LOG, 'image marker update failed:', err && err.message ? err.message : err);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [idsKey, enabled, sessionId]);
 
       return null;
     }

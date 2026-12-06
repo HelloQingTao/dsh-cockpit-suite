@@ -5,7 +5,7 @@
       { repo: 'dsh-session-bin', nameKey: 'settings.plugins.name.sessionbin', descKey: 'about.plugin.sessionbin', featured: true, toggle: true },
       { repo: 'dsh-image-lightbox-plus', name: 'Image Lightbox+', descKey: 'about.plugin.lightbox', builtin: true },
       { repo: 'dsh-markdown-fence', nameKey: 'settings.plugins.name.markdownfence', descKey: 'about.plugin.markdownfence', builtin: true },
-      { repo: 'dsh-power-menu', name: 'Power Menu', descKey: 'about.plugin.powermenu' },
+      { repo: 'dsh-power-menu', name: 'Power Menu', descKey: 'about.plugin.powermenu', soon: true },
       { repo: 'dsh-webseek', nameKey: 'settings.plugins.name.webseek', descKey: 'about.plugin.webseek' },
       { repo: 'dsh-plugin-keeper', name: 'Keeper', descKey: 'about.plugin.keeper' },
       { repo: 'dsh-railist', name: 'Railist', descKey: 'about.plugin.railist' },
@@ -14,7 +14,6 @@
       { repo: 'dsh-rail-zero', name: 'Rail Zero', descKey: 'about.plugin.railzero' },
       { repo: 'dsh-settings-arranger', name: 'Settings Arranger', descKey: 'about.plugin.arranger' },
       { repo: 'dsh-global-prompt', name: 'Global Prompt', descKey: 'about.plugin.globalprompt' },
-      { repo: 'dsh-composer-tray', nameKey: 'settings.plugins.name.composetray', descKey: 'about.plugin.composetray' },
     ];
 
     // ── 扩展配置 UI ─────────────────────────────────────────────
@@ -59,6 +58,29 @@
       );
     }
 
+    // 卡片下方的 README 摘要：默认展开，可点收起；末尾给「查看完整 README ↗」。
+    function ReadmeBlock({ data }) {
+      const [open, setOpen] = useState(true);
+      const lang = (document.documentElement.lang || navigator.language || '').toLowerCase();
+      const text = lang.startsWith('zh') ? (data.zh || data.en || '') : (data.en || data.zh || '');
+      return h(
+        'details',
+        { className: `${NS}-plugin-readme`, open, onToggle: (e) => setOpen(e.currentTarget.open) },
+        h(
+          'summary',
+          { className: `${NS}-plugin-readme-sum` },
+          h('span', null, t('settings.plugins.readme')),
+          h('span', { className: `${NS}-plugin-readme-caret`, 'aria-hidden': 'true' }, open ? '▾' : '▸'),
+        ),
+        h(
+          'div',
+          { className: `${NS}-plugin-readme-body` },
+          text ? h('p', null, text) : null,
+          h('a', { className: `${NS}-plugin-readme-more`, href: data.url, target: '_blank', rel: 'noopener noreferrer' }, t('settings.plugins.readmeFull')),
+        ),
+      );
+    }
+
     // 单个插件的内容卡：名称(+启用点) + 增强插件徽章 + 开关 / 简介 / 示例图占位 / 备注
     function PluginCardBody({ item, face }) {
       const sessionBinOn = usePref(PREF_KEYS.tabMenuDelete, false);
@@ -71,10 +93,11 @@
             'span',
             { className: `${NS}-plugin-card-name` },
             item.toggle ? h('span', { className: `${NS}-plugin-dot`, 'data-on': sessionBinOn ? '1' : undefined, 'aria-hidden': 'true' }) : null,
-            item.nameKey ? t(item.nameKey) : item.name,
+            item.repo,
           ),
           item.featured ? h('span', { className: `${NS}-plugin-card-badge` }, t('settings.plugins.badge')) : null,
           item.builtin ? h('span', { className: `${NS}-plugin-card-badge` }, t('settings.plugins.builtin')) : null,
+          item.soon ? h('span', { className: `${NS}-plugin-card-badge ${NS}-plugin-card-badge-soon` }, t('settings.plugins.badgeSoon')) : null,
           h('span', { className: `${NS}-plugin-card-spacer` }),
           item.toggle ? h(SessionBinSwitch, { key: 'bin-switch', face }) : null,
         ),
@@ -87,25 +110,29 @@
           ),
         );
       }
-      body.push(h('div', { key: 'img', className: `${NS}-plugin-card-img` }, t('settings.plugins.sample')));
+      const preview = (typeof GALLERY_ASSETS !== 'undefined' && GALLERY_ASSETS[item.repo]) || null;
+      const readme = (typeof GALLERY_README !== 'undefined' && GALLERY_README[item.repo]) || null;
+      // 没有示例图就整块隐藏，不占位。
+      if (preview) {
+        body.push(h('img', {
+          key: 'img',
+          className: `${NS}-plugin-card-shot`,
+          src: preview,
+          alt: item.repo,
+          loading: 'lazy',
+        }));
+      }
+      if (readme) body.push(h(ReadmeBlock, { key: 'readme', data: readme }));
       if (item.toggle) body.push(h('div', { key: 'note', className: `${NS}-plugin-card-note` }, t('settings.plugins.note')));
-      if (item.toggle) {
-        return h('div', { key: item.repo, className: `${NS}-plugin-card`, 'data-cockpit-jump': 'tabMenuDelete' }, body);
+      if (!item.builtin && !item.toggle) {
+        body.push(h('div', { key: 'foot', className: `${NS}-plugin-card-foot` },
+          h('a', { className: `${NS}-plugin-card-repo`, href: `${ABOUT_GITHUB_URL}/${item.repo}`, target: '_blank', rel: 'noopener noreferrer' }, t('settings.plugins.repo')),
+        ));
       }
-      if (item.builtin) {
-        return h('div', { key: item.repo, className: `${NS}-plugin-card`, 'data-cockpit-builtin': '1' }, body);
-      }
-      return h(
-        'a',
-        {
-          key: item.repo,
-          className: `${NS}-plugin-card`,
-          href: `${ABOUT_GITHUB_URL}/${item.repo}`,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-        },
-        body,
-      );
+      const cardProps = { key: item.repo, className: `${NS}-plugin-card` };
+      if (item.toggle) cardProps['data-cockpit-jump'] = 'tabMenuDelete';
+      if (item.builtin) cardProps['data-cockpit-builtin'] = '1';
+      return h('div', cardProps, body);
     }
 
     function queueSettingsChildren() {
@@ -354,7 +381,7 @@
       const psec = (p) =>
         h(
           'section',
-          { className: `${NS}-set-sec ${NS}-plugin-sec`, 'data-sec-key': p.repo, 'data-sec-label': p.nameKey || p.name },
+          { className: `${NS}-set-sec ${NS}-plugin-sec`, 'data-sec-key': p.repo, 'data-sec-label': p.repo },
           h('div', { className: `${NS}-set-sec-body ${NS}-plugin-sec-body` }, h(PluginCardBody, { item: p, face })),
         );
       // 主题外观：把 ThemeColorPicker 内部 8 个分节直接提为二级（左栏），右侧只渲染选中的那一节
@@ -777,6 +804,14 @@
                   titleKey: 'settings.draftRepair.title',
                   descKey: 'settings.draftRepair.desc',
                   prefKey: PREF_KEYS.draftRepair,
+                  fallback: true,
+                  descClamp: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-imagemarkers',
+                  titleKey: 'settings.imageMarkers.title',
+                  descKey: 'settings.imageMarkers.desc',
+                  prefKey: PREF_KEYS.imageMarkers,
                   fallback: true,
                   descClamp: true,
                 }),

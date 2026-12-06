@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,10 +16,12 @@ const coreParts = readdirSync(join(here, '../dsh-cockpit-core/src/core'))
   .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
   .map((f) => readFileSync(join(here, '../dsh-cockpit-core/src/core', f), 'utf8'));
 const featureParts = parts(join(here, 'src/features'));
+const galleryAssets = existsSync(join(here, 'src/gallery-assets.js')) ? [read('src/gallery-assets.js')] : [];
 
 const out = [
   read('src/head.js'),
   ...coreParts,
+  ...galleryAssets,
   ...featureParts,
   read('src/tail.js'),
 ].join('\n') + '\n';

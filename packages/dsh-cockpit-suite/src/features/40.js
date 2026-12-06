@@ -253,6 +253,29 @@
       );
       ctx.effect(() => disposeDraftKeeper, 'dsh-cockpit: draft attachment keeper slot');
 
+      // 3c2b. 文内图片位置标记：再挂一个渲染 null 的观察者（图片标记默认开）。
+      //       监听 attachmentIds 变化 → 新增图片在光标处插 [图片N]、删图片删标记并顺延重编号。
+      //       与 keeper 不同 id 并存；恢复草稿的图片由 keeper 记入 suppressedMarkerIds 跳过。
+      const disposeImageMarker = ctx.slots.inject('conversation.input.dock', () =>
+        ctx.slots.register(
+          {
+            name: 'conversation.input.dock',
+            id: `${NS}-image-marker`,
+            order: 12,
+            label: 'Cockpit image position marker',
+            inject: (sessionId) => ({ sessionId }),
+          },
+          (props) => h(ImageMarkerObserver, {
+            ctx,
+            sessionId: props && props.sessionId,
+            useInput: props && props.useInput,
+            inputActions: props && props.inputActions,
+            input: props && props.input,
+          }),
+        ),
+      );
+      ctx.effect(() => disposeImageMarker, 'dsh-cockpit: image marker slot');
+
       // 3c3. 宿主重启探测：定时 + 回到前台时比对 bootId，变化即把当前会话的图片草稿改回内联发送。
       //      不依赖 WebSocket 重连事件（宿主未必提供），用轻量本地 RPC 轮询兜底，3s 一次足够在手感上无感。
       let lastBootId = null;

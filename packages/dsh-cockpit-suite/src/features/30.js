@@ -20,7 +20,6 @@
       { repo: 'dsh-multi-folder', descKey: 'about.plugin.multifolder' },
       { repo: 'dsh-global-prompt', descKey: 'about.plugin.globalprompt' },
       { repo: 'dsh-power-menu', descKey: 'about.plugin.powermenu' },
-      { repo: 'dsh-composer-tray', descKey: 'about.plugin.composetray' },
     ];
 
     function AboutPanel({ face }) {

@@ -101,9 +101,8 @@ header.${NS}-onerow.${NS}-onerow-collapsed div[class*="_tabs"]{display:none !imp
    light=暗壁纸→浅字配深晕；dark=亮壁纸→深字配浅晕；一律加反向 text-shadow 光晕兜底高反差过渡区。 */
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="light"]{color:#f7f5ef;text-shadow:0 1px 2px rgba(0,0,0,.55),0 0 1px rgba(0,0,0,.45);}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="dark"]{color:#12141a;text-shadow:none;}
-/* 标签条本身没有底色、直接压在噪点壁纸上：中灰区(0.1~0.4)黑白字对比都不够、照片噪点还会让文字断断续续。
-   给每个标签垫一层很淡的白磨砂（与按钮芯片同一族材质），把底色抬到可控范围后再选墨色，任何壁纸下都清楚。
-   用户 2026-11-19 反馈「开多个标签页，标签页标题还是看不清」。 */
+/* 未激活标签不铺任何底色（用户 2026-12-06 复报「没激活的为什么有白色底框，之前让你去掉了」→ 保持透明）。
+   可读性由下面 data-tb-fg 逐标签按壁纸极性选墨 + 反向 text-shadow 兜底，不再垫白磨砂。 */
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab:not([class*="glider"]){background-color:transparent;}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="light"] .${NS}-tabbar-tab-close{color:rgba(255,255,255,.8);text-shadow:none;}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="dark"] .${NS}-tabbar-tab-close{color:rgba(20,22,28,.72);text-shadow:none;}
@@ -458,6 +457,16 @@ header.${NS}-extras-collapsed [data-slot="conversation.session.header.actions"] 
 .${NS}-plugin-card-badge{flex:none;font-size:11px;line-height:16px;padding:1px 7px;border-radius:999px;border:.5px solid color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 45%,transparent);color:var(--dsw-alias-state-business-primary,#4f8cff);}
 .${NS}-plugin-card-desc{font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-plugin-card-img{height:88px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--dsw-alias-border-l2,rgba(128,128,128,.28));border-radius:8px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
+.${NS}-plugin-card-shot{display:block;width:100%;height:auto;border-radius:8px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));background:var(--dsw-alias-bg-layer-3,#17171b);}
+.${NS}-plugin-card-badge-soon{border-color:color-mix(in srgb,var(--dsw-alias-state-warning-primary,#e0a030) 45%,transparent);color:var(--dsw-alias-state-warning-primary,#e0a030);}
+.${NS}-plugin-readme{border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));border-radius:8px;padding:6px 9px;}
+.${NS}-plugin-readme-sum{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-size:var(--dsw-font-xxs-12-font-size,12px);font-weight:600;color:var(--dsw-alias-label-secondary,#c9c9cf);}
+.${NS}-plugin-readme-sum::-webkit-details-marker{display:none;}
+.${NS}-plugin-readme-caret{margin-left:auto;color:var(--dsw-alias-label-tertiary,#8e8e94);}
+.${NS}-plugin-readme-body{margin-top:6px;}
+.${NS}-plugin-readme-body p{margin:0 0 6px;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-secondary,#c9c9cf);}
+.${NS}-plugin-readme-more{font-size:11px;color:var(--dsw-alias-state-business-primary,#4f8cff);text-decoration:none;}
+.${NS}-plugin-card-repo{font-size:11px;color:var(--dsw-alias-state-business-primary,#4f8cff);text-decoration:none;}
 .${NS}-plugin-card-note{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
 .${NS}-plugin-card-foot{display:flex;justify-content:flex-end;margin-top:2px;}
 .${NS}-plugin-ext-toggle{padding:3px 10px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.28));border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary,#c9c9cf);font-size:12px;line-height:18px;cursor:pointer;transition:background .12s;}
