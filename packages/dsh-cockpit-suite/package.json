@@ -13,8 +13,7 @@
     "docs",
     "lib",
     "cordis.patch.yml",
-    "README.md",
-    "docs"
+    "README.md"
   ],
   "license": "SEE LICENSE IN LICENSE",
   "author": "hellocta",
@@ -29,9 +28,7 @@
     "@deepseek-ai/dsh-typert-protocol": "^0.2.0-rc.2"
   },
   "dependencies": {
-    "dsh-cockpit-core": "link:../dsh-cockpit-core",
-    "dsh-image-lightbox-plus": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-image-lightbox-plus",
-    "dsh-markdown-fence": "link:/home/hellocta/Projects/dsh-plugin-develop/dsh-markdown-fence"
+    "dsh-cockpit-core": "^0.1.0"
   },
   "dsh": {
     "bundle": {

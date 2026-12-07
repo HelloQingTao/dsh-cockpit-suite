@@ -26,7 +26,7 @@ dsh plugin --profile <profile> add dsh-cockpit-suite
 - `dsh-cockpit-theme` theme, wallpaper and textures
 - `dsh-cockpit-search` session/workspace search
 - `dsh-cockpit-autoresume` auto-resume
-- Built-in image lightbox and Markdown card enhancements
+- Works with `dsh-image-lightbox-plus` / `dsh-markdown-fence` if you install them separately
 
 ## Settings
 
@@ -74,7 +74,7 @@ dsh plugin --profile <profile> add dsh-cockpit-suite
 - `dsh-cockpit-theme` 主题、壁纸与质感
 - `dsh-cockpit-search` 会话/工作区搜索
 - `dsh-cockpit-autoresume` 自动继续
-- 内置图片灯箱与 Markdown 卡片增强
+- 另装 `dsh-image-lightbox-plus` / `dsh-markdown-fence` 即可获得图片灯箱与 Markdown 卡片增强
 
 ### 设置
 
