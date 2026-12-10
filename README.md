@@ -14,16 +14,16 @@ The cockpit suite for DeepSeek Harness: session navigation, input-box enhancemen
 
 ### Packages
 
-| Package | What it does | Install |
-| --- | --- | --- |
-| [dsh-cockpit-suite](packages/dsh-cockpit-suite/README.md) | All-in-one bundle: navigation, input box, sidebar, theme, search and auto-resume in one install | `dsh plugin add dsh-cockpit-suite` |
-| [dsh-cockpit-nav](packages/dsh-cockpit-nav/README.md) | Title-bar navigation, tabs, background-color alignment, message jumping | `dsh plugin add dsh-cockpit-nav` |
-| [dsh-cockpit-composer](packages/dsh-cockpit-composer/README.md) | Task capsule, queue vault, draft retention, input-box material and border | `dsh plugin add dsh-cockpit-composer` |
-| [dsh-cockpit-rail](packages/dsh-cockpit-rail/README.md) | Sidebar rail cleanup, collapsed hover popover, narrow rail mode | `dsh plugin add dsh-cockpit-rail` |
-| [dsh-cockpit-theme](packages/dsh-cockpit-theme/README.md) | Theme colors, preset themes, wallpapers, textures, effects, scrollbars | `dsh plugin add dsh-cockpit-theme` |
-| [dsh-cockpit-search](packages/dsh-cockpit-search/README.md) | In-session search, workspace content search, file-name search, snippet quotes | `dsh plugin add dsh-cockpit-search` |
-| [dsh-cockpit-autoresume](packages/dsh-cockpit-autoresume/README.md) | Auto-resume after restart / rate limit / abnormal end | `dsh plugin add dsh-cockpit-autoresume` |
-| [dsh-cockpit-core](packages/dsh-cockpit-core/README.md) | Shared base (theme tokens, contrast guard, settings framework, i18n). Installed automatically — no manual install | — |
+| Package | What it does | Pain point solved | Install |
+| --- | --- | --- | --- |
+| [dsh-cockpit-suite](packages/dsh-cockpit-suite/README.md) | All-in-one bundle: navigation, input box, sidebar, theme, search and auto-resume in one install | One install gives you the whole cockpit upgrade | `dsh plugin add dsh-cockpit-suite` |
+| [dsh-cockpit-nav](packages/dsh-cockpit-nav/README.md) | Title-bar navigation, tabs, background-color alignment, message jumping | Title-bar switching, tabs and message jump | `dsh plugin add dsh-cockpit-nav` |
+| [dsh-cockpit-composer](packages/dsh-cockpit-composer/README.md) | Task capsule, queue vault, draft retention, input-box material and border | Keep todos, queued messages and drafts safe | `dsh plugin add dsh-cockpit-composer` |
+| [dsh-cockpit-rail](packages/dsh-cockpit-rail/README.md) | Sidebar rail cleanup, collapsed hover popover, narrow rail mode | Reclaim blank space from the collapsed sidebar | `dsh plugin add dsh-cockpit-rail` |
+| [dsh-cockpit-theme](packages/dsh-cockpit-theme/README.md) | Theme colors, preset themes, wallpapers, textures, effects, scrollbars | Personalize theme, wallpaper and textures | `dsh plugin add dsh-cockpit-theme` |
+| [dsh-cockpit-search](packages/dsh-cockpit-search/README.md) | In-session search, workspace content search, file-name search, snippet quotes | Find messages or files without endless scrolling | `dsh plugin add dsh-cockpit-search` |
+| [dsh-cockpit-autoresume](packages/dsh-cockpit-autoresume/README.md) | Auto-resume after restart / rate limit / abnormal end | Interrupted runs continue automatically | `dsh plugin add dsh-cockpit-autoresume` |
+| [dsh-cockpit-core](packages/dsh-cockpit-core/README.md) | Shared base (theme tokens, contrast guard, settings framework, i18n). Installed automatically — no manual install | Shared base that keeps every feature consistent | — |
 
 > Every feature package depends on `dsh-cockpit-core`, which is installed automatically. You can install one package or the whole bundle.
 
@@ -39,11 +39,15 @@ The suite works with them once installed; it does not bundle them.
 ### What's new
 
 - **Plugin gallery** — browse and add companion plugins in one place from Settings → Cockpit → More plugins.
-- **Inline image markers** — images added in the composer are auto-numbered as `[图片N]` in the message text; deleting one renumbers the rest.
+- **Image position markers** — images added in the composer are auto-numbered as `[图片N]` in the message text; deleting one renumbers the rest.
 
 ## dsh-cockpit-suite · The all-in-one bundle
 
 The all-in-one Cockpit bundle: navigation, input box, sidebar, theme, search and auto-resume in one install.
+
+**What it solves:**
+- Want the whole cockpit upgrade but you have to install and configure each plugin one by one — one install gives you the full set, ready out of the box.
+- Installing piecemeal drifts out of sync or misses a plugin — one bundle pins a compatible set of versions.
 
 ### Feature preview
 
@@ -98,6 +102,12 @@ Tab navigation (sessions arranged like browser tabs):
 
 > All of the above are demo sessions showing only the layout; the title bar can switch workspace/session directly.
 
+**What it solves:**
+- Switching sessions or workspaces means dragging the sidebar back and forth — switch right from the title bar.
+- Comparing several sessions means non-stop clicking — open them as side-by-side tabs.
+- Every session looks identical and is hard to tell apart — give each a background color and align the message column.
+- Getting back to an earlier message means long scrolling or retyping — jump arrows step through your sent messages and refill one with a click.
+
 ### Features
 
 - **Title-bar navigation**: the folder icon left of the session name switches workspaces, the trailing “…” switches sessions — no more dragging the sidebar back and forth.
@@ -130,6 +140,13 @@ This automatically installs and activates the shared base `dsh-cockpit-core`; no
 ## dsh-cockpit-composer · Task capsule & input box
 
 Task capsule, queue vault, image draft retention, input-box materials, and hiding the official models.
+
+**What it solves:**
+- Official todos get lost above the input box — collect them into a task capsule.
+- Queued messages vanish when the app restarts — persist and restore the queue.
+- Unsent images and files disappear when switching sessions or refreshing — keep drafts.
+- The input box looks plain and is hard to tell apart — adjustable border and material.
+- The official DeepSeek model groups clutter the picker — hide them with two switches.
 
 ### Feature preview
 
@@ -192,12 +209,17 @@ Both act on the model picker and the settings Models page, leaving only your own
 
 ### Settings
 
-Settings → Cockpit → **Input box** (task capsule, queue persistence, draft retention, input-box border/material).
+Settings → Cockpit → **Input box** (task capsule, queue persistence, draft retention, input-box border/material, image position markers).
 Queue buttons: **Session queue** → Pull back to edit / Run now / Auto-send first on stop / Open fork side by side.
 
 ## dsh-cockpit-rail · Sidebar rail
 
 Sidebar rail cleanup, collapsed hover popover and narrow rail mode.
+
+**What it solves:**
+- After the sidebar collapses, leftover blank space wastes room — rail cleanup.
+- Switching sessions requires expanding the sidebar again — hover quick-switch popover.
+- The collapsed sidebar is still too wide — a narrower icon rail.
 
 ### Feature preview
 
@@ -231,248 +253,252 @@ Settings → Cockpit → **Sidebar**.
 
 Theme colors, preset themes, wallpapers, textures, effects and scrollbars.
 
+**What it solves:**
+- Built-in themes are limited and every DSH looks the same — pick from preset themes, brand kits, wallpapers, textures and effects.
+- Personalizing has nowhere to start — upload your own wallpaper and tune colors, texture and material in one panel.
+
 ### Feature preview
 
 #### Color themes (8)
 **Purple**
 
-![Theme color - Purple](packages/dsh-cockpit-theme/docs/images/color-violet.png)
+![Theme color - Purple](packages/dsh-cockpit-theme/docs/images/color-violet.webp)
 
 **Official blue**
 
-![Theme color - Official blue](packages/dsh-cockpit-theme/docs/images/color-official.png)
+![Theme color - Official blue](packages/dsh-cockpit-theme/docs/images/color-official.webp)
 
 **Cyan**
 
-![Theme color - Cyan](packages/dsh-cockpit-theme/docs/images/color-cyan.png)
+![Theme color - Cyan](packages/dsh-cockpit-theme/docs/images/color-cyan.webp)
 
 **Teal**
 
-![Theme color - Teal](packages/dsh-cockpit-theme/docs/images/color-teal.png)
+![Theme color - Teal](packages/dsh-cockpit-theme/docs/images/color-teal.webp)
 
 **Amber**
 
-![Theme color - Amber](packages/dsh-cockpit-theme/docs/images/color-amber.png)
+![Theme color - Amber](packages/dsh-cockpit-theme/docs/images/color-amber.webp)
 
 **Red**
 
-![Theme color - Red](packages/dsh-cockpit-theme/docs/images/color-red.png)
+![Theme color - Red](packages/dsh-cockpit-theme/docs/images/color-red.webp)
 
 **Rose**
 
-![Theme color - Rose](packages/dsh-cockpit-theme/docs/images/color-rose.png)
+![Theme color - Rose](packages/dsh-cockpit-theme/docs/images/color-rose.webp)
 
 **Pink**
 
-![Theme color - Pink](packages/dsh-cockpit-theme/docs/images/color-pink.png)
+![Theme color - Pink](packages/dsh-cockpit-theme/docs/images/color-pink.webp)
 
 #### Brand kits (8, palette + signature background; one light and one dark each)
 **Ubuntu**
 Light / dark:
 
-![Brand kit - Ubuntu (light)](packages/dsh-cockpit-theme/docs/images/distro-ubuntu.png)
+![Brand kit - Ubuntu (light)](packages/dsh-cockpit-theme/docs/images/distro-ubuntu.webp)
 
-![Brand kit - Ubuntu (dark)](packages/dsh-cockpit-theme/docs/images/distro-ubuntu-dark.png)
+![Brand kit - Ubuntu (dark)](packages/dsh-cockpit-theme/docs/images/distro-ubuntu-dark.webp)
 
 **Arch**
 Light / dark:
 
-![Brand kit - Arch (light)](packages/dsh-cockpit-theme/docs/images/distro-arch.png)
+![Brand kit - Arch (light)](packages/dsh-cockpit-theme/docs/images/distro-arch.webp)
 
-![Brand kit - Arch (dark)](packages/dsh-cockpit-theme/docs/images/distro-arch-dark.png)
+![Brand kit - Arch (dark)](packages/dsh-cockpit-theme/docs/images/distro-arch-dark.webp)
 
 **Debian**
 Light / dark:
 
-![Brand kit - Debian (light)](packages/dsh-cockpit-theme/docs/images/distro-debian.png)
+![Brand kit - Debian (light)](packages/dsh-cockpit-theme/docs/images/distro-debian.webp)
 
-![Brand kit - Debian (dark)](packages/dsh-cockpit-theme/docs/images/distro-debian-dark.png)
+![Brand kit - Debian (dark)](packages/dsh-cockpit-theme/docs/images/distro-debian-dark.webp)
 
 **Fedora**
 Light / dark:
 
-![Brand kit - Fedora (light)](packages/dsh-cockpit-theme/docs/images/distro-fedora.png)
+![Brand kit - Fedora (light)](packages/dsh-cockpit-theme/docs/images/distro-fedora.webp)
 
-![Brand kit - Fedora (dark)](packages/dsh-cockpit-theme/docs/images/distro-fedora-dark.png)
+![Brand kit - Fedora (dark)](packages/dsh-cockpit-theme/docs/images/distro-fedora-dark.webp)
 
 **Mint**
 Light / dark:
 
-![Brand kit - Mint (light)](packages/dsh-cockpit-theme/docs/images/distro-mint.png)
+![Brand kit - Mint (light)](packages/dsh-cockpit-theme/docs/images/distro-mint.webp)
 
-![Brand kit - Mint (dark)](packages/dsh-cockpit-theme/docs/images/distro-mint-dark.png)
+![Brand kit - Mint (dark)](packages/dsh-cockpit-theme/docs/images/distro-mint-dark.webp)
 
 **openSUSE**
 Light / dark:
 
-![Brand kit - openSUSE (light)](packages/dsh-cockpit-theme/docs/images/distro-opensuse.png)
+![Brand kit - openSUSE (light)](packages/dsh-cockpit-theme/docs/images/distro-opensuse.webp)
 
-![Brand kit - openSUSE (dark)](packages/dsh-cockpit-theme/docs/images/distro-opensuse-dark.png)
+![Brand kit - openSUSE (dark)](packages/dsh-cockpit-theme/docs/images/distro-opensuse-dark.webp)
 
 **Manjaro**
 Light / dark:
 
-![Brand kit - Manjaro (light)](packages/dsh-cockpit-theme/docs/images/distro-manjaro.png)
+![Brand kit - Manjaro (light)](packages/dsh-cockpit-theme/docs/images/distro-manjaro.webp)
 
-![Brand kit - Manjaro (dark)](packages/dsh-cockpit-theme/docs/images/distro-manjaro-dark.png)
+![Brand kit - Manjaro (dark)](packages/dsh-cockpit-theme/docs/images/distro-manjaro-dark.webp)
 
 **KDE Plasma**
 Light / dark:
 
-![Brand kit - KDE Plasma (light)](packages/dsh-cockpit-theme/docs/images/distro-kde.png)
+![Brand kit - KDE Plasma (light)](packages/dsh-cockpit-theme/docs/images/distro-kde.webp)
 
-![Brand kit - KDE Plasma (dark)](packages/dsh-cockpit-theme/docs/images/distro-kde-dark.png)
+![Brand kit - KDE Plasma (dark)](packages/dsh-cockpit-theme/docs/images/distro-kde-dark.webp)
 
 #### Gradient wallpapers (6, one light and one dark each)
 **Aurora**
 Light / dark:
 
-![Gradient wallpaper - Aurora (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-aurora.png)
+![Gradient wallpaper - Aurora (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-aurora.webp)
 
-![Gradient wallpaper - Aurora (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-aurora-dark.png)
+![Gradient wallpaper - Aurora (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-aurora-dark.webp)
 
 **Sunset**
 Light / dark:
 
-![Gradient wallpaper - Sunset (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-sunset.png)
+![Gradient wallpaper - Sunset (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-sunset.webp)
 
-![Gradient wallpaper - Sunset (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-sunset-dark.png)
+![Gradient wallpaper - Sunset (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-sunset-dark.webp)
 
 **Ocean**
 Light / dark:
 
-![Gradient wallpaper - Ocean (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-ocean.png)
+![Gradient wallpaper - Ocean (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-ocean.webp)
 
-![Gradient wallpaper - Ocean (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-ocean-dark.png)
+![Gradient wallpaper - Ocean (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-ocean-dark.webp)
 
 **Forest**
 Light / dark:
 
-![Gradient wallpaper - Forest (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-forest.png)
+![Gradient wallpaper - Forest (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-forest.webp)
 
-![Gradient wallpaper - Forest (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-forest-dark.png)
+![Gradient wallpaper - Forest (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-forest-dark.webp)
 
 **Midnight**
 Light / dark:
 
-![Gradient wallpaper - Midnight (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-midnight.png)
+![Gradient wallpaper - Midnight (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-midnight.webp)
 
-![Gradient wallpaper - Midnight (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-midnight-dark.png)
+![Gradient wallpaper - Midnight (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-midnight-dark.webp)
 
 **Peach**
 Light / dark:
 
-![Gradient wallpaper - Peach (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-peach.png)
+![Gradient wallpaper - Peach (light)](packages/dsh-cockpit-theme/docs/images/wallpaper-peach.webp)
 
-![Gradient wallpaper - Peach (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-peach-dark.png)
+![Gradient wallpaper - Peach (dark)](packages/dsh-cockpit-theme/docs/images/wallpaper-peach-dark.webp)
 
 #### Static wallpapers (built-in scenery; you can also upload your own)
 **Misty Pines**
 
-![Static wallpaper - Misty Pines](packages/dsh-cockpit-theme/docs/images/static-pines.png)
+![Static wallpaper - Misty Pines](packages/dsh-cockpit-theme/docs/images/static-pines.webp)
 
 **Deep Tide**
 
-![Static wallpaper - Deep Tide](packages/dsh-cockpit-theme/docs/images/static-deep-tide.png)
+![Static wallpaper - Deep Tide](packages/dsh-cockpit-theme/docs/images/static-deep-tide.webp)
 
 #### Dot-grid wallpapers (3, spacing/density adjustable)
 **Charcoal**
 
-![Dot-grid wallpaper - Charcoal](packages/dsh-cockpit-theme/docs/images/grid-dots-charcoal.png)
+![Dot-grid wallpaper - Charcoal](packages/dsh-cockpit-theme/docs/images/grid-dots-charcoal.webp)
 
 **Mist**
 
-![Dot-grid wallpaper - Mist](packages/dsh-cockpit-theme/docs/images/grid-dots-mist.png)
+![Dot-grid wallpaper - Mist](packages/dsh-cockpit-theme/docs/images/grid-dots-mist.webp)
 
 **Accent**
 
-![Dot-grid wallpaper - Accent](packages/dsh-cockpit-theme/docs/images/grid-dots-accent.png)
+![Dot-grid wallpaper - Accent](packages/dsh-cockpit-theme/docs/images/grid-dots-accent.webp)
 
 #### Pixel wallpapers (6, one light and one dark base each)
 **Misty Pines**
 Light / dark:
 
-![Pixel wallpaper - Misty Pines (light)](packages/dsh-cockpit-theme/docs/images/pixel-pines.png)
+![Pixel wallpaper - Misty Pines (light)](packages/dsh-cockpit-theme/docs/images/pixel-pines.webp)
 
-![Pixel wallpaper - Misty Pines (dark)](packages/dsh-cockpit-theme/docs/images/pixel-pines-dark.png)
+![Pixel wallpaper - Misty Pines (dark)](packages/dsh-cockpit-theme/docs/images/pixel-pines-dark.webp)
 
 **Starfall**
 Light / dark:
 
-![Pixel wallpaper - Starfall (light)](packages/dsh-cockpit-theme/docs/images/pixel-starfall.png)
+![Pixel wallpaper - Starfall (light)](packages/dsh-cockpit-theme/docs/images/pixel-starfall.webp)
 
-![Pixel wallpaper - Starfall (dark)](packages/dsh-cockpit-theme/docs/images/pixel-starfall-dark.png)
+![Pixel wallpaper - Starfall (dark)](packages/dsh-cockpit-theme/docs/images/pixel-starfall-dark.webp)
 
 **Violet Ridges**
 Light / dark:
 
-![Pixel wallpaper - Violet Ridges (light)](packages/dsh-cockpit-theme/docs/images/pixel-ridges.png)
+![Pixel wallpaper - Violet Ridges (light)](packages/dsh-cockpit-theme/docs/images/pixel-ridges.webp)
 
-![Pixel wallpaper - Violet Ridges (dark)](packages/dsh-cockpit-theme/docs/images/pixel-ridges-dark.png)
+![Pixel wallpaper - Violet Ridges (dark)](packages/dsh-cockpit-theme/docs/images/pixel-ridges-dark.webp)
 
 **Amber Dunes**
 Light / dark:
 
-![Pixel wallpaper - Amber Dunes (light)](packages/dsh-cockpit-theme/docs/images/pixel-dunes.png)
+![Pixel wallpaper - Amber Dunes (light)](packages/dsh-cockpit-theme/docs/images/pixel-dunes.webp)
 
-![Pixel wallpaper - Amber Dunes (dark)](packages/dsh-cockpit-theme/docs/images/pixel-dunes-dark.png)
+![Pixel wallpaper - Amber Dunes (dark)](packages/dsh-cockpit-theme/docs/images/pixel-dunes-dark.webp)
 
 **Tundra Fireflies**
 Light / dark:
 
-![Pixel wallpaper - Tundra Fireflies (light)](packages/dsh-cockpit-theme/docs/images/pixel-fireflies.png)
+![Pixel wallpaper - Tundra Fireflies (light)](packages/dsh-cockpit-theme/docs/images/pixel-fireflies.webp)
 
-![Pixel wallpaper - Tundra Fireflies (dark)](packages/dsh-cockpit-theme/docs/images/pixel-fireflies-dark.png)
+![Pixel wallpaper - Tundra Fireflies (dark)](packages/dsh-cockpit-theme/docs/images/pixel-fireflies-dark.webp)
 
 **Deep Tide**
 Light / dark:
 
-![Pixel wallpaper - Deep Tide (light)](packages/dsh-cockpit-theme/docs/images/pixel-tide.png)
+![Pixel wallpaper - Deep Tide (light)](packages/dsh-cockpit-theme/docs/images/pixel-tide.webp)
 
-![Pixel wallpaper - Deep Tide (dark)](packages/dsh-cockpit-theme/docs/images/pixel-tide-dark.png)
+![Pixel wallpaper - Deep Tide (dark)](packages/dsh-cockpit-theme/docs/images/pixel-tide-dark.webp)
 
 > Dynamic wallpapers (video/GIF) and custom images are uploaded locally; there are no built-in presets. After uploading, preview them instantly in Wallpaper settings.
 
 #### Personal uploaded wallpapers (static images; preview instantly after upload)
 **Countryside**
 
-![Personal wallpaper effect - Countryside](packages/dsh-cockpit-theme/docs/images/effect-uploaded-countryside.jpg)
+![Personal wallpaper effect - Countryside](packages/dsh-cockpit-theme/docs/images/effect-uploaded-countryside.webp)
 
 **London Landmarks**
 
-![Personal wallpaper effect - London](packages/dsh-cockpit-theme/docs/images/effect-uploaded-london.jpg)
+![Personal wallpaper effect - London](packages/dsh-cockpit-theme/docs/images/effect-uploaded-london.webp)
 
 **Old Village**
 
-![Personal wallpaper effect - Village](packages/dsh-cockpit-theme/docs/images/effect-uploaded-village.jpg)
+![Personal wallpaper effect - Village](packages/dsh-cockpit-theme/docs/images/effect-uploaded-village.webp)
 
 **Looking up at the sky**
 
-![Personal wallpaper effect - Sky](packages/dsh-cockpit-theme/docs/images/effect-uploaded-sky.jpg)
+![Personal wallpaper effect - Sky](packages/dsh-cockpit-theme/docs/images/effect-uploaded-sky.webp)
 
 **Mountain forest**
 
-![Personal wallpaper effect - Mountain](packages/dsh-cockpit-theme/docs/images/effect-uploaded-mountain.jpg)
+![Personal wallpaper effect - Mountain](packages/dsh-cockpit-theme/docs/images/effect-uploaded-mountain.webp)
 
 **City night**
 
-![Personal wallpaper effect - City night](packages/dsh-cockpit-theme/docs/images/effect-uploaded-citynight.jpg)
+![Personal wallpaper effect - City night](packages/dsh-cockpit-theme/docs/images/effect-uploaded-citynight.webp)
 
 **Boat in the woods**
 
-![Personal wallpaper effect - Boat](packages/dsh-cockpit-theme/docs/images/effect-uploaded-boat.jpg)
+![Personal wallpaper effect - Boat](packages/dsh-cockpit-theme/docs/images/effect-uploaded-boat.webp)
 
 **Looking up at a giant tree**
 
-![Personal wallpaper effect - Forest](packages/dsh-cockpit-theme/docs/images/effect-uploaded-forest.jpg)
+![Personal wallpaper effect - Forest](packages/dsh-cockpit-theme/docs/images/effect-uploaded-forest.webp)
 
 **Western Sichuan peaks**
 
-![Personal wallpaper effect - Peak](packages/dsh-cockpit-theme/docs/images/effect-uploaded-peaknight.jpg)
+![Personal wallpaper effect - Peak](packages/dsh-cockpit-theme/docs/images/effect-uploaded-peaknight.webp)
 
 **Grazing in the woods**
 
-![Personal wallpaper effect - Cattle](packages/dsh-cockpit-theme/docs/images/effect-uploaded-cattle.jpg)
+![Personal wallpaper effect - Cattle](packages/dsh-cockpit-theme/docs/images/effect-uploaded-cattle.webp)
 
 > The above show the real UI with the wallpaper applied (including the text contrast guard). Dynamic wallpapers (video/GIF) are supported too and preview instantly in Wallpaper settings.
 
@@ -499,6 +525,11 @@ Settings → Cockpit → **Appearance**.
 ## dsh-cockpit-search · Search & quotes
 
 In-session search, workspace content search, file-name search and snippet quotes.
+
+**What it solves:**
+- Finding an earlier message means scrolling forever — in-session search highlights and jumps to matches.
+- Content is scattered across many sessions — Ctrl+H searches the whole workspace with right-panel preview.
+- You cannot find a file by name quickly — double-tap Shift to search file names, and selection quotes preview too.
 
 ### Feature preview
 
@@ -533,6 +564,11 @@ Settings → Cockpit → **Search & quotes**.
 
 Automatically resume sessions after interruption.
 
+**What it solves:**
+- After a restart, sessions that were running are left dead — auto-resume within a short recovery window.
+- A rate limit or quota cuts a run off — wait and retry automatically.
+- An abnormal end (error, crash) leaves the session stuck — send a continue message automatically.
+
 ### Feature preview
 
 ![Session protection and auto-resume settings](packages/dsh-cockpit-autoresume/docs/images/session-protection-en.png)
@@ -561,6 +597,10 @@ Settings → Cockpit → **Session boost** → **Session protection**
 ## dsh-cockpit-core · Shared base
 
 The shared base of the Cockpit family: theme tokens, contrast guard, settings-page framework, i18n, RPC and state sync.
+
+**What it solves:**
+- Each cockpit feature would otherwise ship its own theme tokens, contrast guard and i18n — one shared base keeps them consistent.
+- Installing the base by hand is a hassle — feature packages pull core in automatically, no manual install.
 
 ### Feature preview
 
@@ -594,7 +634,7 @@ Apart from the side-by-side sessions feature above, this package has no standalo
 
 ## Compatibility
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - Platform: Web
 
@@ -625,16 +665,16 @@ For a resale license or business cooperation, contact the author at hellocta@fox
 
 #### 包一览
 
-| 包 | 功能 | 安装 |
-| --- | --- | --- |
-| [dsh-cockpit-suite](packages/dsh-cockpit-suite/README.md) | 全家桶：导航、输入框、侧栏、主题、搜索、自动继续一次装齐 | `dsh plugin add dsh-cockpit-suite` |
-| [dsh-cockpit-nav](packages/dsh-cockpit-nav/README.md) | 标题栏导航、标签页、底色对齐、消息跳转 | `dsh plugin add dsh-cockpit-nav` |
-| [dsh-cockpit-composer](packages/dsh-cockpit-composer/README.md) | 任务胶囊、队列保险箱、草稿保留、输入框材质与边框 | `dsh plugin add dsh-cockpit-composer` |
-| [dsh-cockpit-rail](packages/dsh-cockpit-rail/README.md) | 侧栏清轨、收起态悬浮浮层、窄轨模式 | `dsh plugin add dsh-cockpit-rail` |
-| [dsh-cockpit-theme](packages/dsh-cockpit-theme/README.md) | 主题色、预设主题、壁纸、质感、特效、滚动条 | `dsh plugin add dsh-cockpit-theme` |
-| [dsh-cockpit-search](packages/dsh-cockpit-search/README.md) | 会话内搜索、工作区内容搜索、文件名搜索、划选引用 | `dsh plugin add dsh-cockpit-search` |
-| [dsh-cockpit-autoresume](packages/dsh-cockpit-autoresume/README.md) | 会话中断后自动继续（重启 / 限流 / 异常三种模式） | `dsh plugin add dsh-cockpit-autoresume` |
-| [dsh-cockpit-core](packages/dsh-cockpit-core/README.md) | 公共底座（主题 token、对比度守卫、设置页框架、i18n）。自动安装，无需手动装 | — |
+| 包 | 功能 | 解决的痛点 | 安装 |
+| --- | --- | --- | --- |
+| [dsh-cockpit-suite](packages/dsh-cockpit-suite/README.md) | 全家桶：导航、输入框、侧栏、主题、搜索、自动继续一次装齐 | 一次装齐全套驾驶舱增强 | `dsh plugin add dsh-cockpit-suite` |
+| [dsh-cockpit-nav](packages/dsh-cockpit-nav/README.md) | 标题栏导航、标签页、底色对齐、消息跳转 | 标题栏切会话、标签页与消息跳转 | `dsh plugin add dsh-cockpit-nav` |
+| [dsh-cockpit-composer](packages/dsh-cockpit-composer/README.md) | 任务胶囊、队列保险箱、草稿保留、输入框材质与边框 | 待办、排队消息与草稿不丢 | `dsh plugin add dsh-cockpit-composer` |
+| [dsh-cockpit-rail](packages/dsh-cockpit-rail/README.md) | 侧栏清轨、收起态悬浮浮层、窄轨模式 | 收回侧栏收起的空白 | `dsh plugin add dsh-cockpit-rail` |
+| [dsh-cockpit-theme](packages/dsh-cockpit-theme/README.md) | 主题色、预设主题、壁纸、质感、特效、滚动条 | 个性化主题、壁纸与质感 | `dsh plugin add dsh-cockpit-theme` |
+| [dsh-cockpit-search](packages/dsh-cockpit-search/README.md) | 会话内搜索、工作区内容搜索、文件名搜索、划选引用 | 不用翻半天就能找到消息或文件 | `dsh plugin add dsh-cockpit-search` |
+| [dsh-cockpit-autoresume](packages/dsh-cockpit-autoresume/README.md) | 会话中断后自动继续（重启 / 限流 / 异常三种模式） | 中断的会话自动继续 | `dsh plugin add dsh-cockpit-autoresume` |
+| [dsh-cockpit-core](packages/dsh-cockpit-core/README.md) | 公共底座（主题 token、对比度守卫、设置页框架、i18n）。自动安装，无需手动装 | 公共底座，各功能保持一致 | — |
 
 > 每个功能包都依赖 `dsh-cockpit-core`，安装时自动带上。可以只装一个，也可以装全家桶。
 
@@ -650,11 +690,15 @@ For a resale license or business cooperation, contact the author at hellocta@fox
 #### 新增功能
 
 - **插件画廊** —— 在「设置 → Cockpit → 更多插件」里一屏浏览并添加配套插件。
-- **文内图片标记** —— 在输入框添加图片后，正文自动按顺序标 `[图片N]`，删掉一张其余顺延重编号。
+- **图片位置标记** —— 在输入框添加图片后，正文自动按顺序标 `[图片N]`，删掉一张其余顺延重编号。
 
 ### dsh-cockpit-suite · 全家桶
 
 Cockpit 全家桶：导航、输入框、侧栏、主题、搜索、自动继续一次装齐。
+
+**解决什么：**
+- 想要一整套驾驶舱增强，却要逐个插件安装、逐个配置——一次装齐，开箱即用。
+- 分散安装容易版本不齐、漏装某一项——一个包锁定一整套相容版本。
 
 #### 功能预览
 
@@ -709,6 +753,12 @@ Settings → Cockpit，左侧按功能分组。
 
 > 以上均为演示会话，只展示布局；标题栏可直接切换工作区 / 会话。
 
+**解决什么：**
+- 切换会话或工作区要来回拖侧栏——直接在标题栏切换。
+- 对比多个会话要不停点击——开成并排标签页。
+- 所有会话长得一样、难以区分——给每个会话上底色、对齐消息列。
+- 想找回过往消息要翻很久或重新敲——上下箭头逐条步进，一键填回输入框。
+
 #### 功能
 
 - **标题栏导航**：会话名左侧的文件夹图标切换工作区，尾部「…」切换会话，不再来回拉侧栏。
@@ -741,6 +791,13 @@ dsh plugin --profile <profile> add dsh-cockpit-nav
 ### dsh-cockpit-composer · 任务胶囊与输入框
 
 任务胶囊、队列保险箱、图片草稿保留、输入框材质与官方模型隐藏。
+
+**解决什么：**
+- 官方待办散落在输入框上方、容易丢——收进任务胶囊。
+- 排队的消息一重启就没了——持久化并恢复队列。
+- 未发送的图片和文件切会话或刷新就没了——保留草稿。
+- 输入框样式单一、难以区分——可调边框与材质。
+- 官方 DeepSeek 模型组挤占选择器——两个开关一键隐藏。
 
 #### 功能预览
 
@@ -803,12 +860,17 @@ dsh plugin --profile <profile> add dsh-cockpit-composer
 
 #### 设置
 
-设置 → Cockpit → **输入框**（任务胶囊、队列持久化、草稿保留、输入框边框/材质）。
+设置 → Cockpit → **输入框**（任务胶囊、队列持久化、草稿保留、输入框边框/材质、图片位置标记）。
 队列按钮：**会话队列** → 取回重编辑 / 立即运行 / 停止后自动发第一条 / 分叉后自动并排。
 
 ### dsh-cockpit-rail · 侧栏清轨
 
 侧栏清轨、收起态悬浮浮层与窄轨模式。
+
+**解决什么：**
+- 侧栏收起后残留空白、占地方——清轨。
+- 切换会话还得重新展开侧栏——悬浮快切浮层。
+- 收起后仍然偏宽——更窄的图标轨。
 
 #### 功能预览
 
@@ -842,211 +904,215 @@ Settings → Cockpit → **侧边栏**。
 
 主题色、预设主题、壁纸、质感、特效与滚动条。
 
+**解决什么：**
+- 官方主题少、人人一个样——预设主题、品牌套件、壁纸、质感、特效随便挑。
+- 想个性化却无处下手——一处上传自己的壁纸、调颜色、质感、材质。
+
 #### 功能预览
 ##### 主题配色（8 种）
 **紫色**
 
-![主题配色 - 紫色](packages/dsh-cockpit-theme/docs/images/color-violet.png)
+![主题配色 - 紫色](packages/dsh-cockpit-theme/docs/images/color-violet.webp)
 **官方蓝**
 
-![主题配色 - 官方蓝](packages/dsh-cockpit-theme/docs/images/color-official.png)
+![主题配色 - 官方蓝](packages/dsh-cockpit-theme/docs/images/color-official.webp)
 **青色**
 
-![主题配色 - 青色](packages/dsh-cockpit-theme/docs/images/color-cyan.png)
+![主题配色 - 青色](packages/dsh-cockpit-theme/docs/images/color-cyan.webp)
 **青绿**
 
-![主题配色 - 青绿](packages/dsh-cockpit-theme/docs/images/color-teal.png)
+![主题配色 - 青绿](packages/dsh-cockpit-theme/docs/images/color-teal.webp)
 **琥珀橙**
 
-![主题配色 - 琥珀橙](packages/dsh-cockpit-theme/docs/images/color-amber.png)
+![主题配色 - 琥珀橙](packages/dsh-cockpit-theme/docs/images/color-amber.webp)
 **红色**
 
-![主题配色 - 红色](packages/dsh-cockpit-theme/docs/images/color-red.png)
+![主题配色 - 红色](packages/dsh-cockpit-theme/docs/images/color-red.webp)
 **玫红**
 
-![主题配色 - 玫红](packages/dsh-cockpit-theme/docs/images/color-rose.png)
+![主题配色 - 玫红](packages/dsh-cockpit-theme/docs/images/color-rose.webp)
 **粉色**
 
-![主题配色 - 粉色](packages/dsh-cockpit-theme/docs/images/color-pink.png)
+![主题配色 - 粉色](packages/dsh-cockpit-theme/docs/images/color-pink.webp)
 
 ##### 品牌套装（8 种，配色 + 标志性底色联动，深/浅色各一套）
 **Ubuntu**
 浅色 / 深色：
 
-![品牌套装 - Ubuntu（浅色）](packages/dsh-cockpit-theme/docs/images/distro-ubuntu.png)
+![品牌套装 - Ubuntu（浅色）](packages/dsh-cockpit-theme/docs/images/distro-ubuntu.webp)
 
-![品牌套装 - Ubuntu（深色）](packages/dsh-cockpit-theme/docs/images/distro-ubuntu-dark.png)
+![品牌套装 - Ubuntu（深色）](packages/dsh-cockpit-theme/docs/images/distro-ubuntu-dark.webp)
 **Arch**
 浅色 / 深色：
 
-![品牌套装 - Arch（浅色）](packages/dsh-cockpit-theme/docs/images/distro-arch.png)
+![品牌套装 - Arch（浅色）](packages/dsh-cockpit-theme/docs/images/distro-arch.webp)
 
-![品牌套装 - Arch（深色）](packages/dsh-cockpit-theme/docs/images/distro-arch-dark.png)
+![品牌套装 - Arch（深色）](packages/dsh-cockpit-theme/docs/images/distro-arch-dark.webp)
 **Debian**
 浅色 / 深色：
 
-![品牌套装 - Debian（浅色）](packages/dsh-cockpit-theme/docs/images/distro-debian.png)
+![品牌套装 - Debian（浅色）](packages/dsh-cockpit-theme/docs/images/distro-debian.webp)
 
-![品牌套装 - Debian（深色）](packages/dsh-cockpit-theme/docs/images/distro-debian-dark.png)
+![品牌套装 - Debian（深色）](packages/dsh-cockpit-theme/docs/images/distro-debian-dark.webp)
 **Fedora**
 浅色 / 深色：
 
-![品牌套装 - Fedora（浅色）](packages/dsh-cockpit-theme/docs/images/distro-fedora.png)
+![品牌套装 - Fedora（浅色）](packages/dsh-cockpit-theme/docs/images/distro-fedora.webp)
 
-![品牌套装 - Fedora（深色）](packages/dsh-cockpit-theme/docs/images/distro-fedora-dark.png)
+![品牌套装 - Fedora（深色）](packages/dsh-cockpit-theme/docs/images/distro-fedora-dark.webp)
 **Mint**
 浅色 / 深色：
 
-![品牌套装 - Mint（浅色）](packages/dsh-cockpit-theme/docs/images/distro-mint.png)
+![品牌套装 - Mint（浅色）](packages/dsh-cockpit-theme/docs/images/distro-mint.webp)
 
-![品牌套装 - Mint（深色）](packages/dsh-cockpit-theme/docs/images/distro-mint-dark.png)
+![品牌套装 - Mint（深色）](packages/dsh-cockpit-theme/docs/images/distro-mint-dark.webp)
 **openSUSE**
 浅色 / 深色：
 
-![品牌套装 - openSUSE（浅色）](packages/dsh-cockpit-theme/docs/images/distro-opensuse.png)
+![品牌套装 - openSUSE（浅色）](packages/dsh-cockpit-theme/docs/images/distro-opensuse.webp)
 
-![品牌套装 - openSUSE（深色）](packages/dsh-cockpit-theme/docs/images/distro-opensuse-dark.png)
+![品牌套装 - openSUSE（深色）](packages/dsh-cockpit-theme/docs/images/distro-opensuse-dark.webp)
 **Manjaro**
 浅色 / 深色：
 
-![品牌套装 - Manjaro（浅色）](packages/dsh-cockpit-theme/docs/images/distro-manjaro.png)
+![品牌套装 - Manjaro（浅色）](packages/dsh-cockpit-theme/docs/images/distro-manjaro.webp)
 
-![品牌套装 - Manjaro（深色）](packages/dsh-cockpit-theme/docs/images/distro-manjaro-dark.png)
+![品牌套装 - Manjaro（深色）](packages/dsh-cockpit-theme/docs/images/distro-manjaro-dark.webp)
 **KDE Plasma**
 浅色 / 深色：
 
-![品牌套装 - KDE Plasma（浅色）](packages/dsh-cockpit-theme/docs/images/distro-kde.png)
+![品牌套装 - KDE Plasma（浅色）](packages/dsh-cockpit-theme/docs/images/distro-kde.webp)
 
-![品牌套装 - KDE Plasma（深色）](packages/dsh-cockpit-theme/docs/images/distro-kde-dark.png)
+![品牌套装 - KDE Plasma（深色）](packages/dsh-cockpit-theme/docs/images/distro-kde-dark.webp)
 
 ##### 渐变壁纸（6 种，深/浅色各一套）
 **极光**
 浅色 / 深色：
 
-![渐变壁纸 - 极光（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-aurora.png)
+![渐变壁纸 - 极光（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-aurora.webp)
 
-![渐变壁纸 - 极光（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-aurora-dark.png)
+![渐变壁纸 - 极光（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-aurora-dark.webp)
 **日落**
 浅色 / 深色：
 
-![渐变壁纸 - 日落（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-sunset.png)
+![渐变壁纸 - 日落（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-sunset.webp)
 
-![渐变壁纸 - 日落（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-sunset-dark.png)
+![渐变壁纸 - 日落（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-sunset-dark.webp)
 **海洋**
 浅色 / 深色：
 
-![渐变壁纸 - 海洋（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-ocean.png)
+![渐变壁纸 - 海洋（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-ocean.webp)
 
-![渐变壁纸 - 海洋（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-ocean-dark.png)
+![渐变壁纸 - 海洋（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-ocean-dark.webp)
 **森林**
 浅色 / 深色：
 
-![渐变壁纸 - 森林（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-forest.png)
+![渐变壁纸 - 森林（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-forest.webp)
 
-![渐变壁纸 - 森林（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-forest-dark.png)
+![渐变壁纸 - 森林（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-forest-dark.webp)
 **午夜**
 浅色 / 深色：
 
-![渐变壁纸 - 午夜（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-midnight.png)
+![渐变壁纸 - 午夜（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-midnight.webp)
 
-![渐变壁纸 - 午夜（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-midnight-dark.png)
+![渐变壁纸 - 午夜（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-midnight-dark.webp)
 **蜜桃**
 浅色 / 深色：
 
-![渐变壁纸 - 蜜桃（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-peach.png)
+![渐变壁纸 - 蜜桃（浅色）](packages/dsh-cockpit-theme/docs/images/wallpaper-peach.webp)
 
-![渐变壁纸 - 蜜桃（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-peach-dark.png)
+![渐变壁纸 - 蜜桃（深色）](packages/dsh-cockpit-theme/docs/images/wallpaper-peach-dark.webp)
 
 ##### 静态壁纸（内置风景图，也可上传自己的图片）
 **松林迷雾**
 
-![静态壁纸 - 松林迷雾](packages/dsh-cockpit-theme/docs/images/static-pines.png)
+![静态壁纸 - 松林迷雾](packages/dsh-cockpit-theme/docs/images/static-pines.webp)
 **深海潮汐**
 
-![静态壁纸 - 深海潮汐](packages/dsh-cockpit-theme/docs/images/static-deep-tide.png)
+![静态壁纸 - 深海潮汐](packages/dsh-cockpit-theme/docs/images/static-deep-tide.webp)
 
 ##### 点阵壁纸（3 种，间距/浓度可调）
 **点阵·炭黑**
 
-![点阵壁纸 - 点阵·炭黑](packages/dsh-cockpit-theme/docs/images/grid-dots-charcoal.png)
+![点阵壁纸 - 点阵·炭黑](packages/dsh-cockpit-theme/docs/images/grid-dots-charcoal.webp)
 **点阵·雾白**
 
-![点阵壁纸 - 点阵·雾白](packages/dsh-cockpit-theme/docs/images/grid-dots-mist.png)
+![点阵壁纸 - 点阵·雾白](packages/dsh-cockpit-theme/docs/images/grid-dots-mist.webp)
 **点阵·主题色**
 
-![点阵壁纸 - 点阵·主题色](packages/dsh-cockpit-theme/docs/images/grid-dots-accent.png)
+![点阵壁纸 - 点阵·主题色](packages/dsh-cockpit-theme/docs/images/grid-dots-accent.webp)
 
 ##### 像素壁纸（6 种，深/浅色各一套底图）
 **松林迷雾**
 浅色 / 深色：
 
-![像素壁纸 - 松林迷雾（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-pines.png)
+![像素壁纸 - 松林迷雾（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-pines.webp)
 
-![像素壁纸 - 松林迷雾（深色）](packages/dsh-cockpit-theme/docs/images/pixel-pines-dark.png)
+![像素壁纸 - 松林迷雾（深色）](packages/dsh-cockpit-theme/docs/images/pixel-pines-dark.webp)
 **靛蓝星落**
 浅色 / 深色：
 
-![像素壁纸 - 靛蓝星落（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-starfall.png)
+![像素壁纸 - 靛蓝星落（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-starfall.webp)
 
-![像素壁纸 - 靛蓝星落（深色）](packages/dsh-cockpit-theme/docs/images/pixel-starfall-dark.png)
+![像素壁纸 - 靛蓝星落（深色）](packages/dsh-cockpit-theme/docs/images/pixel-starfall-dark.webp)
 **紫罗兰山脊**
 浅色 / 深色：
 
-![像素壁纸 - 紫罗兰山脊（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-ridges.png)
+![像素壁纸 - 紫罗兰山脊（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-ridges.webp)
 
-![像素壁纸 - 紫罗兰山脊（深色）](packages/dsh-cockpit-theme/docs/images/pixel-ridges-dark.png)
+![像素壁纸 - 紫罗兰山脊（深色）](packages/dsh-cockpit-theme/docs/images/pixel-ridges-dark.webp)
 **琥珀沙丘**
 浅色 / 深色：
 
-![像素壁纸 - 琥珀沙丘（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-dunes.png)
+![像素壁纸 - 琥珀沙丘（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-dunes.webp)
 
-![像素壁纸 - 琥珀沙丘（深色）](packages/dsh-cockpit-theme/docs/images/pixel-dunes-dark.png)
+![像素壁纸 - 琥珀沙丘（深色）](packages/dsh-cockpit-theme/docs/images/pixel-dunes-dark.webp)
 **苔原萤火**
 浅色 / 深色：
 
-![像素壁纸 - 苔原萤火（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-fireflies.png)
+![像素壁纸 - 苔原萤火（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-fireflies.webp)
 
-![像素壁纸 - 苔原萤火（深色）](packages/dsh-cockpit-theme/docs/images/pixel-fireflies-dark.png)
+![像素壁纸 - 苔原萤火（深色）](packages/dsh-cockpit-theme/docs/images/pixel-fireflies-dark.webp)
 **深海潮汐**
 浅色 / 深色：
 
-![像素壁纸 - 深海潮汐（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-tide.png)
+![像素壁纸 - 深海潮汐（浅色）](packages/dsh-cockpit-theme/docs/images/pixel-tide.webp)
 
-![像素壁纸 - 深海潮汐（深色）](packages/dsh-cockpit-theme/docs/images/pixel-tide-dark.png)
+![像素壁纸 - 深海潮汐（深色）](packages/dsh-cockpit-theme/docs/images/pixel-tide-dark.webp)
 
 > 动态壁纸（视频/GIF）与自定义图片为用户本地上传，无内置预设图；上传后在「壁纸设置」中即时预览。
 
 ##### 个人上传壁纸（静态图片，上传后在「壁纸设置」即时预览）
 **乡野场景**
 
-![个人壁纸作为背景效果 - 乡野场景](packages/dsh-cockpit-theme/docs/images/effect-uploaded-countryside.jpg)
+![个人壁纸作为背景效果 - 乡野场景](packages/dsh-cockpit-theme/docs/images/effect-uploaded-countryside.webp)
 **伦敦地标**
 
-![个人壁纸作为背景效果 - 伦敦地标](packages/dsh-cockpit-theme/docs/images/effect-uploaded-london.jpg)
+![个人壁纸作为背景效果 - 伦敦地标](packages/dsh-cockpit-theme/docs/images/effect-uploaded-london.webp)
 **古村落**
 
-![个人壁纸作为背景效果 - 古村落](packages/dsh-cockpit-theme/docs/images/effect-uploaded-village.jpg)
+![个人壁纸作为背景效果 - 古村落](packages/dsh-cockpit-theme/docs/images/effect-uploaded-village.webp)
 **晴空仰视**
 
-![个人壁纸作为背景效果 - 晴空仰视](packages/dsh-cockpit-theme/docs/images/effect-uploaded-sky.jpg)
+![个人壁纸作为背景效果 - 晴空仰视](packages/dsh-cockpit-theme/docs/images/effect-uploaded-sky.webp)
 **山林**
 
-![个人壁纸作为背景效果 - 山林](packages/dsh-cockpit-theme/docs/images/effect-uploaded-mountain.jpg)
+![个人壁纸作为背景效果 - 山林](packages/dsh-cockpit-theme/docs/images/effect-uploaded-mountain.webp)
 **城市夜景**
 
-![个人壁纸作为背景效果 - 城市夜景](packages/dsh-cockpit-theme/docs/images/effect-uploaded-citynight.jpg)
+![个人壁纸作为背景效果 - 城市夜景](packages/dsh-cockpit-theme/docs/images/effect-uploaded-citynight.webp)
 **小船森林**
 
-![个人壁纸作为背景效果 - 小船森林](packages/dsh-cockpit-theme/docs/images/effect-uploaded-boat.jpg)
+![个人壁纸作为背景效果 - 小船森林](packages/dsh-cockpit-theme/docs/images/effect-uploaded-boat.webp)
 **大树仰拍**
 
-![个人壁纸作为背景效果 - 大树仰拍](packages/dsh-cockpit-theme/docs/images/effect-uploaded-forest.jpg)
+![个人壁纸作为背景效果 - 大树仰拍](packages/dsh-cockpit-theme/docs/images/effect-uploaded-forest.webp)
 **川西山峰**
 
-![个人壁纸作为背景效果 - 川西山峰](packages/dsh-cockpit-theme/docs/images/effect-uploaded-peaknight.jpg)
+![个人壁纸作为背景效果 - 川西山峰](packages/dsh-cockpit-theme/docs/images/effect-uploaded-peaknight.webp)
 **林间放牧**
 
-![个人壁纸作为背景效果 - 林间放牧](packages/dsh-cockpit-theme/docs/images/effect-uploaded-cattle.jpg)
+![个人壁纸作为背景效果 - 林间放牧](packages/dsh-cockpit-theme/docs/images/effect-uploaded-cattle.webp)
 
 > 以上为壁纸应用后的实际界面效果（含文字对比度守卫）。动态壁纸（视频/GIF）同样支持上传，在「壁纸设置」中即时预览。
 
@@ -1073,6 +1139,11 @@ Settings → Cockpit → **主题外观**。
 ### dsh-cockpit-search · 搜索与引用
 
 会话内搜索、工作区内容搜索、文件名搜索与划选引用。
+
+**解决什么：**
+- 找往期消息要一直翻——会话内搜索高亮并跳转。
+- 内容散落在很多会话里——Ctrl+H 全工作区搜索、右栏预览。
+- 想按文件名找却很难——双击 Shift 搜索文件名，划选还能预览引用。
 
 #### 功能预览
 
@@ -1107,6 +1178,11 @@ Settings → Cockpit → **搜索与引用**。
 
 会话中断后自动继续。
 
+**解决什么：**
+- 重启后原本在跑的会话就断了——在恢复窗口内自动继续。
+- 被限流或配额打断——自动等待并重试。
+- 异常结束（报错、崩溃）让会话卡住——自动补一条「继续」。
+
 #### 功能预览
 
 ![会话保护与自动继续设置](packages/dsh-cockpit-autoresume/docs/images/session-protection-zh.png)
@@ -1135,6 +1211,10 @@ Settings → Cockpit → **会话增强** → **会话保护**
 ### dsh-cockpit-core · 公共底座
 
 Cockpit 系列的公共底座：主题 token、对比度守卫、设置页框架、i18n、RPC 与状态同步。
+
+**解决什么：**
+- 各功能包各自维护主题 token、对比度守卫、i18n 会不一致——公共底座统一。
+- 手动装底座麻烦——功能包自动带上 core，无需手动安装。
 
 #### 功能预览
 
@@ -1168,7 +1248,7 @@ dsh plugin --profile <profile> add dsh-cockpit-core
 
 ### 兼容性
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - 平台: Web
 

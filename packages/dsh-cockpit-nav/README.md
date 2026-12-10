@@ -27,6 +27,12 @@ Tab navigation (sessions arranged like browser tabs):
 
 > All of the above are demo sessions showing only the layout; the title bar can switch workspace/session directly.
 
+**What it solves:**
+- Switching sessions or workspaces means dragging the sidebar back and forth — switch right from the title bar.
+- Comparing several sessions means non-stop clicking — open them as side-by-side tabs.
+- Every session looks identical and is hard to tell apart — give each a background color and align the message column.
+- Getting back to an earlier message means long scrolling or retyping — jump arrows step through your sent messages and refill one with a click.
+
 ## Features
 
 - **Title-bar navigation**: the folder icon left of the session name switches workspaces, the trailing “…” switches sessions — no more dragging the sidebar back and forth.
@@ -58,7 +64,7 @@ This automatically installs and activates the shared base `dsh-cockpit-core`; no
 
 ## Compatibility
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - Platform: Web
 
@@ -99,6 +105,12 @@ See [LICENSE](./LICENSE).
 
 > 以上均为演示会话，只展示布局；标题栏可直接切换工作区 / 会话。
 
+**解决什么：**
+- 切换会话或工作区要来回拖侧栏——直接在标题栏切换。
+- 对比多个会话要不停点击——开成并排标签页。
+- 所有会话长得一样、难以区分——给每个会话上底色、对齐消息列。
+- 想找回过往消息要翻很久或重新敲——上下箭头逐条步进，一键填回输入框。
+
 ### 功能
 
 - **标题栏导航**：会话名左侧的文件夹图标切换工作区，尾部「…」切换会话，不再来回拉侧栏。
@@ -130,7 +142,7 @@ dsh plugin --profile <profile> add dsh-cockpit-nav
 
 ### 兼容性
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - 平台: Web
 

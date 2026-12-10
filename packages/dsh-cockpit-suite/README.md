@@ -6,6 +6,10 @@ The all-in-one Cockpit bundle: navigation, input box, sidebar, theme, search and
 
 > You can also install just one package — see the [root README](../../README.md).
 
+**What it solves:**
+- Want the whole cockpit upgrade but you have to install and configure each plugin one by one — one install gives you the full set, ready out of the box.
+- Installing piecemeal drifts out of sync or misses a plugin — one bundle pins a compatible set of versions.
+
 ## Feature preview
 
 ![Cockpit settings overview](docs/images/settings.png)
@@ -34,7 +38,7 @@ Settings → Cockpit; grouped by feature on the left.
 
 ## Compatibility
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - Platform: Web
 
@@ -53,6 +57,10 @@ See [LICENSE](./LICENSE).
 Cockpit 全家桶：导航、输入框、侧栏、主题、搜索、自动继续一次装齐。
 
 > 也可以只装其中一个包，见[根 README](../../README.md)。
+
+**解决什么：**
+- 想要一整套驾驶舱增强，却要逐个插件安装、逐个配置——一次装齐，开箱即用。
+- 分散安装容易版本不齐、漏装某一项——一个包锁定一整套相容版本。
 
 ### 功能预览
 
@@ -82,7 +90,7 @@ Settings → Cockpit，左侧按功能分组。
 
 ### 兼容性
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - 平台: Web
 

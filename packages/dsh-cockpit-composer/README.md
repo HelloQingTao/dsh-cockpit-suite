@@ -4,6 +4,13 @@ Task capsule, queue vault, image draft retention, input-box materials, and hidin
 
 **English** | [中文](#中文)
 
+**What it solves:**
+- Official todos get lost above the input box — collect them into a task capsule.
+- Queued messages vanish when the app restarts — persist and restore the queue.
+- Unsent images and files disappear when switching sessions or refreshing — keep drafts.
+- The input box looks plain and is hard to tell apart — adjustable border and material.
+- The official DeepSeek model groups clutter the picker — hide them with two switches.
+
 ## Feature preview
 
 ![Task capsule: collect official todos above the input box, collapsible](docs/images/task-capsule.png)
@@ -65,12 +72,12 @@ Both act on the model picker and the settings Models page, leaving only your own
 
 ## Settings
 
-Settings → Cockpit → **Input box** (task capsule, queue persistence, draft retention, input-box border/material).
+Settings → Cockpit → **Input box** (task capsule, queue persistence, draft retention, input-box border/material, image position markers).
 Queue buttons: **Session queue** → Pull back to edit / Run now / Auto-send first on stop / Open fork side by side.
 
 ## Compatibility
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - Platform: Web
 
@@ -87,6 +94,13 @@ See [LICENSE](./LICENSE).
 [English](#dsh-cockpit-composer) | **中文**
 
 任务胶囊、队列保险箱、图片草稿保留、输入框材质与官方模型隐藏。
+
+**解决什么：**
+- 官方待办散落在输入框上方、容易丢——收进任务胶囊。
+- 排队的消息一重启就没了——持久化并恢复队列。
+- 未发送的图片和文件切会话或刷新就没了——保留草稿。
+- 输入框样式单一、难以区分——可调边框与材质。
+- 官方 DeepSeek 模型组挤占选择器——两个开关一键隐藏。
 
 ### 功能预览
 
@@ -149,12 +163,12 @@ dsh plugin --profile <profile> add dsh-cockpit-composer
 
 ### 设置
 
-设置 → Cockpit → **输入框**（任务胶囊、队列持久化、草稿保留、输入框边框/材质）。
+设置 → Cockpit → **输入框**（任务胶囊、队列持久化、草稿保留、输入框边框/材质、图片位置标记）。
 队列按钮：**会话队列** → 取回重编辑 / 立即运行 / 停止后自动发第一条 / 分叉后自动并排。
 
 ### 兼容性
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - 平台: Web
 

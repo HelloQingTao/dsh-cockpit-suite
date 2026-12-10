@@ -4,6 +4,11 @@ Sidebar rail cleanup, collapsed hover popover and narrow rail mode.
 
 **English** | [中文](#中文)
 
+**What it solves:**
+- After the sidebar collapses, leftover blank space wastes room — rail cleanup.
+- Switching sessions requires expanding the sidebar again — hover quick-switch popover.
+- The collapsed sidebar is still too wide — a narrower icon rail.
+
 ## Feature preview
 
 ![Left panel: toolbar, navigation and rail settings](docs/images/left-panel.png)
@@ -34,7 +39,7 @@ Settings → Cockpit → **Sidebar**.
 
 ## Compatibility
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - Platform: Web
 
@@ -51,6 +56,11 @@ See [LICENSE](./LICENSE).
 [English](#dsh-cockpit-rail) | **中文**
 
 侧栏清轨、收起态悬浮浮层与窄轨模式。
+
+**解决什么：**
+- 侧栏收起后残留空白、占地方——清轨。
+- 切换会话还得重新展开侧栏——悬浮快切浮层。
+- 收起后仍然偏宽——更窄的图标轨。
 
 ### 功能预览
 
@@ -82,7 +92,7 @@ Settings → Cockpit → **侧边栏**。
 
 ### 兼容性
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - 平台: Web
 

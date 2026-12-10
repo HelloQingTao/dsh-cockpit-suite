@@ -4,6 +4,11 @@
 
 Automatically resume sessions after interruption.
 
+**What it solves:**
+- After a restart, sessions that were running are left dead — auto-resume within a short recovery window.
+- A rate limit or quota cuts a run off — wait and retry automatically.
+- An abnormal end (error, crash) leaves the session stuck — send a continue message automatically.
+
 ## Feature preview
 
 ![Session protection and auto-resume settings](docs/images/session-protection-en.png)
@@ -31,7 +36,7 @@ Settings → Cockpit → **Session boost** → **Session protection**
 
 ## Compatibility
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - Platform: Web
 
@@ -48,6 +53,11 @@ See [LICENSE](./LICENSE).
 [English](#dsh-cockpit-auto-resume) | **中文**
 
 会话中断后自动继续。
+
+**解决什么：**
+- 重启后原本在跑的会话就断了——在恢复窗口内自动继续。
+- 被限流或配额打断——自动等待并重试。
+- 异常结束（报错、崩溃）让会话卡住——自动补一条「继续」。
 
 ### 功能预览
 
@@ -76,7 +86,7 @@ Settings → Cockpit → **会话增强** → **会话保护**
 
 ### 兼容性
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - 平台: Web
 

@@ -4,6 +4,10 @@ The shared base of the Cockpit family: theme tokens, contrast guard, settings-pa
 
 **English** | [中文](#中文)
 
+**What it solves:**
+- Each cockpit feature would otherwise ship its own theme tokens, contrast guard and i18n — one shared base keeps them consistent.
+- Installing the base by hand is a hassle — feature packages pull core in automatically, no manual install.
+
 ## Feature preview
 
 ![Cockpit suite info and versions](docs/images/settings.png)
@@ -36,7 +40,7 @@ Apart from the side-by-side sessions feature above, this package has no standalo
 
 ## Compatibility
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - Platform: Web
 
@@ -53,6 +57,10 @@ See [LICENSE](./LICENSE).
 [English](#dsh-cockpit-core) | **中文**
 
 Cockpit 系列的公共底座：主题 token、对比度守卫、设置页框架、i18n、RPC 与状态同步。
+
+**解决什么：**
+- 各功能包各自维护主题 token、对比度守卫、i18n 会不一致——公共底座统一。
+- 手动装底座麻烦——功能包自动带上 core，无需手动安装。
 
 ### 功能预览
 
@@ -86,7 +94,7 @@ dsh plugin --profile <profile> add dsh-cockpit-core
 
 ### 兼容性
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - 平台: Web
 

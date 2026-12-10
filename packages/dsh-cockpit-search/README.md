@@ -4,6 +4,11 @@ In-session search, workspace content search, file-name search and snippet quotes
 
 **English** | [中文](#中文)
 
+**What it solves:**
+- Finding an earlier message means scrolling forever — in-session search highlights and jumps to matches.
+- Content is scattered across many sessions — Ctrl+H searches the whole workspace with right-panel preview.
+- You cannot find a file by name quickly — double-tap Shift to search file names, and selection quotes preview too.
+
 ## Feature preview
 
 ![Workspace content search and in-session search settings](docs/images/search.png)
@@ -35,7 +40,7 @@ Settings → Cockpit → **Search & quotes**.
 
 ## Compatibility
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - Platform: Web
 
@@ -52,6 +57,11 @@ See [LICENSE](./LICENSE).
 [English](#dsh-cockpit-search) | **中文**
 
 会话内搜索、工作区内容搜索、文件名搜索与划选引用。
+
+**解决什么：**
+- 找往期消息要一直翻——会话内搜索高亮并跳转。
+- 内容散落在很多会话里——Ctrl+H 全工作区搜索、右栏预览。
+- 想按文件名找却很难——双击 Shift 搜索文件名，划选还能预览引用。
 
 ### 功能预览
 
@@ -84,7 +94,7 @@ Settings → Cockpit → **搜索与引用**。
 
 ### 兼容性
 
-- DSH: `>=0.2.0-rc.2 <0.3.0`
+- DSH: `>=0.2.0-rc.2`
 - Node: `>=20`
 - 平台: Web
 
