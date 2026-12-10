@@ -10,248 +10,70 @@ Theme colors, preset themes, wallpapers, textures, effects and scrollbars.
 
 ## Feature preview
 
-### Color themes (8)
-**Purple**
+### Personal uploaded wallpapers (static images; preview instantly after upload)
 
-![Theme color - Purple](docs/images/color-violet.webp)
+![Personal wallpapers: Countryside, London Landmarks](docs/images/personal-1.webp)
+*Countryside · London Landmarks*
 
-**Official blue**
+![Personal wallpapers: Old Village, Looking up at the sky](docs/images/personal-2.webp)
+*Old Village · Looking up at the sky*
 
-![Theme color - Official blue](docs/images/color-official.webp)
+![Personal wallpapers: Mountain forest, City night](docs/images/personal-3.webp)
+*Mountain forest · City night*
 
-**Cyan**
+![Personal wallpapers: Boat in the woods, Looking up at a giant tree](docs/images/personal-4.webp)
+*Boat in the woods · Looking up at a giant tree*
 
-![Theme color - Cyan](docs/images/color-cyan.webp)
+![Personal wallpapers: Western Sichuan peaks, Grazing in the woods](docs/images/personal-5.webp)
+*Western Sichuan peaks · Grazing in the woods*
 
-**Teal**
-
-![Theme color - Teal](docs/images/color-teal.webp)
-
-**Amber**
-
-![Theme color - Amber](docs/images/color-amber.webp)
-
-**Red**
-
-![Theme color - Red](docs/images/color-red.webp)
-
-**Rose**
-
-![Theme color - Rose](docs/images/color-rose.webp)
-
-**Pink**
-
-![Theme color - Pink](docs/images/color-pink.webp)
-
-### Brand kits (8, palette + signature background; one light and one dark each)
-**Ubuntu**
-Light / dark:
-
-![Brand kit - Ubuntu (light)](docs/images/distro-ubuntu.webp)
-
-![Brand kit - Ubuntu (dark)](docs/images/distro-ubuntu-dark.webp)
-
-**Arch**
-Light / dark:
-
-![Brand kit - Arch (light)](docs/images/distro-arch.webp)
-
-![Brand kit - Arch (dark)](docs/images/distro-arch-dark.webp)
-
-**Debian**
-Light / dark:
-
-![Brand kit - Debian (light)](docs/images/distro-debian.webp)
-
-![Brand kit - Debian (dark)](docs/images/distro-debian-dark.webp)
-
-**Fedora**
-Light / dark:
-
-![Brand kit - Fedora (light)](docs/images/distro-fedora.webp)
-
-![Brand kit - Fedora (dark)](docs/images/distro-fedora-dark.webp)
-
-**Mint**
-Light / dark:
-
-![Brand kit - Mint (light)](docs/images/distro-mint.webp)
-
-![Brand kit - Mint (dark)](docs/images/distro-mint-dark.webp)
-
-**openSUSE**
-Light / dark:
-
-![Brand kit - openSUSE (light)](docs/images/distro-opensuse.webp)
-
-![Brand kit - openSUSE (dark)](docs/images/distro-opensuse-dark.webp)
-
-**Manjaro**
-Light / dark:
-
-![Brand kit - Manjaro (light)](docs/images/distro-manjaro.webp)
-
-![Brand kit - Manjaro (dark)](docs/images/distro-manjaro-dark.webp)
-
-**KDE Plasma**
-Light / dark:
-
-![Brand kit - KDE Plasma (light)](docs/images/distro-kde.webp)
-
-![Brand kit - KDE Plasma (dark)](docs/images/distro-kde-dark.webp)
-
-### Gradient wallpapers (6, one light and one dark each)
-**Aurora**
-Light / dark:
-
-![Gradient wallpaper - Aurora (light)](docs/images/wallpaper-aurora.webp)
-
-![Gradient wallpaper - Aurora (dark)](docs/images/wallpaper-aurora-dark.webp)
-
-**Sunset**
-Light / dark:
-
-![Gradient wallpaper - Sunset (light)](docs/images/wallpaper-sunset.webp)
-
-![Gradient wallpaper - Sunset (dark)](docs/images/wallpaper-sunset-dark.webp)
-
-**Ocean**
-Light / dark:
-
-![Gradient wallpaper - Ocean (light)](docs/images/wallpaper-ocean.webp)
-
-![Gradient wallpaper - Ocean (dark)](docs/images/wallpaper-ocean-dark.webp)
-
-**Forest**
-Light / dark:
-
-![Gradient wallpaper - Forest (light)](docs/images/wallpaper-forest.webp)
-
-![Gradient wallpaper - Forest (dark)](docs/images/wallpaper-forest-dark.webp)
-
-**Midnight**
-Light / dark:
-
-![Gradient wallpaper - Midnight (light)](docs/images/wallpaper-midnight.webp)
-
-![Gradient wallpaper - Midnight (dark)](docs/images/wallpaper-midnight-dark.webp)
-
-**Peach**
-Light / dark:
-
-![Gradient wallpaper - Peach (light)](docs/images/wallpaper-peach.webp)
-
-![Gradient wallpaper - Peach (dark)](docs/images/wallpaper-peach-dark.webp)
-
-### Static wallpapers (built-in scenery; you can also upload your own)
-**Misty Pines**
-
-![Static wallpaper - Misty Pines](docs/images/static-pines.webp)
-
-**Deep Tide**
-
-![Static wallpaper - Deep Tide](docs/images/static-deep-tide.webp)
-
-### Dot-grid wallpapers (3, spacing/density adjustable)
-**Charcoal**
-
-![Dot-grid wallpaper - Charcoal](docs/images/grid-dots-charcoal.webp)
-
-**Mist**
-
-![Dot-grid wallpaper - Mist](docs/images/grid-dots-mist.webp)
-
-**Accent**
-
-![Dot-grid wallpaper - Accent](docs/images/grid-dots-accent.webp)
+> These show the real UI with the wallpaper applied (including the text contrast guard). Dynamic wallpapers (video / GIF) and custom images are uploaded locally — there are no built-in presets; after uploading they preview instantly in Wallpaper settings.
 
 ### Pixel wallpapers (6, one light and one dark base each)
-**Misty Pines**
-Light / dark:
 
-![Pixel wallpaper - Misty Pines (light)](docs/images/pixel-pines.webp)
+![Pixel wallpapers: Pines in Mist, Starfall (light / dark)](docs/images/pixel-1.webp)
+*Pines in Mist · Starfall (light / dark)*
 
-![Pixel wallpaper - Misty Pines (dark)](docs/images/pixel-pines-dark.webp)
+![Pixel wallpapers: Violet Ridges, Amber Dunes (light / dark)](docs/images/pixel-2.webp)
+*Violet Ridges · Amber Dunes (light / dark)*
 
-**Starfall**
-Light / dark:
+![Pixel wallpapers: Tundra Fireflies, Deep Tide (light / dark)](docs/images/pixel-3.webp)
+*Tundra Fireflies · Deep Tide (light / dark)*
 
-![Pixel wallpaper - Starfall (light)](docs/images/pixel-starfall.webp)
+### Dot-grid wallpapers (3, spacing / density adjustable)
 
-![Pixel wallpaper - Starfall (dark)](docs/images/pixel-starfall-dark.webp)
+![Dot-grid wallpapers: Charcoal, Mist, Accent](docs/images/dot-grid.webp)
+*Charcoal · Mist · Accent*
 
-**Violet Ridges**
-Light / dark:
+### Gradient wallpapers (6, one light and one dark each)
 
-![Pixel wallpaper - Violet Ridges (light)](docs/images/pixel-ridges.webp)
+![Gradient wallpapers - light](docs/images/gradient-light.webp)
+*Light: Aurora · Sunset · Ocean · Forest · Midnight · Peach*
 
-![Pixel wallpaper - Violet Ridges (dark)](docs/images/pixel-ridges-dark.webp)
+![Gradient wallpapers - dark](docs/images/gradient-dark.webp)
+*Dark: Aurora · Sunset · Ocean · Forest · Midnight · Peach*
 
-**Amber Dunes**
-Light / dark:
+### Brand kits (8, palette + signature background; one light and one dark each)
 
-![Pixel wallpaper - Amber Dunes (light)](docs/images/pixel-dunes.webp)
+![Brand kits: Ubuntu, Arch (light / dark)](docs/images/brand-kits-1.webp)
+*Ubuntu · Arch (light / dark)*
 
-![Pixel wallpaper - Amber Dunes (dark)](docs/images/pixel-dunes-dark.webp)
+![Brand kits: Debian, Fedora (light / dark)](docs/images/brand-kits-2.webp)
+*Debian · Fedora (light / dark)*
 
-**Tundra Fireflies**
-Light / dark:
+![Brand kits: Mint, openSUSE (light / dark)](docs/images/brand-kits-3.webp)
+*Mint · openSUSE (light / dark)*
 
-![Pixel wallpaper - Tundra Fireflies (light)](docs/images/pixel-fireflies.webp)
+![Brand kits: Manjaro, KDE Plasma (light / dark)](docs/images/brand-kits-4.webp)
+*Manjaro · KDE Plasma (light / dark)*
 
-![Pixel wallpaper - Tundra Fireflies (dark)](docs/images/pixel-fireflies-dark.webp)
+### Color themes (8)
 
-**Deep Tide**
-Light / dark:
+![Color themes: Purple, Official blue, Cyan, Teal](docs/images/color-themes-1.webp)
+*Purple · Official blue · Cyan · Teal*
 
-![Pixel wallpaper - Deep Tide (light)](docs/images/pixel-tide.webp)
-
-![Pixel wallpaper - Deep Tide (dark)](docs/images/pixel-tide-dark.webp)
-
-> Dynamic wallpapers (video/GIF) and custom images are uploaded locally; there are no built-in presets. After uploading, preview them instantly in Wallpaper settings.
-
-### Personal uploaded wallpapers (static images; preview instantly after upload)
-**Countryside**
-
-![Personal wallpaper effect - Countryside](docs/images/effect-uploaded-countryside.webp)
-
-**London Landmarks**
-
-![Personal wallpaper effect - London](docs/images/effect-uploaded-london.webp)
-
-**Old Village**
-
-![Personal wallpaper effect - Village](docs/images/effect-uploaded-village.webp)
-
-**Looking up at the sky**
-
-![Personal wallpaper effect - Sky](docs/images/effect-uploaded-sky.webp)
-
-**Mountain forest**
-
-![Personal wallpaper effect - Mountain](docs/images/effect-uploaded-mountain.webp)
-
-**City night**
-
-![Personal wallpaper effect - City night](docs/images/effect-uploaded-citynight.webp)
-
-**Boat in the woods**
-
-![Personal wallpaper effect - Boat](docs/images/effect-uploaded-boat.webp)
-
-**Looking up at a giant tree**
-
-![Personal wallpaper effect - Forest](docs/images/effect-uploaded-forest.webp)
-
-**Western Sichuan peaks**
-
-![Personal wallpaper effect - Peak](docs/images/effect-uploaded-peaknight.webp)
-
-**Grazing in the woods**
-
-![Personal wallpaper effect - Cattle](docs/images/effect-uploaded-cattle.webp)
-
-> The above show the real UI with the wallpaper applied (including the text contrast guard). Dynamic wallpapers (video/GIF) are supported too and preview instantly in Wallpaper settings.
+![Color themes: Amber, Red, Rose, Pink](docs/images/color-themes-2.webp)
+*Amber · Red · Rose · Pink*
 
 ## Install
 
@@ -298,212 +120,71 @@ See [LICENSE](./LICENSE).
 - 想个性化却无处下手——一处上传自己的壁纸、调颜色、质感、材质。
 
 ### 功能预览
-#### 主题配色（8 种）
-**紫色**
-
-![主题配色 - 紫色](docs/images/color-violet.webp)
-**官方蓝**
-
-![主题配色 - 官方蓝](docs/images/color-official.webp)
-**青色**
-
-![主题配色 - 青色](docs/images/color-cyan.webp)
-**青绿**
-
-![主题配色 - 青绿](docs/images/color-teal.webp)
-**琥珀橙**
-
-![主题配色 - 琥珀橙](docs/images/color-amber.webp)
-**红色**
-
-![主题配色 - 红色](docs/images/color-red.webp)
-**玫红**
-
-![主题配色 - 玫红](docs/images/color-rose.webp)
-**粉色**
-
-![主题配色 - 粉色](docs/images/color-pink.webp)
-
-#### 品牌套装（8 种，配色 + 标志性底色联动，深/浅色各一套）
-**Ubuntu**
-浅色 / 深色：
-
-![品牌套装 - Ubuntu（浅色）](docs/images/distro-ubuntu.webp)
-
-![品牌套装 - Ubuntu（深色）](docs/images/distro-ubuntu-dark.webp)
-**Arch**
-浅色 / 深色：
-
-![品牌套装 - Arch（浅色）](docs/images/distro-arch.webp)
-
-![品牌套装 - Arch（深色）](docs/images/distro-arch-dark.webp)
-**Debian**
-浅色 / 深色：
-
-![品牌套装 - Debian（浅色）](docs/images/distro-debian.webp)
-
-![品牌套装 - Debian（深色）](docs/images/distro-debian-dark.webp)
-**Fedora**
-浅色 / 深色：
-
-![品牌套装 - Fedora（浅色）](docs/images/distro-fedora.webp)
-
-![品牌套装 - Fedora（深色）](docs/images/distro-fedora-dark.webp)
-**Mint**
-浅色 / 深色：
-
-![品牌套装 - Mint（浅色）](docs/images/distro-mint.webp)
-
-![品牌套装 - Mint（深色）](docs/images/distro-mint-dark.webp)
-**openSUSE**
-浅色 / 深色：
-
-![品牌套装 - openSUSE（浅色）](docs/images/distro-opensuse.webp)
-
-![品牌套装 - openSUSE（深色）](docs/images/distro-opensuse-dark.webp)
-**Manjaro**
-浅色 / 深色：
-
-![品牌套装 - Manjaro（浅色）](docs/images/distro-manjaro.webp)
-
-![品牌套装 - Manjaro（深色）](docs/images/distro-manjaro-dark.webp)
-**KDE Plasma**
-浅色 / 深色：
-
-![品牌套装 - KDE Plasma（浅色）](docs/images/distro-kde.webp)
-
-![品牌套装 - KDE Plasma（深色）](docs/images/distro-kde-dark.webp)
-
-#### 渐变壁纸（6 种，深/浅色各一套）
-**极光**
-浅色 / 深色：
-
-![渐变壁纸 - 极光（浅色）](docs/images/wallpaper-aurora.webp)
-
-![渐变壁纸 - 极光（深色）](docs/images/wallpaper-aurora-dark.webp)
-**日落**
-浅色 / 深色：
-
-![渐变壁纸 - 日落（浅色）](docs/images/wallpaper-sunset.webp)
-
-![渐变壁纸 - 日落（深色）](docs/images/wallpaper-sunset-dark.webp)
-**海洋**
-浅色 / 深色：
-
-![渐变壁纸 - 海洋（浅色）](docs/images/wallpaper-ocean.webp)
-
-![渐变壁纸 - 海洋（深色）](docs/images/wallpaper-ocean-dark.webp)
-**森林**
-浅色 / 深色：
-
-![渐变壁纸 - 森林（浅色）](docs/images/wallpaper-forest.webp)
-
-![渐变壁纸 - 森林（深色）](docs/images/wallpaper-forest-dark.webp)
-**午夜**
-浅色 / 深色：
-
-![渐变壁纸 - 午夜（浅色）](docs/images/wallpaper-midnight.webp)
-
-![渐变壁纸 - 午夜（深色）](docs/images/wallpaper-midnight-dark.webp)
-**蜜桃**
-浅色 / 深色：
-
-![渐变壁纸 - 蜜桃（浅色）](docs/images/wallpaper-peach.webp)
-
-![渐变壁纸 - 蜜桃（深色）](docs/images/wallpaper-peach-dark.webp)
-
-#### 静态壁纸（内置风景图，也可上传自己的图片）
-**松林迷雾**
-
-![静态壁纸 - 松林迷雾](docs/images/static-pines.webp)
-**深海潮汐**
-
-![静态壁纸 - 深海潮汐](docs/images/static-deep-tide.webp)
-
-#### 点阵壁纸（3 种，间距/浓度可调）
-**点阵·炭黑**
-
-![点阵壁纸 - 点阵·炭黑](docs/images/grid-dots-charcoal.webp)
-**点阵·雾白**
-
-![点阵壁纸 - 点阵·雾白](docs/images/grid-dots-mist.webp)
-**点阵·主题色**
-
-![点阵壁纸 - 点阵·主题色](docs/images/grid-dots-accent.webp)
-
-#### 像素壁纸（6 种，深/浅色各一套底图）
-**松林迷雾**
-浅色 / 深色：
-
-![像素壁纸 - 松林迷雾（浅色）](docs/images/pixel-pines.webp)
-
-![像素壁纸 - 松林迷雾（深色）](docs/images/pixel-pines-dark.webp)
-**靛蓝星落**
-浅色 / 深色：
-
-![像素壁纸 - 靛蓝星落（浅色）](docs/images/pixel-starfall.webp)
-
-![像素壁纸 - 靛蓝星落（深色）](docs/images/pixel-starfall-dark.webp)
-**紫罗兰山脊**
-浅色 / 深色：
-
-![像素壁纸 - 紫罗兰山脊（浅色）](docs/images/pixel-ridges.webp)
-
-![像素壁纸 - 紫罗兰山脊（深色）](docs/images/pixel-ridges-dark.webp)
-**琥珀沙丘**
-浅色 / 深色：
-
-![像素壁纸 - 琥珀沙丘（浅色）](docs/images/pixel-dunes.webp)
-
-![像素壁纸 - 琥珀沙丘（深色）](docs/images/pixel-dunes-dark.webp)
-**苔原萤火**
-浅色 / 深色：
-
-![像素壁纸 - 苔原萤火（浅色）](docs/images/pixel-fireflies.webp)
-
-![像素壁纸 - 苔原萤火（深色）](docs/images/pixel-fireflies-dark.webp)
-**深海潮汐**
-浅色 / 深色：
-
-![像素壁纸 - 深海潮汐（浅色）](docs/images/pixel-tide.webp)
-
-![像素壁纸 - 深海潮汐（深色）](docs/images/pixel-tide-dark.webp)
-
-> 动态壁纸（视频/GIF）与自定义图片为用户本地上传，无内置预设图；上传后在「壁纸设置」中即时预览。
 
 #### 个人上传壁纸（静态图片，上传后在「壁纸设置」即时预览）
-**乡野场景**
 
-![个人壁纸作为背景效果 - 乡野场景](docs/images/effect-uploaded-countryside.webp)
-**伦敦地标**
+![个人壁纸：乡野场景、伦敦地标](docs/images/personal-1.webp)
+*乡野场景 · 伦敦地标*
 
-![个人壁纸作为背景效果 - 伦敦地标](docs/images/effect-uploaded-london.webp)
-**古村落**
+![个人壁纸：古村落、晴空仰视](docs/images/personal-2.webp)
+*古村落 · 晴空仰视*
 
-![个人壁纸作为背景效果 - 古村落](docs/images/effect-uploaded-village.webp)
-**晴空仰视**
+![个人壁纸：山林、城市夜景](docs/images/personal-3.webp)
+*山林 · 城市夜景*
 
-![个人壁纸作为背景效果 - 晴空仰视](docs/images/effect-uploaded-sky.webp)
-**山林**
+![个人壁纸：小船森林、大树仰拍](docs/images/personal-4.webp)
+*小船森林 · 大树仰拍*
 
-![个人壁纸作为背景效果 - 山林](docs/images/effect-uploaded-mountain.webp)
-**城市夜景**
+![个人壁纸：川西山峰、林间放牧](docs/images/personal-5.webp)
+*川西山峰 · 林间放牧*
 
-![个人壁纸作为背景效果 - 城市夜景](docs/images/effect-uploaded-citynight.webp)
-**小船森林**
+> 以上为壁纸应用后的实际界面效果（含文字对比度守卫）。动态壁纸（视频 / GIF）与自定义图片为用户本地上传，无内置预设图；上传后在「壁纸设置」中即时预览。
 
-![个人壁纸作为背景效果 - 小船森林](docs/images/effect-uploaded-boat.webp)
-**大树仰拍**
+#### 像素壁纸（6 种，深 / 浅色各一套底图）
 
-![个人壁纸作为背景效果 - 大树仰拍](docs/images/effect-uploaded-forest.webp)
-**川西山峰**
+![像素壁纸：松林迷雾、靛蓝星落（浅 / 深）](docs/images/pixel-1.webp)
+*松林迷雾 · 靛蓝星落（浅 / 深）*
 
-![个人壁纸作为背景效果 - 川西山峰](docs/images/effect-uploaded-peaknight.webp)
-**林间放牧**
+![像素壁纸：紫罗兰山脊、琥珀沙丘（浅 / 深）](docs/images/pixel-2.webp)
+*紫罗兰山脊 · 琥珀沙丘（浅 / 深）*
 
-![个人壁纸作为背景效果 - 林间放牧](docs/images/effect-uploaded-cattle.webp)
+![像素壁纸：苔原萤火、深海潮汐（浅 / 深）](docs/images/pixel-3.webp)
+*苔原萤火 · 深海潮汐（浅 / 深）*
 
-> 以上为壁纸应用后的实际界面效果（含文字对比度守卫）。动态壁纸（视频/GIF）同样支持上传，在「壁纸设置」中即时预览。
+#### 点阵壁纸（3 种，间距 / 浓度可调）
+
+![点阵壁纸：点阵·炭黑、点阵·雾白、点阵·主题色](docs/images/dot-grid.webp)
+*点阵·炭黑 · 点阵·雾白 · 点阵·主题色*
+
+#### 渐变壁纸（6 种，深 / 浅色各一套）
+
+![渐变壁纸 - 浅色](docs/images/gradient-light.webp)
+*浅色：极光 · 日落 · 海洋 · 森林 · 午夜 · 蜜桃*
+
+![渐变壁纸 - 深色](docs/images/gradient-dark.webp)
+*深色：极光 · 日落 · 海洋 · 森林 · 午夜 · 蜜桃*
+
+#### 品牌套装（8 种，配色 + 标志性底色联动，深 / 浅色各一套）
+
+![品牌套装：Ubuntu、Arch（浅 / 深）](docs/images/brand-kits-1.webp)
+*Ubuntu · Arch（浅 / 深）*
+
+![品牌套装：Debian、Fedora（浅 / 深）](docs/images/brand-kits-2.webp)
+*Debian · Fedora（浅 / 深）*
+
+![品牌套装：Mint、openSUSE（浅 / 深）](docs/images/brand-kits-3.webp)
+*Mint · openSUSE（浅 / 深）*
+
+![品牌套装：Manjaro、KDE Plasma（浅 / 深）](docs/images/brand-kits-4.webp)
+*Manjaro · KDE Plasma（浅 / 深）*
+
+#### 主题配色（8 种）
+
+![主题配色：紫色、官方蓝、青色、青绿](docs/images/color-themes-1.webp)
+*紫色 · 官方蓝 · 青色 · 青绿*
+
+![主题配色：琥珀橙、红色、玫红、粉色](docs/images/color-themes-2.webp)
+*琥珀橙 · 红色 · 玫红 · 粉色*
 
 ### 安装
 
