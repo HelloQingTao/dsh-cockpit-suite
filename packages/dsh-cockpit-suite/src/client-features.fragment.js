@@ -14380,7 +14380,15 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         ) : '')
         + '.' + WECHAT_USER_STACK_CLS + '{margin-right:0;max-width:var(--dsh-cockpit-bubble-max,78%);display:flex;flex-direction:column;align-items:flex-end;min-width:0;}'
         + '.' + WECHAT_USER_STACK_CLS + ' img{max-width:100%;height:auto;display:block;}'
-        + '.' + WECHAT_USER_CLS + '{position:relative;box-sizing:border-box;max-width:var(--dsh-cockpit-bubble-max,78%);overflow-wrap:anywhere;word-break:break-word;}'
+        // width:fit-content：气泡按内容收缩，短消息不留右侧大空白（与助手气泡同款策略）。
+        + '.' + WECHAT_USER_CLS + '{position:relative;box-sizing:border-box;width:fit-content;max-width:var(--dsh-cockpit-bubble-max,78%);overflow-wrap:anywhere;word-break:break-word;}'
+        // 「引用预览 chip」（宿主 _quote_，data-quote-preview）自带 max-width:min(80%, 300px)，
+        // 其中 80% 是百分比。百分比 max-width 在 width:fit-content 的内在尺寸(intrinsic)计算里会被当作
+        // “无约束”参与 max-content，于是引用 chip 的 max-content 被撑到整段引用原文宽（本例约 750px），
+        // 气泡 fit-content 因此永远顶到 78% 上限、右侧留下一大块空白（含引用+短回复的消息必现）。
+        // 改成纯长度：跟着 --dsh-cockpit-bubble-max 自适应——宽屏截到 300px，窄屏按「气泡宽-140px」收缩不溢出；
+        // 长度值能参与内在尺寸计算，气泡即可真正按内容收缩。
+        + '.' + WECHAT_USER_CLS + ' [class*="_quote_"]{max-width:min(300px, calc(var(--dsh-cockpit-bubble-max, 764px) - 140px));}'
         + '.' + WECHAT_USER_CLS + '::before{content:"";position:absolute;right:-46px;top:2px;width:30px;height:30px;'
         + 'border-radius:50%;background-color:#e7e7ee;background-image:' + me + ';background-size:cover;'
         + 'background-position:center;background-repeat:no-repeat;box-shadow:0 1px 3px rgba(0,0,0,.16);z-index:2;}'
