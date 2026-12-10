@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation / 使用文档
+    url: https://github.com/HelloQingTao/dsh-cockpit-suite#readme
+    about: Check the README and the settings guide first. / 先看看 README 与设置说明。
+  - name: Discussions / 讨论
+    url: https://github.com/HelloQingTao/dsh-cockpit-suite/discussions
+    about: Want to discuss before filing? / 想先聊聊可以来这里。

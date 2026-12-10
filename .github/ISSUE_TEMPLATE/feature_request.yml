@@ -1,0 +1,52 @@
+name: Feature request / 功能请求
+description: Suggest an idea or improvement — pick the related component first. / 提一个想法或改进，请先选择相关组件。
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion! Please pick which Cockpit component this is about.
+        感谢建议！请先选择本需求涉及的组件。
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Which component is this about? / 涉及哪个组件？
+      description: Not sure? Pick "Other / 其他或不确定". / 不确定就选「其他或不确定」。
+      options:
+        - "dsh-cockpit-suite — all-in-one bundle / 全家桶"
+        - "dsh-cockpit-nav — title-bar navigation, tabs / 标题栏导航、标签页"
+        - "dsh-cockpit-composer — task capsule, input box, queue vault / 任务胶囊、输入框、队列保险箱"
+        - "dsh-cockpit-rail — sidebar rail / 侧栏轨道"
+        - "dsh-cockpit-theme — theme, wallpapers, textures / 主题、壁纸、质感"
+        - "dsh-cockpit-search — search & quotes / 搜索与引用"
+        - "dsh-cockpit-autoresume — auto-resume / 自动继续"
+        - "dsh-cockpit-core — shared base / 公共底座"
+        - "Other / 其他或不确定"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve? / 想解决什么问题？
+      description: Describe the pain point or the use case. / 描述痛点或使用场景。
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution / 期望的效果
+      description: What would you like to see happen? / 你希望它变成什么样？
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered / 备选方案
+      description: Any workarounds or other options you have tried. / 试过的替代做法或其他方案。
+    validations:
+      required: false

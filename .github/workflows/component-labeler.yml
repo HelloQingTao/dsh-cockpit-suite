@@ -1,0 +1,80 @@
+# Auto-label pull requests by the Cockpit package(s) they touch.
+#
+# GitHub PR templates are plain Markdown and cannot offer a native dropdown, so
+# instead of trusting a hand-ticked checkbox we derive the component labels from
+# the changed file paths. Labels are created on demand, so nothing has to be set
+# up in the repository beforehand.
+#
+# pull_request_target is used deliberately: fork PRs get a read-only token under
+# plain `pull_request`, but labelling needs write access. We never check out or
+# run PR code here, we only read the changed file list through the API.
+name: Component labeler
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const pr = context.payload.pull_request.number;
+
+            // path prefix -> label name
+            const map = {
+              'packages/dsh-cockpit-suite/': 'component: suite',
+              'packages/dsh-cockpit-nav/': 'component: nav',
+              'packages/dsh-cockpit-composer/': 'component: composer',
+              'packages/dsh-cockpit-rail/': 'component: rail',
+              'packages/dsh-cockpit-theme/': 'component: theme',
+              'packages/dsh-cockpit-search/': 'component: search',
+              'packages/dsh-cockpit-autoresume/': 'component: autoresume',
+              'packages/dsh-cockpit-core/': 'component: core',
+            };
+
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner, repo, pull_number: pr, per_page: 100,
+            });
+
+            const labels = new Set();
+            for (const f of files) {
+              for (const [prefix, label] of Object.entries(map)) {
+                if (f.filename.startsWith(prefix)) labels.add(label);
+              }
+            }
+
+            if (labels.size === 0) {
+              core.info('No component paths changed; nothing to label.');
+              return;
+            }
+
+            // Ensure every label exists (create if missing) so addLabels never 422s.
+            for (const name of labels) {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name });
+              } catch (e) {
+                if (e.status === 404) {
+                  await github.rest.issues.createLabel({
+                    owner, repo, name, color: 'cfd3d7',
+                    description: 'Cockpit component: ' + name.replace('component: ', ''),
+                  });
+                } else {
+                  throw e;
+                }
+              }
+            }
+
+            await github.rest.issues.addLabels({
+              owner, repo, issue_number: pr, labels: [...labels],
+            });
+            core.info('Labeled PR #' + pr + ' with: ' + [...labels].join(', '));
