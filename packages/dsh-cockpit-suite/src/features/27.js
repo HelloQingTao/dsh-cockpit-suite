@@ -286,7 +286,7 @@
     function themeOutlineCss() {
       // 输入框切到任意「自定义边框」时，把 [data-composer-card] 从玻璃实线轮廓里摘掉，让自定义描边优先，
       // 其余表面（侧栏/会话头/右栏）照旧补实线轮廓。
-      const customComposer = readPref(PREF_KEYS.themeComposerBorder, 'default') !== 'default';
+      const customComposer = readPref(PREF_KEYS.themeComposerBorder, 'dashed') !== 'default';
       const raw = customComposer ? THEME_OUTLINE_RAW.filter((s) => s !== '[data-composer-card]') : THEME_OUTLINE_RAW;
       const sels = raw.map((s) => `html:root ${s}`).join(',');
       const dark = raw.map((s) => `html:root body[data-ds-dark-theme] ${s}`).join(',');
@@ -419,7 +419,7 @@
       const img = 'background-image:linear-gradient(118deg,rgba(255,255,255,.20),rgba(255,255,255,0) 42%,rgba(255,255,255,.12) 68%,rgba(255,255,255,0)),url("' + m.strong + '")!important;'
         + 'background-size:100% 100%,' + m.size + '!important;background-repeat:no-repeat,repeat!important;';
       const glassLeft = readBoolPref(PREF_KEYS.avatarGlassLeft, true);
-      const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, true);
+      const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, false);
       const themeBubbleOn = readBoolPref(PREF_KEYS.themeBubbleBg, true);
       const glassSurfaces = readBoolPref(PREF_KEYS.glassSurfaces, true);
       let out = '';
@@ -783,7 +783,7 @@
     ];
     /** 读发光模式：兼容历史值——旧 boolean true / 'glow' 都当柔光，false/空 = 关。 */
     function readGlowMode() {
-      const v = readPref(PREF_KEYS.themeGlow, 'off');
+      const v = readPref(PREF_KEYS.themeGlow, 'soft');
       if (v === true || v === 'glow') return 'soft';
       if (!v || v === false) return 'off';
       return String(v);
@@ -805,7 +805,7 @@
       // 质感(无/噪点/纸质/细砂/方格/拉丝/点阵) 与 发光(无+5种) 分成两层合成进同一个 style：
       // 质感只管 background-image，发光只管 hover box-shadow，两者正交可叠加。
       // 兼容旧值：早期「悬浮柔光」是质感里的单选项 themeTexture==='glow' → 按「发光柔光 + 质感无」解释。
-      let tex = readPref(PREF_KEYS.themeTexture, 'none');
+      let tex = readPref(PREF_KEYS.themeTexture, 'brushed');
       if (tex === 'glow') tex = 'none';
       // 表面名单每次重算：开了「不跟随全局质感」的材质表面（侧栏/输入卡）不在名单里，
       // 这样质感的 !important 不会盖掉它们自己的材质。
@@ -869,7 +869,7 @@
     }
     function applyThemeComposerBorderNow(changedKey) {
       if (changedKey && changedKey !== PREF_KEYS.themeEnabled && changedKey !== PREF_KEYS.themeComposerBorder) return;
-      const mode = readPref(PREF_KEYS.themeComposerBorder, 'default');
+      const mode = readPref(PREF_KEYS.themeComposerBorder, 'dashed');
       applyThemeComposerBorderStyle(THEME_COMPOSER_BORDER_CSS[mode] || null);
     }
 

@@ -13112,7 +13112,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const img = 'background-image:linear-gradient(118deg,rgba(255,255,255,.20),rgba(255,255,255,0) 42%,rgba(255,255,255,.12) 68%,rgba(255,255,255,0)),url("' + m.strong + '")!important;'
         + 'background-size:100% 100%,' + m.size + '!important;background-repeat:no-repeat,repeat!important;';
       const glassLeft = readBoolPref(PREF_KEYS.avatarGlassLeft, true);
-      const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, true);
+      const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, false);
       const themeBubbleOn = readBoolPref(PREF_KEYS.themeBubbleBg, true);
       const glassSurfaces = readBoolPref(PREF_KEYS.glassSurfaces, true);
       let out = '';
@@ -16708,7 +16708,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const uaPct = Math.max(60, Math.min(95, Math.round(alpha * 100) + 20));
       // 左右气泡的玻璃质感各自独立开关（默认都开）；关闭后回落到实色气泡。
       const glassLeft = readBoolPref(PREF_KEYS.avatarGlassLeft, true);
-      const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, true);
+      const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, false);
       // 助手气泡按开关在「玻璃」与「实色（宿主默认气泡色）」之间切换。
       const mdBg = glassLeft ? ('rgba(255,255,255,' + alpha + ')') : 'var(--dsw-specific-bubble,#f0f0f5)';
       const mdFx = glassLeft ? ('-webkit-backdrop-filter:blur(' + blur + 'px) saturate(160%);backdrop-filter:blur(' + blur + 'px) saturate(160%);') : '';
@@ -17693,7 +17693,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const alpha = usePref(PREF_KEYS.avatarBubbleAlpha, 52);
       const blur = usePref(PREF_KEYS.avatarBubbleBlur, 18);
       const glassL = usePref(PREF_KEYS.avatarGlassLeft, true);
-      const glassR = usePref(PREF_KEYS.avatarGlassRight, true);
+      const glassR = usePref(PREF_KEYS.avatarGlassRight, false);
       return h('div', { className: `${NS}-glass-group` },
         h('div', { className: `${NS}-set-row`, style: { flexDirection: 'column', alignItems: 'stretch', gap: '2px' } },
           h('div', { style: { minWidth: '0' } },
@@ -17714,7 +17714,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           titleKey: 'avatar.glass.right.title',
           descKey: 'avatar.glass.right.desc',
           prefKey: PREF_KEYS.avatarGlassRight,
-          fallback: true,
+          fallback: false,
           descClamp: true,
         }),
         h(ToggleRow, {

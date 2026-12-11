@@ -2612,7 +2612,7 @@
       const uaPct = Math.max(60, Math.min(95, Math.round(alpha * 100) + 20));
       // 左右气泡的玻璃质感各自独立开关（默认都开）；关闭后回落到实色气泡。
       const glassLeft = readBoolPref(PREF_KEYS.avatarGlassLeft, true);
-      const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, true);
+      const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, false);
       // 助手气泡按开关在「玻璃」与「实色（宿主默认气泡色）」之间切换。
       const mdBg = glassLeft ? ('rgba(255,255,255,' + alpha + ')') : 'var(--dsw-specific-bubble,#f0f0f5)';
       const mdFx = glassLeft ? ('-webkit-backdrop-filter:blur(' + blur + 'px) saturate(160%);backdrop-filter:blur(' + blur + 'px) saturate(160%);') : '';

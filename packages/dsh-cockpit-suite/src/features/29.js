@@ -181,8 +181,8 @@
       // grid/flow 已从全局主题效果移除（迁到气泡/输入框材质），旧值一律按 clear 归一化，避免无卡高亮。
       const fx = (fxRaw === 'solid' || fxRaw === 'frosted' || fxRaw === 'liquid' || fxRaw === 'clear')
         ? fxRaw : 'clear';
-      const texture = usePref(PREF_KEYS.themeTexture, 'none');
-      const glowPref = usePref(PREF_KEYS.themeGlow, 'off');
+      const texture = usePref(PREF_KEYS.themeTexture, 'brushed');
+      const glowPref = usePref(PREF_KEYS.themeGlow, 'soft');
       // 兼容历史 boolean / 'glow'：统一成 soft 字符串模式
       const glowMode = glowPref === true || glowPref === 'glow' ? 'soft' : (!glowPref || glowPref === false ? 'off' : String(glowPref));
       const composerChip = usePref(PREF_KEYS.themeComposerChip, 'glass');
@@ -729,7 +729,7 @@
       const alpha = usePref(PREF_KEYS.avatarBubbleAlpha, 52);
       const blur = usePref(PREF_KEYS.avatarBubbleBlur, 18);
       const glassL = usePref(PREF_KEYS.avatarGlassLeft, true);
-      const glassR = usePref(PREF_KEYS.avatarGlassRight, true);
+      const glassR = usePref(PREF_KEYS.avatarGlassRight, false);
       return h('div', { className: `${NS}-glass-group` },
         h('div', { className: `${NS}-set-row`, style: { flexDirection: 'column', alignItems: 'stretch', gap: '2px' } },
           h('div', { style: { minWidth: '0' } },
@@ -750,7 +750,7 @@
           titleKey: 'avatar.glass.right.title',
           descKey: 'avatar.glass.right.desc',
           prefKey: PREF_KEYS.avatarGlassRight,
-          fallback: true,
+          fallback: false,
           descClamp: true,
         }),
         h(ToggleRow, {
