@@ -544,11 +544,12 @@ header.${NS}-extras-collapsed [data-slot="conversation.session.header.actions"] 
 .${NS}-about-plugin-desc{flex:1;min-width:0;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-about-plugin-arrow{flex:none;font-size:12px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
 .${NS}-about-foot{margin-top:18px;padding-top:12px;border-top:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));}
-.${NS}-about-foot-top{display:flex;align-items:center;justify-content:space-between;gap:16px;}
+.${NS}-about-foot-top{display:flex;align-items:center;gap:16px;}
 .${NS}-about-ver{font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-about-gh{flex:none;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-state-business-primary,#4f8cff);text-decoration:none;}
 .${NS}-about-gh:hover{text-decoration:underline;}
-.${NS}-about-btn{display:inline-flex;align-items:center;align-self:flex-start;margin-top:12px;padding:5px 10px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12));font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-primary,#ececf0);text-decoration:none;}
+.${NS}-about-actions{display:flex;align-items:center;gap:14px;margin-top:12px;}
+.${NS}-about-btn{display:inline-flex;align-items:center;padding:5px 10px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12));font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-primary,#ececf0);text-decoration:none;}
 .${NS}-about-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.2));}
 .${NS}-about-note{margin:10px 0 0;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
 /* iOS 胶囊开关：44×26 白滑钮 + 主题色轨道，回弹曲线收尾（reduced-motion 下退化为普通过渡） */

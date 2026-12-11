@@ -75,9 +75,13 @@
             'div',
             { className: `${NS}-about-foot-top` },
             h('span', { className: `${NS}-about-ver` }, version ? `${t('about.version')} ${version}` : t('about.version')),
+          ),
+          h(
+            'div',
+            { className: `${NS}-about-actions` },
+            extLink(ABOUT_REPO_URL, `${NS}-about-btn`, `⭐ ${t('about.star')} ↗`),
             extLink(ABOUT_ISSUE_URL, `${NS}-about-gh`, `${t('about.issue')} ↗`),
           ),
-          extLink(ABOUT_REPO_URL, `${NS}-about-btn`, `⭐ ${t('about.star')} ↗`),
           h('p', { className: `${NS}-about-note` }, t('about.note')),
         ),
       );
