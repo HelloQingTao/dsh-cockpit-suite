@@ -647,6 +647,7 @@
         'about.plugins': 'More plugins by the author',
         'about.version': 'Version',
         'about.star': 'Star on GitHub',
+        'about.issue': 'Open an issue',
         'about.note': 'Questions or ideas? Issues and stars are both welcome.',
         'about.feat.nav': 'Title-bar switching',
         'about.feat.nav.desc': '📁 Click the workspace name, ⌄ click the session name — works even with the sidebar collapsed.',
@@ -1273,6 +1274,7 @@
         'about.plugins': '本作者的其他插件',
         'about.version': '版本',
         'about.star': '去 GitHub 点 Star',
+        'about.issue': '提 Issue',
         'about.note': '有问题或想法？欢迎提 Issue 或建议，也欢迎顺手点个 Star 🙌',
         'about.feat.nav': '标题栏快切',
         'about.feat.nav.desc': '📁 点工作区名、⌄ 点会话名即可切换；侧栏收起后照样用。',
@@ -6702,6 +6704,7 @@ header.${NS}-extras-collapsed [data-slot="conversation.session.header.actions"] 
 .${NS}-about-ver{font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-about-gh{font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-state-business-primary,#4f8cff);text-decoration:none;}
 .${NS}-about-gh:hover{text-decoration:underline;}
+.${NS}-about-links{display:inline-flex;align-items:center;gap:12px;flex:none;}
 .${NS}-about-btn{display:inline-flex;align-items:center;align-self:flex-start;margin-top:12px;padding:5px 10px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12));font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-primary,#ececf0);text-decoration:none;}
 .${NS}-about-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.2));}
 .${NS}-about-note{margin:10px 0 0;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
@@ -17847,9 +17850,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     }
 
     // ---------- 关于页 ----------
-    // 仓库地址待定：底部 GitHub / Star 先统一指向作者主页，补上仓库地址时只改这一处。
-    // 其他插件的链接是真实仓库，由主页 URL 拼出；清单静态写死，随发版更新，不依赖网络。
+    // 底部两个入口：本套件仓库（GitHub）与提 Issue（同仓库的 issues 页），地址只改这一处。
+    // 其他插件的链接是真实仓库，由作者主页 URL 拼出；清单静态写死，随发版更新，不依赖网络。
     const ABOUT_GITHUB_URL = 'https://github.com/HelloQingTao';
+    const ABOUT_REPO_URL = `${ABOUT_GITHUB_URL}/dsh-cockpit-suite`;
+    const ABOUT_ISSUE_URL = `${ABOUT_REPO_URL}/issues/new`;
     const ABOUT_FEATURES = [
       ['about.feat.nav', 'about.feat.nav.desc'],
       ['about.feat.capsule', 'about.feat.capsule.desc'],
@@ -17918,7 +17923,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
             'div',
             { className: `${NS}-about-foot-top` },
             h('span', { className: `${NS}-about-ver` }, version ? `${t('about.version')} ${version}` : t('about.version')),
-            extLink(ABOUT_GITHUB_URL, `${NS}-about-gh`, `${ABOUT_GITHUB_URL.replace(/^https:\/\//, '')} ↗`),
+            h(
+              'span',
+              { className: `${NS}-about-links` },
+              extLink(ABOUT_REPO_URL, `${NS}-about-gh`, `${ABOUT_REPO_URL.replace(/^https:\/\//, '')} ↗`),
+              extLink(ABOUT_ISSUE_URL, `${NS}-about-gh`, `${t('about.issue')} ↗`),
+            ),
           ),
           extLink(ABOUT_GITHUB_URL, `${NS}-about-btn`, `⭐ ${t('about.star')} ↗`),
           h('p', { className: `${NS}-about-note` }, t('about.note')),

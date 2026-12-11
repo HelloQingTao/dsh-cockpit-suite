@@ -1,7 +1,9 @@
     // ---------- 关于页 ----------
-    // 仓库地址待定：底部 GitHub / Star 先统一指向作者主页，补上仓库地址时只改这一处。
-    // 其他插件的链接是真实仓库，由主页 URL 拼出；清单静态写死，随发版更新，不依赖网络。
+    // 底部两个入口：本套件仓库（GitHub）与提 Issue（同仓库的 issues 页），地址只改这一处。
+    // 其他插件的链接是真实仓库，由作者主页 URL 拼出；清单静态写死，随发版更新，不依赖网络。
     const ABOUT_GITHUB_URL = 'https://github.com/HelloQingTao';
+    const ABOUT_REPO_URL = `${ABOUT_GITHUB_URL}/dsh-cockpit-suite`;
+    const ABOUT_ISSUE_URL = `${ABOUT_REPO_URL}/issues/new`;
     const ABOUT_FEATURES = [
       ['about.feat.nav', 'about.feat.nav.desc'],
       ['about.feat.capsule', 'about.feat.capsule.desc'],
@@ -70,7 +72,12 @@
             'div',
             { className: `${NS}-about-foot-top` },
             h('span', { className: `${NS}-about-ver` }, version ? `${t('about.version')} ${version}` : t('about.version')),
-            extLink(ABOUT_GITHUB_URL, `${NS}-about-gh`, `${ABOUT_GITHUB_URL.replace(/^https:\/\//, '')} ↗`),
+            h(
+              'span',
+              { className: `${NS}-about-links` },
+              extLink(ABOUT_REPO_URL, `${NS}-about-gh`, `${ABOUT_REPO_URL.replace(/^https:\/\//, '')} ↗`),
+              extLink(ABOUT_ISSUE_URL, `${NS}-about-gh`, `${t('about.issue')} ↗`),
+            ),
           ),
           extLink(ABOUT_GITHUB_URL, `${NS}-about-btn`, `⭐ ${t('about.star')} ↗`),
           h('p', { className: `${NS}-about-note` }, t('about.note')),
