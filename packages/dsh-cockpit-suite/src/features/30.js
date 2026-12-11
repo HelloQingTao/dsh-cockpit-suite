@@ -75,14 +75,9 @@
             'div',
             { className: `${NS}-about-foot-top` },
             h('span', { className: `${NS}-about-ver` }, version ? `${t('about.version')} ${version}` : t('about.version')),
-            h(
-              'span',
-              { className: `${NS}-about-links` },
-              extLink(ABOUT_REPO_URL, `${NS}-about-gh`, `${ABOUT_REPO_URL.replace(/^https:\/\//, '')} ↗`),
-              extLink(ABOUT_ISSUE_URL, `${NS}-about-gh`, `${t('about.issue')} ↗`),
-            ),
+            extLink(ABOUT_ISSUE_URL, `${NS}-about-gh`, `${t('about.issue')} ↗`),
           ),
-          extLink(ABOUT_GITHUB_URL, `${NS}-about-btn`, `⭐ ${t('about.star')} ↗`),
+          extLink(ABOUT_REPO_URL, `${NS}-about-btn`, `⭐ ${t('about.star')} ↗`),
           h('p', { className: `${NS}-about-note` }, t('about.note')),
         ),
       );
