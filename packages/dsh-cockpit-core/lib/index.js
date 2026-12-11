@@ -601,6 +601,85 @@ class CockpitService extends RemoteServiceBase {
   }
 
   /**
+   * 查询任意 bundle / 插件包的安装与启用状态（通用版，零参数）。
+   *
+   * 设置页「增强插件」画廊据此显示每个条目在本 profile 里到底装没装、开没开；
+   * 这里只读 pluginManager，不缓存——用户可能在别处（插件管理/CLI）改动过。
+   *
+   * @returns {Promise<{ok: boolean, list?: Array<{name: string, installed: boolean, enabled: boolean, version?: string}>, reason?: string}>}
+   */
+  async galleryStatus() {
+    const ctx = this._ckCtx ?? this.ctx ?? null;
+    const pm = safeResolveService(ctx, 'pluginManager');
+    if (!pm || typeof pm.listBundles !== 'function') {
+      return { ok: false, reason: 'pluginManager unavailable' };
+    }
+    try {
+      const list = (await pm.listBundles()) ?? [];
+      const items = (Array.isArray(list) ? list : [])
+        .map((b) => ({
+          name: b && b.name ? String(b.name) : '',
+          installed: !!(b && b.installed),
+          enabled: !!(b && b.enabled),
+          version: b && b.version ? String(b.version) : undefined,
+        }))
+        .filter((b) => b.name);
+      return { ok: true, list: items };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /**
+   * 安装/启用（enable=true）或停用（enable=false）任意 bundle 包（通用版）。
+   *
+   * 语义与 tabMenuSetProvider 一致：enable=true 时未装则先 installBundle（已启用则不动），
+   * enable=false 只停用不卸载（卸载留给插件管理处，用户能自己决定）。
+   *
+   * @param {string} name - 包名（如 'dsh-power-menu'）。
+   * @param {boolean} enable - true=确保已安装并启用；false=停用。
+   * @returns {Promise<{ok: boolean, installed?: boolean, changed?: boolean, application?: string, version?: string, reason?: string}>}
+   */
+  async gallerySetEnabled(name, enable) {
+    const pkg = name == null ? '' : String(name).trim();
+    if (!pkg) return { ok: false, reason: 'name required' };
+    const ctx = this._ckCtx ?? this.ctx ?? null;
+    const pm = safeResolveService(ctx, 'pluginManager');
+    if (!pm) return { ok: false, reason: 'pluginManager unavailable' };
+    const asResult = (r) => ({
+      ok: !!r && r.application !== 'failed',
+      changed: !!(r && r.changed),
+      application: r && r.application,
+      version: r && r.version,
+      reason: r && r.error ? (r.error.message || String(r.error)) : undefined,
+    });
+    try {
+      let hit = null;
+      if (typeof pm.listBundles === 'function') {
+        const list = (await pm.listBundles()) ?? [];
+        hit = (Array.isArray(list) ? list : []).find((b) => b && b.name === pkg) || null;
+      }
+      if (enable === false) {
+        if (hit && hit.enabled && typeof pm.setBundleEnabled === 'function') {
+          return asResult(await pm.setBundleEnabled(pkg, false));
+        }
+        return { ok: true, installed: !!hit && !!hit.installed, changed: false, application: 'applied' };
+      }
+      // enable === true
+      if (!hit || !hit.installed) {
+        if (typeof pm.installBundle !== 'function') return { ok: false, reason: 'installBundle unavailable' };
+        return asResult(await pm.installBundle(pkg, { enabled: true }));
+      }
+      if (!hit.enabled && typeof pm.setBundleEnabled === 'function') {
+        return asResult(await pm.setBundleEnabled(pkg, true));
+      }
+      return { ok: true, installed: true, changed: false, application: 'applied' };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /**
    * 按给定 id 顺序重排某会话的排队消息（inbox next-turn）。
    *
    * 宿主 session.updateQueue 只有 edit/remove/steer，没有 move/reorder，故这里直接动内部
@@ -675,6 +754,8 @@ markRemoteMethods(CockpitService.prototype, [
   'deleteMedia',
   'tabMenuProviderStatus',
   'tabMenuSetProvider',
+  'galleryStatus',
+  'gallerySetEnabled',
   'reorderQueue',
 ]);
 

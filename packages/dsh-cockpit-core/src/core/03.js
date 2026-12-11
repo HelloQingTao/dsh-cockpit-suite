@@ -128,6 +128,23 @@
           ],
           result: { mode: 'strict', typeSymbol: `${NS}#tabMenuSetProvider:result`, create: () => ({}) },
         },
+        // 与 host 半 galleryStatus()（零参数）对名：查询画廊里各包在本 profile 的安装/启用状态。
+        [`${NS}/galleryStatus`]: {
+          service: SERVICE,
+          invocation: { kind: 'direct' },
+          parameters: [],
+          result: { mode: 'strict', typeSymbol: `${NS}#galleryStatus:result`, create: () => ({}) },
+        },
+        // 与 host 半 gallerySetEnabled(name, enable) 对名：按包名装/启/停画廊条目。
+        [`${NS}/gallerySetEnabled`]: {
+          service: SERVICE,
+          invocation: { kind: 'direct' },
+          parameters: [
+            { name: 'name', source: 'json', codec: jsonCodec(`${NS}#gallerySetEnabled:name`) },
+            { name: 'enable', source: 'json', codec: jsonCodec(`${NS}#gallerySetEnabled:enable`) },
+          ],
+          result: { mode: 'strict', typeSymbol: `${NS}#gallerySetEnabled:result`, create: () => ({}) },
+        },
         // 与 host 半 reorderQueue(sessionId, orderJson) 对名：按给定 id 顺序重排队列（next-turn）。
         [`${NS}/reorderQueue`]: {
           service: SERVICE,
@@ -159,27 +176,32 @@
       package: NS,
       descriptors: buildRemoteDescriptors(null),
     };
-    // 旧宿主回退链：reorderQueue 是本次新增 RPC，未重启的宿主没有它，直接全量 $mount
+    // 旧宿主回退链：新增 RPC 未重启的宿主没有它，直接全量 $mount
     // 会 validateContribution 失败 → 整条插件不激活。故按「缺失能力」逐级剔除：
-    //   NO_REORDER            仅缺重排 RPC（最常见：插件升级了但宿主没重启）
-    //   NO_REORDER_NO_TABMENU 再缺「移入回收站」页签菜单 RPC
-    //   NO_REORDER_MIN        再缺壁纸媒体三 RPC（最旧宿主）
+    //   NO_GALLERY            仅缺画廊装/启/停 RPC（插件是新的、宿主还没重启）
+    //   NO_GALLERY_NO_REORDER 再缺重排 RPC
+    //   NO_GALLERY_MIN        再缺「移入回收站」页签菜单 RPC 与壁纸媒体三 RPC（最旧宿主）
     // 任一降级只是对应能力缺席，其余功能照常；重启宿主后自动回到完整版。
-    const TYPERT_REMOTE_NO_REORDER = {
-      package: NS,
-      descriptors: buildRemoteDescriptors([`${NS}/reorderQueue`]),
-    };
-    const TYPERT_REMOTE_NO_REORDER_NO_TABMENU = {
+    const TYPERT_REMOTE_NO_GALLERY = {
       package: NS,
       descriptors: buildRemoteDescriptors([
-        `${NS}/reorderQueue`,
-        `${NS}/tabMenuProviderStatus`,
-        `${NS}/tabMenuSetProvider`,
+        `${NS}/galleryStatus`,
+        `${NS}/gallerySetEnabled`,
       ]),
     };
-    const TYPERT_REMOTE_NO_REORDER_MIN = {
+    const TYPERT_REMOTE_NO_GALLERY_NO_REORDER = {
       package: NS,
       descriptors: buildRemoteDescriptors([
+        `${NS}/galleryStatus`,
+        `${NS}/gallerySetEnabled`,
+        `${NS}/reorderQueue`,
+      ]),
+    };
+    const TYPERT_REMOTE_NO_GALLERY_MIN = {
+      package: NS,
+      descriptors: buildRemoteDescriptors([
+        `${NS}/galleryStatus`,
+        `${NS}/gallerySetEnabled`,
         `${NS}/reorderQueue`,
         `${NS}/saveMedia`,
         `${NS}/readMedia`,

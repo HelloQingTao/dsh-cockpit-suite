@@ -14,7 +14,73 @@
       { repo: 'dsh-rail-zero', name: 'Rail Zero', descKey: 'about.plugin.railzero' },
       { repo: 'dsh-settings-arranger', name: 'Settings Arranger', descKey: 'about.plugin.arranger' },
       { repo: 'dsh-global-prompt', name: 'Global Prompt', descKey: 'about.plugin.globalprompt' },
+      { repo: 'dsh-composer-bike-rider', name: 'Bike Rider', descKey: 'about.plugin.bikerider' },
     ];
+
+    // 画廊里「能在这里直接装/启/停」的包 → npm 包名（画廊键是仓库名，包名不一定相同）。
+    // 不在此表里的条目（内置、只读展示）不显示状态点与开关。
+    const GALLERY_PKG = {
+      'dsh-session-bin': '@jingmei2/dsh-session-bin',
+      'dsh-power-menu': 'dsh-power-menu',
+      'dsh-webseek': 'dsh-webseek',
+      'dsh-plugin-keeper': 'dsh-plugin-keeper',
+      'dsh-railist': 'dsh-railist',
+      'dsh-model-fallback-queue': 'dsh-model-fallback-queue',
+      'dsh-multi-folder': '@zfgcta/dsh-multi-folder',
+      'dsh-rail-zero': 'dsh-rail-zero',
+      'dsh-settings-arranger': 'dsh-settings-arranger',
+      'dsh-global-prompt': '@zfgcta/dsh-global-prompt',
+      'dsh-composer-bike-rider': 'dsh-composer-bike-rider',
+    };
+
+    // 画廊各包在本 profile 的安装/启用状态：一次 galleryStatus() 拉全表，失败则整块不显示状态。
+    function useGalleryStatus(face) {
+      const [map, setMap] = useState({});
+      useEffect(() => {
+        let alive = true;
+        const pull = () => {
+          let p;
+          try {
+            p = face && typeof face.galleryStatus === 'function' ? face.galleryStatus() : Promise.resolve(null);
+          } catch (e) { p = Promise.resolve(null); }
+          Promise.resolve(p).then((r) => {
+            const data = unwrapRemote(r) || {};
+            if (!alive || !data || data.ok !== true || !Array.isArray(data.list)) return;
+            const next = {};
+            for (const b of data.list) if (b && b.name) next[b.name] = b;
+            setMap(next);
+          }).catch(() => {});
+        };
+        pull();
+        // 装插件/重启的提示消失后回到设置页要看到最新状态，故每次挂载主动拉一次。
+        return () => { alive = false; };
+      }, []);
+      return map;
+    }
+
+    // 本次页面内首次看到的安装态：与当前对照，判断是不是「刚在这个页面装/开了」→ 才提示重启。
+    const GALLERY_SEEN = new Map();
+    function wasInstalled(repo, status) {
+      const seen = GALLERY_SEEN.get(repo);
+      const now = !!(status && status.installed);
+      if (seen === undefined) { GALLERY_SEEN.set(repo, now); return now; }
+      return seen;
+    }
+
+    // 单个画廊条目的装/启/停：切换即调用 gallerySetEnabled，成功后再刷状态。
+    function GallerySwitch({ pkg, status, onChange }) {
+      const on = !!(status && status.installed && status.enabled);
+      const [busy, setBusy] = useState(false);
+      const flip = (next) => {
+        if (busy || !pkg) return;
+        setBusy(true);
+        onChange(next).then((ok) => {
+          setBusy(false);
+          if (!ok) { try { showTabToast(t('settings.plugins.toggleFailed')); } catch (e) { /* ignore */ } }
+        });
+      };
+      return h(Switch, { checked: on, disabled: busy, label: pkg, onChange: flip });
+    }
 
     // ── 扩展配置 UI ─────────────────────────────────────────────
     // 订阅扩展描述符变化，让「配置」入口在插件晚于 cockpit 注册时也能出现。
@@ -82,9 +148,15 @@
     }
 
     // 单个插件的内容卡：名称(+启用点) + 增强插件徽章 + 开关 / 简介 / 示例图占位 / 备注
-    function PluginCardBody({ item, face }) {
+    function PluginCardBody({ item, face, galleryStatus, onGalleryToggle }) {
       const sessionBinOn = usePref(PREF_KEYS.tabMenuDelete, false);
       const extension = useExtension(item.repo);
+      const pkg = GALLERY_PKG[item.repo] || null;
+      const status = pkg && galleryStatus ? galleryStatus[pkg] || null : null;
+      const installed = !!(status && status.installed);
+      const enabled = !!(status && status.installed && status.enabled);
+      // 内置卡片不发状态点：它们随套件一起分发，状态恒为「已内置」。
+      const dotOn = item.builtin ? null : (status ? enabled : (item.toggle ? sessionBinOn : null));
       const body = [
         h(
           'div',
@@ -92,14 +164,20 @@
           h(
             'span',
             { className: `${NS}-plugin-card-name` },
-            item.toggle ? h('span', { className: `${NS}-plugin-dot`, 'data-on': sessionBinOn ? '1' : undefined, 'aria-hidden': 'true' }) : null,
+            dotOn !== null ? h('span', { className: `${NS}-plugin-dot`, 'data-on': dotOn ? '1' : undefined, 'aria-hidden': 'true' }) : null,
             item.repo,
           ),
           item.featured ? h('span', { className: `${NS}-plugin-card-badge` }, t('settings.plugins.badge')) : null,
           item.builtin ? h('span', { className: `${NS}-plugin-card-badge` }, t('settings.plugins.builtin')) : null,
           item.soon ? h('span', { className: `${NS}-plugin-card-badge ${NS}-plugin-card-badge-soon` }, t('settings.plugins.badgeSoon')) : null,
+          // 未装的画廊条目给「未安装」徽标；已装的不标（标题前的状态点已表达启用与否）。
+          pkg && status && !installed ? h('span', { className: `${NS}-plugin-card-badge ${NS}-plugin-card-badge-ghost` }, t('settings.plugins.notInstalled')) : null,
           h('span', { className: `${NS}-plugin-card-spacer` }),
+          // 会话回收站保留原开关（它要顺带装/停 @jingmei2/dsh-session-bin）；其余画廊条目走通用装/启/停。
           item.toggle ? h(SessionBinSwitch, { key: 'bin-switch', face }) : null,
+          pkg && !item.toggle && status
+            ? h(GallerySwitch, { key: 'gallery-switch', pkg, status, onChange: (next) => onGalleryToggle(pkg, next) })
+            : null,
         ),
         h('div', { key: 'desc', className: `${NS}-plugin-card-desc` }, t(item.descKey)),
       ];
@@ -123,7 +201,9 @@
         }));
       }
       if (readme) body.push(h(ReadmeBlock, { key: 'readme', data: readme }));
+      // 只有「刚在这个页面里装/开/关」的卡片才提示重启；默认已装好的不啰嗦这一行。
       if (item.toggle) body.push(h('div', { key: 'note', className: `${NS}-plugin-card-note` }, t('settings.plugins.note')));
+      else if (pkg && status && installed !== wasInstalled(item.repo, status)) body.push(h('div', { key: 'note', className: `${NS}-plugin-card-note` }, t('settings.plugins.note')));
       if (!item.builtin && !item.toggle) {
         body.push(h('div', { key: 'foot', className: `${NS}-plugin-card-foot` },
           h('a', { className: `${NS}-plugin-card-repo`, href: `${ABOUT_GITHUB_URL}/${item.repo}`, target: '_blank', rel: 'noopener noreferrer' }, t('settings.plugins.repo')),
@@ -340,9 +420,43 @@
       const railNarrowOn = usePref(PREF_KEYS.railNarrow, true);
       const railNarrowPct = clampNum(usePref(PREF_KEYS.railNarrowPct, 67), 40, 100, 67);
       const railGap = clampNum(usePref(PREF_KEYS.railGap, 9), 2, 24, 9);
-      const composerBorderNow = usePref(PREF_KEYS.themeComposerBorder, 'default');
+      const composerBorderNow = usePref(PREF_KEYS.themeComposerBorder, 'dashed');
       const tintStrengthVal = clampNum(usePref(PREF_KEYS.tintStrength, 16), 6, 40, 16);
       const sessionTintOn = usePref(PREF_KEYS.sessionTint, true);
+      // 画廊装/启/停状态（一次拉全表；装完/停完再拉一次，卡片与开关随之刷新）
+      const [galleryStatus, setGalleryStatus] = useState({});
+      const galleryRefresh = useCallback(() => {
+        let p;
+        try {
+          p = face && typeof face.galleryStatus === 'function' ? face.galleryStatus() : Promise.resolve(null);
+        } catch (e) { p = Promise.resolve(null); }
+        return Promise.resolve(p).then((r) => {
+          const data = unwrapRemote(r) || {};
+          if (!data || data.ok !== true || !Array.isArray(data.list)) return false;
+          const next = {};
+          for (const b of data.list) if (b && b.name) next[b.name] = b;
+          setGalleryStatus(next);
+          return true;
+        }).catch(() => false);
+      }, [face]);
+      useEffect(() => {
+        galleryRefresh();
+        // 设置弹框每次打开都重拉：用户在插件管理处装/停了包，回到这里能看到最新状态。
+        const tick = () => { const v = window.__dshCockpitSettingsOpenTick; if (v !== lastOpenTick) { lastOpenTick = v; galleryRefresh(); } };
+        let lastOpenTick = window.__dshCockpitSettingsOpenTick;
+        const timer = setInterval(tick, 800);
+        return () => clearInterval(timer);
+      }, [galleryRefresh]);
+      const galleryToggle = useCallback((pkg, next) => {
+        let p;
+        try {
+          p = face && typeof face.gallerySetEnabled === 'function' ? face.gallerySetEnabled(pkg, next) : Promise.resolve(null);
+        } catch (e) { p = Promise.resolve(null); }
+        return Promise.resolve(p).then((r) => {
+          const data = unwrapRemote(r) || {};
+          return galleryRefresh().then(() => !!(data && data.ok === true));
+        }).catch(() => false);
+      }, [face, galleryRefresh]);
       // 二级小节选择状态（分组 -> 小节 key）；切分组时各自独立记忆，且落盘持久化，下次进入自动回到上次所在二级
       const [secPick, setSecPick] = useState(() => {
         const saved = readPref(PREF_KEYS.settingsSec, null);
@@ -382,7 +496,7 @@
         h(
           'section',
           { className: `${NS}-set-sec ${NS}-plugin-sec`, 'data-sec-key': p.repo, 'data-sec-label': p.repo },
-          h('div', { className: `${NS}-set-sec-body ${NS}-plugin-sec-body` }, h(PluginCardBody, { item: p, face })),
+          h('div', { className: `${NS}-set-sec-body ${NS}-plugin-sec-body` }, h(PluginCardBody, { item: p, face, galleryStatus, onGalleryToggle: galleryToggle })),
         );
       // 主题外观：把 ThemeColorPicker 内部 8 个分节直接提为二级（左栏），右侧只渲染选中的那一节
       const THEME_SECS = [

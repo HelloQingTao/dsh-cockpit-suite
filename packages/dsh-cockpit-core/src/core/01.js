@@ -89,6 +89,8 @@
         'settings.plugins.readmeFull': 'View full README ↗',
         'settings.plugins.repo': 'GitHub ↗',
         'settings.plugins.badgeSoon': 'Coming soon',
+        'settings.plugins.notInstalled': 'Not installed',
+        'settings.plugins.toggleFailed': 'Could not change this plugin. Restart dsh web and try again.',
         'settings.plugins.name.sessionbin': 'Session bin',
         'settings.plugins.name.webseek': 'WebSeek',
         'settings.plugins.name.markdownfence': 'Markdown Fence',
@@ -623,6 +625,7 @@
         'about.plugin.multifolder': 'Secondary folders managed from the + menu, reference with @',
         'about.plugin.globalprompt': 'Global instructions panel for DSH web',
         'about.plugin.powermenu': 'Power button in the settings header to refresh, restart or shut down the service',
+        'about.plugin.bikerider': 'An animated bike rider in the composer that reacts to the session state',
       },
       zh: {
         'settings.nav': 'Cockpit',
@@ -712,6 +715,8 @@
         'settings.plugins.readmeFull': '查看完整 README ↗',
         'settings.plugins.repo': 'GitHub ↗',
         'settings.plugins.badgeSoon': '即将发布',
+        'settings.plugins.notInstalled': '未安装',
+        'settings.plugins.toggleFailed': '切换失败：请重启 dsh web 后再试。',
         'settings.plugins.name.sessionbin': '会话回收站',
         'settings.plugins.name.webseek': 'WebSeek 联网搜索',
         'settings.plugins.name.markdownfence': 'Markdown 增强',
@@ -1246,6 +1251,7 @@
         'about.plugin.multifolder': '副工作目录：输入框「+」里管理，@ 直接引用',
         'about.plugin.globalprompt': '全局指令面板',
         'about.plugin.powermenu': '设置页右上角电源按钮，刷新 / 重启 / 关闭服务',
+        'about.plugin.bikerider': '输入框里骑车的小人，随会话状态动起来',
       },
     };
 
