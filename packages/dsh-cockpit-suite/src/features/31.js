@@ -14,7 +14,7 @@
       { repo: 'dsh-rail-zero', name: 'Rail Zero', descKey: 'about.plugin.railzero' },
       { repo: 'dsh-settings-arranger', name: 'Settings Arranger', descKey: 'about.plugin.arranger' },
       { repo: 'dsh-global-prompt', name: 'Global Prompt', descKey: 'about.plugin.globalprompt' },
-      { repo: 'dsh-composer-bike-rider', name: 'Bike Rider', descKey: 'about.plugin.bikerider' },
+      { repo: 'dsh-composer-bike-rider', name: 'Bike Rider', descKey: 'about.plugin.bikerider', builtin: true },
     ];
 
     // 画廊里「能在这里直接装/启/停」的包 → npm 包名（画廊键是仓库名，包名不一定相同）。
