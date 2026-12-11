@@ -6556,7 +6556,7 @@ html[data-dsk-spin="pulse"] [data-row-key^="session:"] svg[data-state="ongoing"]
  *   宿主本身也是这么算的（.titleRow 用 max(0, clearance - 20px)），所以两侧天然对齐。
  *   右留 24px 兜住收起滚动条后归零的右内距，防右上头像/图标组贴边被裁。
  * - 只在 darwin 生效：Windows 桌面/web 面板级收起本来就不在红绿灯下，保持原样不动。 */
-html[data-platform="darwin"] [data-sidebar-collapsed] .${NS}-titlebar{padding-inline-start:max(0px,calc(var(--dsh-frame-leading-clearance,0px) - 20px));padding-inline-end:24px;}
+html[data-platform="darwin"] [data-sidebar-collapsed] .${NS}-titlebar-main{padding-inline-start:max(0px,calc(var(--dsh-frame-leading-clearance,0px) - 20px));}
 /* 我们的标题栏已经占据了宿主头部左列（grid-area:1/1）并顶到 seat 之后，
  * 宿主 .titleRow 若再加一次 clearance 净空就会把会话名顶到很右边（工作区与会话名之间出现大空隙）。
  * 因此在我们标题栏存在时，把宿主标题行的净空归零，让「工作区 / 会话名」紧挨着排。 */
