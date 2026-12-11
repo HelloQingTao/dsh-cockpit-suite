@@ -687,7 +687,6 @@ window.__ModuleLoader__.load({
         'about.title': 'About Cockpit',
         'about.subtitle': 'One plugin for quicker session switching, task status and multi-session work; every feature has its own switch in Settings.',
         'about.features': 'Features',
-        'about.plugins': 'More plugins by the author',
         'about.version': 'Version',
         'about.star': 'Star on GitHub',
         'about.issue': 'Open an issue',
@@ -695,27 +694,15 @@ window.__ModuleLoader__.load({
         'about.feat.nav': 'Title-bar switching',
         'about.feat.nav.desc': '📁 Click the workspace name, ⌄ click the session name — works even with the sidebar collapsed.',
         'about.feat.capsule': 'Task capsule',
-        'about.feat.capsule.desc': 'Hover to expand task status; click to pin it under the title.',
+        'about.feat.capsule.desc': 'Hover to expand task status; click to pin it below the title bar.',
         'about.feat.mirror': 'Side-by-side sessions',
-        'about.feat.mirror.desc': 'Drag a session from the left rail to the right to view two side by side.',
+        'about.feat.mirror.desc': 'Drag a session from the left rail to the right to view several sessions side by side.',
         'about.feat.search': 'In-session search',
-        'about.feat.search.desc': 'A search icon on the capsule row: full-text matches, highlights, jump one by one.',
+        'about.feat.search.desc': 'Search icon at the top-right of the title bar: full-text matches, highlights, jump one by one.',
         'about.feat.vault': 'Queue vault',
-        'about.feat.vault.desc': 'After a restart, use the alert to restore queued messages one by one (images included).',
+        'about.feat.vault.desc': 'After a restart, click the alert to review queued messages and restore them selectively or all at once (images included).',
         'about.feat.resume': 'Auto-resume',
-        'about.feat.resume.desc': 'Auto-resume after restarts, rate limits or interruptions, per your settings.',
-        'about.plugin.webseek': 'Import a public share link as a real session',
-        'about.plugin.keeper': 'Inventory, update, enable/disable and import/export plugins',
-        'about.plugin.lightbox': 'Zoom, copy, download and multi-image switching in the image viewer',
-        'about.plugin.markdownfence': 'Render fenced Markdown blocks into rich styled content',
-        'about.plugin.railist': 'Unified rail for the sidebar panels',
-        'about.plugin.railzero': 'Zero the collapsed left sidebar',
-        'about.plugin.arranger': 'Drag-to-sort and custom groups for settings sections',
-        'about.plugin.fallback': 'Auto-switch to the next model on limits or rate limits',
-        'about.plugin.multifolder': 'Secondary folders managed from the + menu, reference with @',
-        'about.plugin.globalprompt': 'Global instructions panel for DSH web',
-        'about.plugin.powermenu': 'Power button in the settings header to refresh, restart or shut down the service',
-        'about.plugin.bikerider': 'An animated bike rider in the composer that reacts to the session state',
+        'about.feat.resume.desc': 'Auto-resume after a restart, a 429 rate limit, or a turn that ended abnormally (not a normal finish or your manual stop).',
       },
       zh: {
         'settings.nav': 'Cockpit',
@@ -1314,7 +1301,6 @@ window.__ModuleLoader__.load({
         'about.title': '关于 Cockpit',
         'about.subtitle': '一个插件搞定会话快切、任务状态与多会话协作，各功能都能在设置里单独开关。',
         'about.features': '功能速览',
-        'about.plugins': '本作者的其他插件',
         'about.version': '版本',
         'about.star': '去 GitHub 点 Star',
         'about.issue': '提 Issue',
@@ -1322,27 +1308,15 @@ window.__ModuleLoader__.load({
         'about.feat.nav': '标题栏快切',
         'about.feat.nav.desc': '📁 点工作区名、⌄ 点会话名即可切换；侧栏收起后照样用。',
         'about.feat.capsule': '任务胶囊',
-        'about.feat.capsule.desc': '悬停展开任务状态，点一下固定到标题栏第二行。',
+        'about.feat.capsule.desc': '悬停展开任务状态，点一下固定到标题下方。',
         'about.feat.mirror': '并排会话',
-        'about.feat.mirror.desc': '把左侧会话行拖到右侧，开成一列对照看。',
+        'about.feat.mirror.desc': '把左侧会话行拖到右侧，最多多个会话左右并排对照。',
         'about.feat.search': '会话内搜索',
-        'about.feat.search.desc': '胶囊行常驻搜索图标，全文匹配、高亮、逐条跳。',
+        'about.feat.search.desc': '标题栏右上角的搜索图标，全文匹配、高亮、逐条跳。',
         'about.feat.vault': '队列保险箱',
-        'about.feat.vault.desc': '重启后点提醒条，逐条把排队消息放回（含图片）。',
+        'about.feat.vault.desc': '重启后点提醒，逐条查看、挑着放回，或一键全部放回（含图片）。',
         'about.feat.resume': '自动继续',
-        'about.feat.resume.desc': '重启 / 限流 / 异常中断后，按设置自动续跑。',
-        'about.plugin.webseek': '把公开分享链接导入成真实会话',
-        'about.plugin.keeper': '盘点、批量更新、启停与导出导入插件',
-        'about.plugin.lightbox': '图片查看支持缩放、复制、下载与多图切换',
-        'about.plugin.markdownfence': '把对话里的 Markdown 围栏渲染成富样式内容',
-        'about.plugin.railist': '统一整理侧栏面板与排序',
-        'about.plugin.railzero': '收起侧栏后彻底清空左轨',
-        'about.plugin.arranger': '给设置页分区加拖拽排序与自定义分组',
-        'about.plugin.fallback': '模型限额或限流时自动切下一个继续',
-        'about.plugin.multifolder': '副工作目录：输入框「+」里管理，@ 直接引用',
-        'about.plugin.globalprompt': '全局指令面板',
-        'about.plugin.powermenu': '设置页右上角电源按钮，刷新 / 重启 / 关闭服务',
-        'about.plugin.bikerider': '输入框里骑车的小人，随会话状态动起来',
+        'about.feat.resume.desc': '重启 / 429 限流 / 回合非正常结束（不是正常完成、也不是你手动停）时，按设置自动继续。',
       },
     };
 
@@ -17922,8 +17896,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     }
 
     // ---------- 关于页 ----------
-    // 底部两个入口：本套件仓库（GitHub）与提 Issue（同仓库的 issues 页），地址只改这一处。
-    // 其他插件的链接是真实仓库，由作者主页 URL 拼出；清单静态写死，随发版更新，不依赖网络。
+    // 底部入口：本套件仓库（GitHub）与提 Issue（同仓库的 issues 页），地址只改这一处。
     const ABOUT_GITHUB_URL = 'https://github.com/HelloQingTao';
     const ABOUT_REPO_URL = `${ABOUT_GITHUB_URL}/dsh-cockpit-suite`;
     const ABOUT_ISSUE_URL = `${ABOUT_REPO_URL}/issues/new`;
@@ -17934,17 +17907,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       ['about.feat.search', 'about.feat.search.desc'],
       ['about.feat.vault', 'about.feat.vault.desc'],
       ['about.feat.resume', 'about.feat.resume.desc'],
-    ];
-    const ABOUT_PLUGINS = [
-      { repo: 'dsh-webseek', descKey: 'about.plugin.webseek' },
-      { repo: 'dsh-plugin-keeper', descKey: 'about.plugin.keeper' },
-      { repo: 'dsh-railist', descKey: 'about.plugin.railist' },
-      { repo: 'dsh-rail-zero', descKey: 'about.plugin.railzero' },
-      { repo: 'dsh-settings-arranger', descKey: 'about.plugin.arranger' },
-      { repo: 'dsh-model-fallback-queue', descKey: 'about.plugin.fallback' },
-      { repo: 'dsh-multi-folder', descKey: 'about.plugin.multifolder' },
-      { repo: 'dsh-global-prompt', descKey: 'about.plugin.globalprompt' },
-      { repo: 'dsh-power-menu', descKey: 'about.plugin.powermenu' },
     ];
 
     function AboutPanel({ face }) {

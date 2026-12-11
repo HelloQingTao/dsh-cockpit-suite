@@ -1,6 +1,5 @@
     // ---------- 关于页 ----------
-    // 底部两个入口：本套件仓库（GitHub）与提 Issue（同仓库的 issues 页），地址只改这一处。
-    // 其他插件的链接是真实仓库，由作者主页 URL 拼出；清单静态写死，随发版更新，不依赖网络。
+    // 底部入口：本套件仓库（GitHub）与提 Issue（同仓库的 issues 页），地址只改这一处。
     const ABOUT_GITHUB_URL = 'https://github.com/HelloQingTao';
     const ABOUT_REPO_URL = `${ABOUT_GITHUB_URL}/dsh-cockpit-suite`;
     const ABOUT_ISSUE_URL = `${ABOUT_REPO_URL}/issues/new`;
@@ -11,17 +10,6 @@
       ['about.feat.search', 'about.feat.search.desc'],
       ['about.feat.vault', 'about.feat.vault.desc'],
       ['about.feat.resume', 'about.feat.resume.desc'],
-    ];
-    const ABOUT_PLUGINS = [
-      { repo: 'dsh-webseek', descKey: 'about.plugin.webseek' },
-      { repo: 'dsh-plugin-keeper', descKey: 'about.plugin.keeper' },
-      { repo: 'dsh-railist', descKey: 'about.plugin.railist' },
-      { repo: 'dsh-rail-zero', descKey: 'about.plugin.railzero' },
-      { repo: 'dsh-settings-arranger', descKey: 'about.plugin.arranger' },
-      { repo: 'dsh-model-fallback-queue', descKey: 'about.plugin.fallback' },
-      { repo: 'dsh-multi-folder', descKey: 'about.plugin.multifolder' },
-      { repo: 'dsh-global-prompt', descKey: 'about.plugin.globalprompt' },
-      { repo: 'dsh-power-menu', descKey: 'about.plugin.powermenu' },
     ];
 
     function AboutPanel({ face }) {
