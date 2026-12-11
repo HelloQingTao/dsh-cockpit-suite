@@ -18002,7 +18002,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       { repo: 'dsh-session-bin', nameKey: 'settings.plugins.name.sessionbin', descKey: 'about.plugin.sessionbin', featured: true, toggle: true },
       { repo: 'dsh-image-lightbox-plus', name: 'Image Lightbox+', descKey: 'about.plugin.lightbox', builtin: true },
       { repo: 'dsh-markdown-fence', nameKey: 'settings.plugins.name.markdownfence', descKey: 'about.plugin.markdownfence', builtin: true },
-      { repo: 'dsh-power-menu', name: 'Power Menu', descKey: 'about.plugin.powermenu', soon: true },
+      { repo: 'dsh-power-menu', name: 'Power Menu', descKey: 'about.plugin.powermenu' },
       { repo: 'dsh-webseek', nameKey: 'settings.plugins.name.webseek', descKey: 'about.plugin.webseek' },
       { repo: 'dsh-plugin-keeper', name: 'Keeper', descKey: 'about.plugin.keeper' },
       { repo: 'dsh-railist', name: 'Railist', descKey: 'about.plugin.railist' },
