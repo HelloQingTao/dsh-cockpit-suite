@@ -16541,8 +16541,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // 颜色也不随壁纸明暗翻转，压在暗/花壁纸上就发灰看不见。改为画在 sidebarCol 上，线色走对比度守卫
       // 算出的 --cx-side-line（深卡=浅墨、浅卡=深墨，由 applySidebarColEdge 按壁纸局部极性写入，与文字同一套守卫）；
       // 守卫未运行时回落到「随主题成对翻转的 label 强墨」，保证无壁纸/实底各种主题下都清晰可见。
+      // 【修复 2026-12-11】收起态（[data-sidebar-collapsed] 挂在宿主 frame 上）侧栏整条滑出只剩展开按钮，
+      // 此时不该再给 sidebarCol 画这条边（否则收起后窗口最左边缘仍残留一条亮线）。用 :not(:has()) 门控，
+      // 展开/正常态照旧绘制，收起态整条规则不生效。
       if (readBoolPref(PREF_KEYS.sidebarEdgeGuard, true)) {
-        css += 'html:root [class*="sidebarCol"]{border-right:1px solid var(--cx-side-line,color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 26%,transparent))!important;}';
+        css += 'html:root:not(:has([data-sidebar-collapsed])) [class*="sidebarCol"]{border-right:1px solid var(--cx-side-line,color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 26%,transparent))!important;}';
       }
       // 输入框底部那张「渐隐到实色」的坐垫：默认改成渐隐到半透明，壁纸不被截断。
       css += 'html:root [class*="composerSeat"]{background-image:none!important;}';
@@ -16841,10 +16844,14 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       return ''
         // 统一给「消息列」左右各留 46px 侧槽：所有内容行（正文气泡、工具行、文件卡、系统提示、回显卡…）
         // 都收进同一条内侧轨道，头像画在侧槽里。这样任何一块都不会再「单独伸到最左/最右」。
-        + '.EvIC1a_column{box-sizing:border-box;padding-left:46px;padding-right:46px;}'
+        // 【修复 2026-12-11】原用宿主 CSS Modules 砍出来的旧哈希 `.EvIC1a_column`，该哈希在当前宿主
+        // 版本已失效（实测正文列是 `tnXGgG_column` 并带稳定空属性 `data-chat-flow`）→ 分组内距永远没生效，
+        // 气泡贴到列边、头像（right:-46px 伪元素）被 overflow:clip 裁掉 = 「两侧气泡被遮挡」。
+        // 改用稳定 data 属性 `[data-chat-flow]`（宿主正文列的 data 标记，不吃哈希变化）。
+        + '[data-chat-flow]{box-sizing:border-box;padding-left:46px;padding-right:46px;}'
         // 只把「presented 文件卡」这类会占满整列的非气泡块收进气泡最大宽度；工具行/思考块等保持原宽。
         // 用后缀选择器避开哈希前缀。
-        + '.EvIC1a_column [class$="_presented"]{max-width:var(--dsh-cockpit-bubble-max,78%);box-sizing:border-box;min-width:0;}'
+        + '[data-chat-flow] [class$="_presented"]{max-width:var(--dsh-cockpit-bubble-max,78%);box-sizing:border-box;min-width:0;}'
         // 「呈现文件卡」(presented 文件卡) 也跟随气泡主题做成玻璃质感：宿主默认是实色近白 rgb(250,250,250)，
         // 摆在玻璃气泡旁很突兀。用稳定 data 属性定位（不受 CSS Module 哈希变化影响），套用助手气泡同款玻璃背景/模糊/描边/高光。
         + (glassLeft ? (
@@ -16998,7 +17005,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         // 取「可见」消息列里最宽的一条，并扣掉两侧 46px 内边距，得到真正可用的内容宽度；
         // 避免命中隐藏列/旧列导致比例失真，也保证会话打开/缩放后即时重算。
         let areaW = 0;
-        document.querySelectorAll('.EvIC1a_column').forEach((n) => {
+        // 【修复 2026-12-11】原 `.EvIC1a_column` 哈希失效 → 量不到列宽 areaW=0 → 一路回退写死 742，
+        // 气泡宽度就永远卡在 742、不随窗口变化（用户「我设了百分比，超宽时宽度不自动加」）。
+        // 改用 `[data-chat-flow]` 实时量正文列宽，扣除自身左右内距后乘百分比（wide=78 / standard=65）。
+        document.querySelectorAll('[data-chat-flow]').forEach((n) => {
           if (!n.getClientRects().length) return;
           const w = n.getBoundingClientRect().width;
           if (w <= 0) return;
@@ -17007,7 +17017,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           const cw = w - pad;
           if (cw > areaW) areaW = cw;
         });
-        if (!areaW) { const ur = document.querySelector('.Sixlwa_userRow'); areaW = ur ? ur.getBoundingClientRect().width : 742; }
+        if (!areaW) { const ur = document.querySelector('[class*="_userRow"]'); areaW = ur ? ur.getBoundingClientRect().width : 742; }
         const maxPx = Math.max(160, Math.round((areaW || 742) * pct / 100));
         document.documentElement.style.setProperty('--dsh-cockpit-bubble-max', maxPx + 'px');
       } catch { /* noop */ }
@@ -17015,7 +17025,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     function onWechatResize() { updateWechatBubbleMax(); }
     function startWechatObserver() {
       if (typeof MutationObserver === 'undefined') return;
-      // 观察整页 body：宿主切换主题/会话时可能重建 .EvIC1a_root，若只盯旧节点，
+      // 观察整页 body：宿主切换主题/会话时可能重建正文列（[data-chat-flow] 所在根），若只盯旧节点，
       // 重建后的新消息就打不上气泡标记（表现为「切换主题后气泡效果丢失」）。
       const root = document.body;
       if (wechatObserver && wechatObservedRoot === root) return;
