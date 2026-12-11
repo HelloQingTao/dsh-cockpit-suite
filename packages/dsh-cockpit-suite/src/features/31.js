@@ -175,7 +175,8 @@
           h('span', { className: `${NS}-plugin-card-spacer` }),
           // 会话回收站保留原开关（它要顺带装/停 @jingmei2/dsh-session-bin）；其余画廊条目走通用装/启/停。
           item.toggle ? h(SessionBinSwitch, { key: 'bin-switch', face }) : null,
-          pkg && !item.toggle && status
+          // 内置插件随套件一起分发、恒为启用，不给装/停开关（避免误以为可单独卸载）。
+          pkg && !item.toggle && !item.builtin && status
             ? h(GallerySwitch, { key: 'gallery-switch', pkg, status, onChange: (next) => onGalleryToggle(pkg, next) })
             : null,
         ),

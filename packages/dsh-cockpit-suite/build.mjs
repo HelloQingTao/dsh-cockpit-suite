@@ -18,8 +18,13 @@ const coreParts = readdirSync(join(here, '../dsh-cockpit-core/src/core'))
 const featureParts = parts(join(here, 'src/features'));
 const galleryAssets = existsSync(join(here, 'src/gallery-assets.js')) ? [read('src/gallery-assets.js')] : [];
 
+// 版本唯一来源：本包 package.json；构建期注入常量，About 页直接展示，避免 host bootInfo 报的是 core 的版本。
+const SUITE_VERSION = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')).version;
+const versionLine = `    const __COCKPIT_VERSION__ = ${JSON.stringify(SUITE_VERSION)}; // 由 build.mjs 从 package.json 注入`;
+
 const out = [
   read('src/head.js'),
+  versionLine,
   ...coreParts,
   ...galleryAssets,
   ...featureParts,

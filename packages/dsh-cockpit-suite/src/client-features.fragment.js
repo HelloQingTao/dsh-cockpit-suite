@@ -17876,9 +17876,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     ];
 
     function AboutPanel({ face }) {
-      // 版本只有一个来源：host 半 package.json，经 bootInfo() 暴露；不写死、不读 npm latest。
-      const [version, setVersion] = useState('');
+      // 版本唯一来源：本包 package.json，构建期注入 __COCKPIT_VERSION__（见 build.mjs）。
+      // 注入不可用（如被单独加载）时才回退到 host bootInfo() 的版本。
+      const BUILD_VERSION = (typeof __COCKPIT_VERSION__ !== 'undefined') ? __COCKPIT_VERSION__ : '';
+      const [version, setVersion] = useState(BUILD_VERSION);
       useEffect(() => {
+        if (BUILD_VERSION) return undefined;
         if (!face || typeof face.bootInfo !== 'function') return undefined;
         let alive = true;
         Promise.resolve()
@@ -18113,7 +18116,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           h('span', { className: `${NS}-plugin-card-spacer` }),
           // 会话回收站保留原开关（它要顺带装/停 @jingmei2/dsh-session-bin）；其余画廊条目走通用装/启/停。
           item.toggle ? h(SessionBinSwitch, { key: 'bin-switch', face }) : null,
-          pkg && !item.toggle && status
+          // 内置插件随套件一起分发、恒为启用，不给装/停开关（避免误以为可单独卸载）。
+          pkg && !item.toggle && !item.builtin && status
             ? h(GallerySwitch, { key: 'gallery-switch', pkg, status, onChange: (next) => onGalleryToggle(pkg, next) })
             : null,
         ),

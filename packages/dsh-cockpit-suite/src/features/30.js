@@ -25,9 +25,12 @@
     ];
 
     function AboutPanel({ face }) {
-      // 版本只有一个来源：host 半 package.json，经 bootInfo() 暴露；不写死、不读 npm latest。
-      const [version, setVersion] = useState('');
+      // 版本唯一来源：本包 package.json，构建期注入 __COCKPIT_VERSION__（见 build.mjs）。
+      // 注入不可用（如被单独加载）时才回退到 host bootInfo() 的版本。
+      const BUILD_VERSION = (typeof __COCKPIT_VERSION__ !== 'undefined') ? __COCKPIT_VERSION__ : '';
+      const [version, setVersion] = useState(BUILD_VERSION);
       useEffect(() => {
+        if (BUILD_VERSION) return undefined;
         if (!face || typeof face.bootInfo !== 'function') return undefined;
         let alive = true;
         Promise.resolve()
