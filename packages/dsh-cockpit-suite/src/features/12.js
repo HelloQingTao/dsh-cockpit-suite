@@ -331,10 +331,16 @@ html[data-dsk-spin="pulse"] [data-row-key^="session:"] svg[data-state="ongoing"]
  *   右留 24px 兜住收起滚动条后归零的右内距，防右上头像/图标组贴边被裁。
  * - 只在 darwin 生效：Windows 桌面/web 面板级收起本来就不在红绿灯下，保持原样不动。 */
 html[data-platform="darwin"] [data-sidebar-collapsed] .${NS}-titlebar-main{padding-inline-start:max(0px,calc(var(--dsh-frame-leading-clearance,0px) - 20px));}
-/* 我们的标题栏已经占据了宿主头部左列（grid-area:1/1）并顶到 seat 之后，
+/* 我们的标题栏（工作区名）已经占据了宿主头部左列（grid-area:1/1）并顶到 seat 之后，
  * 宿主 .titleRow 若再加一次 clearance 净空就会把会话名顶到很右边（工作区与会话名之间出现大空隙）。
- * 因此在我们标题栏存在时，把宿主标题行的净空归零，让「工作区 / 会话名」紧挨着排。 */
-html[data-platform="darwin"] [data-sidebar-collapsed] header:has(.${NS}-titlebar) [class*="_titleRow"]{padding-inline-start:0!important;}
+ * 因此在我们标题栏存在时，把宿主标题行的净空归零，让「工作区 / 会话名」紧挨着排。
+ * 守卫必须用 -titlebar-main（唯一的 leading 语义类）：泛类 .dsh-cockpit-titlebar 还会命中 actions 槽里
+ * 运行中的 spinner（21.js 的 titlebar-running-solo），那会把「无 leading」状态也误清零净空 → 会话标题贴最左被红绿灯压。 */
+html[data-platform="darwin"] [data-sidebar-collapsed] header:has(.${NS}-titlebar-main) [class*="_titleRow"]{padding-inline-start:0!important;}
+/* 导航关闭（三关全关 / 侧边栏导航）时没有工作区名 leading 承载净空，宿主会话标题在 titleRow 里必须自己留出安全距离：
+ * 无 -titlebar-main 时，显式把宿主标题行净空补回 clearance-20（与开导航时同一套算法），
+ * 避免「运行中 spinner 让 :has(.titlebar) 误命中 → 清零 → 标题贴 x=0 被红绿灯挡」的抖动。 */
+html[data-platform="darwin"] [data-sidebar-collapsed] header:not(:has(.${NS}-titlebar-main)) [class*="_titleRow"]{padding-inline-start:max(0px,calc(var(--dsh-frame-leading-clearance,0px) - 20px))!important;}
 .${NS}-titlebar-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border:0;border-radius:var(--dsw-radius-sm,8px);background:transparent;color:var(--dsw-alias-label-tertiary,#9b9ba3);cursor:pointer;padding:0;}
 .${NS}-titlebar-icon:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.16));color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-titlebar-icon:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#5b8cff));outline-offset:-2px;}
