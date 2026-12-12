@@ -7425,11 +7425,26 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       return document.querySelector(RAIL.legacyCss) !== null;
     }
 
+    // 找一个「当前可见的展开/收起入口」：桌面端收起是整列隐藏，此时可见入口是
+    // [data-sidebar-opener]（HeaderLeadingControls，仅列隐藏时挂载、紧挨红绿灯）；
+    // 非抽屉/留轨道形态则是侧栏列内的 [data-sidebar-toggle]。优先返回可见元素。
+    function railOpenControl() {
+      const cands = [
+        document.querySelector('[data-sidebar-opener]'),
+        document.querySelector('[data-sidebar-toggle]'),
+      ];
+      for (const el of cands) if (el && el.offsetParent !== null) return el;
+      return cands[0] || cands[1] || null;
+    }
+
     function railOfficialToggle() {
       const scope = document.querySelector(RAIL.frameSel);
       if (!scope) return null;
+      const opener = scope.querySelector('[data-sidebar-opener]');
+      if (opener && opener.offsetParent !== null) return opener;
       for (const b of scope.querySelectorAll('button[aria-label]')) {
         if (b.classList.contains('astb-sidebar-toggle')) continue;
+        if (b.offsetParent === null) continue; // 隐藏列里的 toggle 点不到，跳过
         const label = String(b.getAttribute('aria-label') || '');
         if (/打开|展开|open|expand/i.test(label) && !/收起|collapse/i.test(label)) return b;
       }
@@ -7823,10 +7838,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       state.originals.clear();
     }
 
-    // 清轨关闭时，把悬停唤出绑到宿主自带的收起图标（button[data-sidebar-toggle]）。
+    // 清轨关闭时，把悬停唤出绑到宿主自带的「展开」入口。
+    // 桌面端收起＝整列隐藏，此时可见入口是 [data-sidebar-opener]（HeaderLeadingControls）；
+    // 列内的 [data-sidebar-toggle] 在被隐藏的列里、hover 不触发。故优先用 railOpenControl()。
     // React 可能重建该节点，所以每轮按需解绑/重绑（幂等，不重复挂监听）。
     function railBindHostToggle(state, want) {
-      const host = want ? document.querySelector('[data-sidebar-toggle]') : null;
+      const host = want ? railOpenControl() : null;
       state.hostBinds = state.hostBinds || [];
       for (let i = state.hostBinds.length - 1; i >= 0; i -= 1) {
         const b = state.hostBinds[i];
@@ -7864,16 +7881,16 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const railGapPx = clampNum(readPref(PREF_KEYS.railGap, 9), 2, 24, 9);
       const flyOn = master && readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault());
       const isDarwin = document.documentElement.dataset.platform === 'darwin';
-      const hostToggle = document.querySelector('[data-sidebar-toggle]');
+      const hostToggle = railOpenControl();
       // 旧包或 qol 汉堡在场 → 隐藏兜底按钮，避免出现两个展开入口。
       // 「清轨」关闭时兜底按钮也不显示（轨道还在，宿主自带图标可用）。
-      // mac 收起态：宿主 seat 已提供 [data-sidebar-toggle] 时就复用它，不再自建，彻底消除「两个展开入口」。
+      // mac 收起态：宿主已提供可见展开入口（[data-sidebar-opener] 或 [data-sidebar-toggle]）时就复用它，不再自建，彻底消除「两个展开入口」。
       const show = !!el && !legacy && !qol && zeroOn && !(isDarwin && !!hostToggle);
       railMountButton(btn);
       // 没有可用的收起态/悬浮入口时把浮层收起来。
       if (!el || legacy || !flyOn) railFlyClose(railState);
       // 既不清轨、也没真正收窄（未开或选了标准 100%）→ 把之前写过的 grid 还原；
-      // 清轨关闭时把悬停唤出绑到宿主自带收起图标；mac 清轨开但复用了宿主 toggle 时也要绑上（此时无自建按钮）。
+      // 清轨关闭时把悬停唤出绑到宿主自带的可见展开入口（opener 优先）；mac 清轨开但复用了宿主入口时也要绑上（此时无自建按钮）。
       if (!zeroOn && (!narrowOn || narrowPct >= 100)) railRestoreGrid(railState);
       railBindHostToggle(railState, !!el && !legacy && flyOn && (!zeroOn || (isDarwin && !!hostToggle)));
       const display = show ? '' : 'none';

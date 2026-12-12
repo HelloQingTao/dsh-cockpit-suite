@@ -38,11 +38,26 @@
       return document.querySelector(RAIL.legacyCss) !== null;
     }
 
+    // 找一个「当前可见的展开/收起入口」：桌面端收起是整列隐藏，此时可见入口是
+    // [data-sidebar-opener]（HeaderLeadingControls，仅列隐藏时挂载、紧挨红绿灯）；
+    // 非抽屉/留轨道形态则是侧栏列内的 [data-sidebar-toggle]。优先返回可见元素。
+    function railOpenControl() {
+      const cands = [
+        document.querySelector('[data-sidebar-opener]'),
+        document.querySelector('[data-sidebar-toggle]'),
+      ];
+      for (const el of cands) if (el && el.offsetParent !== null) return el;
+      return cands[0] || cands[1] || null;
+    }
+
     function railOfficialToggle() {
       const scope = document.querySelector(RAIL.frameSel);
       if (!scope) return null;
+      const opener = scope.querySelector('[data-sidebar-opener]');
+      if (opener && opener.offsetParent !== null) return opener;
       for (const b of scope.querySelectorAll('button[aria-label]')) {
         if (b.classList.contains('astb-sidebar-toggle')) continue;
+        if (b.offsetParent === null) continue; // 隐藏列里的 toggle 点不到，跳过
         const label = String(b.getAttribute('aria-label') || '');
         if (/打开|展开|open|expand/i.test(label) && !/收起|collapse/i.test(label)) return b;
       }
