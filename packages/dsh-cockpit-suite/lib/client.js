@@ -7728,9 +7728,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const vw = document.documentElement.clientWidth || window.innerWidth || 1024;
       const vh = document.documentElement.clientHeight || window.innerHeight || 768;
       const hostBound = !!state.hostEl && !readBoolPref(PREF_KEYS.railZero, false);
-      // 绑宿主自带图标时，浮层要让出整条左侧栏的宽度，别盖住栏里的图标（不然点不到）。
+      // 锚若是桌面端收起态的「左侧栏」图标（opener，紧挨红绿灯）：用户要求下拉左边缘与图标左边缘对齐。
+      const anchorIsOpener = !!(anchor.matches && anchor.matches('[data-sidebar-opener]'));
       let railW = 0;
-      if (hostBound) {
+      if (hostBound && !anchorIsOpener) {
         const frame = document.querySelector(RAIL.frameSel);
         if (frame) {
           let cols = '';
@@ -7740,10 +7741,19 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           if (isFinite(first) && first > 0) railW = first;
         }
       }
-      const minLeft = hostBound ? Math.max(railW + 8, Math.round((r.right || 0) + 6)) : 8;
-      const width = Math.min(RAIL.flyWidth, Math.max(200, vw - minLeft - 16));
-      // 清轨开启时按钮贴左缘 → 浮层也贴左缘；rect 全 0（jsdom / 未布局）时退回静态位置。
-      const left = Math.max(minLeft, Math.min(Math.round(r.left || minLeft), vw - 8 - width));
+      let minLeft, left, width;
+      if (anchorIsOpener) {
+        // 与图标左边缘对齐：left 直接取 opener 的 rect.left（clamp 到 8，宽度够就贴齐）。
+        minLeft = 8;
+        width = Math.min(RAIL.flyWidth, Math.max(200, vw - minLeft - 16));
+        left = Math.max(minLeft, Math.round(r.left || minLeft));
+        left = Math.min(left, Math.max(minLeft, vw - 8 - width));
+      } else {
+        // 绑宿主列内 toggle 时，浮层让出整条左侧栏宽度，别盖住栏里的图标（不然点不到）。
+        minLeft = hostBound ? Math.max(railW + 8, Math.round((r.right || 0) + 6)) : 8;
+        width = Math.min(RAIL.flyWidth, Math.max(200, vw - minLeft - 16));
+        left = Math.max(minLeft, Math.min(Math.round(r.left || minLeft), vw - 8 - width));
+      }
       const top = Math.max(8, Math.round((r.bottom || 40) + 6));
       const widthPx = `${width}px`;
       const leftPx = `${left}px`;
@@ -15349,6 +15359,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
               const bars = document.querySelectorAll(`.${NS}-titlebar`);
               for (let i = 0; i < bars.length; i++) { if (!bars[i].getAttribute('data-cx-tb')) { needs = true; break; } }
               if (!needs) { const c = document.querySelector(THEME_COMPOSER_CHIP_CRUMB_SEL); if (c && !c.getAttribute('data-hdr-fg')) needs = true; }
+              // 桌面收起态：opener 出现/未打标记时也要触发重算，否则标题已上色就提前 return、icon 永远不补色。
+              if (!needs) { try { const op = document.querySelector('[data-sidebar-opener]'); if (op && !op.hasAttribute('data-dsk-hdr')) needs = true; } catch (e) { /* ignore */ } }
             } catch (e) { needs = false; }
             if (!needs) return;
             // ① 同步（微任务里、本帧绘制前）先按「全局壁纸极性」给新挂的头部元素补上墨色：
@@ -15367,7 +15379,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
               headerFastRaf = 0;
               try { refreshHeaderColors(); } catch (e) { /* ignore */ }
               try { refreshTitlebarContrast(); } catch (e) { /* ignore */ }
-              try { document.querySelectorAll(`.${NS}-pop`).forEach((p) => refreshPopContrast(p)); } catch (e) { /* ignore */ }
+              try { refreshLeadingHeaderContrast(); } catch (e) { /* ignore */ }
             };
             try { headerFastRaf = requestAnimationFrame(run); } catch (e) { headerFastRaf = 0; setTimeout(run, 16); }
           });
@@ -16055,6 +16067,62 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       bars.forEach(app);
     }
 
+    // ===== 桌面收起态顶栏「左侧栏(opener) + 新会话」两枚图标守卫 =====
+    // 用户要求：这两枚图标直接跟随「标题颜色」同一套守卫（取 crumb 的 data-hdr-fg，回落全局壁纸极性），
+    // 而不是逐按钮采样。用 JS 打 data-dsk-hdr 标记 + data-hdr-fg 极性，配 ensureLeadingGuardStyle 的静态 CSS。
+    let leadingGuardStyleEl = null;
+    function ensureLeadingGuardStyle() {
+      if (typeof document === 'undefined') return;
+      if (leadingGuardStyleEl && leadingGuardStyleEl.isConnected) return;
+      const css = ''
+        + `[data-dsk-hdr][data-hdr-fg="light"],[data-dsk-hdr][data-hdr-fg="light"] *{color:#f7f5ef!important;text-shadow:0 1px 2px rgba(0,0,0,.55),0 0 1px rgba(0,0,0,.45)!important;}`
+        + `[data-dsk-hdr][data-hdr-fg="light"] svg,[data-dsk-hdr][data-hdr-fg="light"] svg *,[data-dsk-hdr][data-hdr-fg="light"] path{color:#f7f5ef!important;stroke:#f7f5ef!important;fill:#f7f5ef!important;filter:drop-shadow(0 1px 1.6px rgba(0,0,0,.6))!important;}`
+        + `[data-dsk-hdr][data-hdr-fg="dark"],[data-dsk-hdr][data-hdr-fg="dark"] *{color:#12141a!important;text-shadow:none!important;}`
+        + `[data-dsk-hdr][data-hdr-fg="dark"] svg,[data-dsk-hdr][data-hdr-fg="dark"] svg *,[data-dsk-hdr][data-hdr-fg="dark"] path{color:#12141a!important;stroke:#12141a!important;fill:#12141a!important;filter:none!important;}`
+        // 下拉（rail flyout）里的文件夹图标：原来恒吃 label-tertiary 灰，跟 flyout 文字一起翻墨。
+        + `html:root [data-cx-fly="light"] .${NS}-rail-flyout-ic{color:#f7f5ef!important;}`
+        + `html:root [data-cx-fly="dark"] .${NS}-rail-flyout-ic{color:#12141a!important;}`;
+      try {
+        const st = document.createElement('style');
+        st.id = `${NS}-hdr-leading-guard`;
+        st.textContent = css;
+        (document.head || document.documentElement).appendChild(st);
+        leadingGuardStyleEl = st;
+      } catch (e) { leadingGuardStyleEl = null; }
+    }
+    // 找「左侧栏 opener + 新会话」这一排按钮：从 opener 向上找第一个含 2~3 个按钮的祖先（controls 行），
+    // 超过 3 个按钮说明已爬到 header，停止、只处理 opener，避免误标整行 header。Tooltip 可能包一层，故逐级向上。
+    function leadingHeaderButtons() {
+      const opener = document.querySelector('[data-sidebar-opener]');
+      if (!opener || opener.offsetParent === null) return [];
+      let p = opener.parentElement;
+      for (let i = 0; p && i < 4; i++) {
+        const bs = Array.prototype.slice.call(p.querySelectorAll('button'));
+        if (bs.length >= 2 && bs.length <= 3) return bs;
+        if (bs.length > 3) break;
+        p = p.parentElement;
+      }
+      return [opener];
+    }
+    function refreshLeadingHeaderContrast() {
+      if (typeof document === 'undefined') return;
+      const btns = leadingHeaderButtons();
+      if (!btns.length) return;
+      ensureLeadingGuardStyle();
+      const on = isBackgroundVisible();
+      let ink = null;
+      if (on) {
+        try { const c = document.querySelector(THEME_COMPOSER_CHIP_CRUMB_SEL); if (c) { const v = c.getAttribute('data-hdr-fg'); if (v === 'light' || v === 'dark') ink = v; } } catch (e) { /* ignore */ }
+        if (!ink) {
+          try {
+            const g = computeGlobalHeaderInk() || programmaticBgInk() || videoInk();
+            if (g === 'light' || g === 'dark') ink = g;
+          } catch (e) { /* ignore */ }
+        }
+      }
+      btns.forEach((b) => { try { b.setAttribute('data-dsk-hdr', '1'); if (ink) b.setAttribute('data-hdr-fg', ink); else b.removeAttribute('data-hdr-fg'); } catch (e) { /* ignore */ } });
+    }
+
     /** 新会话 hero 文案守卫：hero 标题 / 工作区 / 创造模式标签是「直接压壁纸、无玻璃底」，
      *  取墨极性统一跟随全局壁纸极性（与 crumb/侧栏同色）→ data-cx-hero=light|dark（深壁纸浅墨+深晕 / 浅壁纸深墨）；
      *  全局算不出时回落逐元素局部采样。预览徽标自带浅底深蓝字，保持不动作。 */
@@ -16223,6 +16291,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       try { refreshHeroContrast(); } catch (e) { /* ignore */ }
       // 标题栏「工作区名 + icon」+ 两个导航下拉文案守卫：同轮调度刷新（壁纸变化/滚动时保持正确墨色）。
       try { refreshTitlebarContrast(); } catch (e) { /* ignore */ }
+      try { refreshLeadingHeaderContrast(); } catch (e) { /* ignore */ }
       try { document.querySelectorAll(`.${NS}-pop`).forEach((p) => refreshPopContrast(p)); } catch (e) { /* ignore */ }
       // 会话底色色板：同轮调度刷新（壁纸变化/滚动/800ms 轮询时保持正确墨色，色板开着也不发灰）。
       try { refreshTintPanelContrast(); } catch (e) { /* ignore */ }

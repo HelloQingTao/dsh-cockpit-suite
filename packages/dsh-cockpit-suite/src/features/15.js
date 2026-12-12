@@ -207,9 +207,10 @@
       const vw = document.documentElement.clientWidth || window.innerWidth || 1024;
       const vh = document.documentElement.clientHeight || window.innerHeight || 768;
       const hostBound = !!state.hostEl && !readBoolPref(PREF_KEYS.railZero, false);
-      // 绑宿主自带图标时，浮层要让出整条左侧栏的宽度，别盖住栏里的图标（不然点不到）。
+      // 锚若是桌面端收起态的「左侧栏」图标（opener，紧挨红绿灯）：用户要求下拉左边缘与图标左边缘对齐。
+      const anchorIsOpener = !!(anchor.matches && anchor.matches('[data-sidebar-opener]'));
       let railW = 0;
-      if (hostBound) {
+      if (hostBound && !anchorIsOpener) {
         const frame = document.querySelector(RAIL.frameSel);
         if (frame) {
           let cols = '';
@@ -219,10 +220,19 @@
           if (isFinite(first) && first > 0) railW = first;
         }
       }
-      const minLeft = hostBound ? Math.max(railW + 8, Math.round((r.right || 0) + 6)) : 8;
-      const width = Math.min(RAIL.flyWidth, Math.max(200, vw - minLeft - 16));
-      // 清轨开启时按钮贴左缘 → 浮层也贴左缘；rect 全 0（jsdom / 未布局）时退回静态位置。
-      const left = Math.max(minLeft, Math.min(Math.round(r.left || minLeft), vw - 8 - width));
+      let minLeft, left, width;
+      if (anchorIsOpener) {
+        // 与图标左边缘对齐：left 直接取 opener 的 rect.left（clamp 到 8，宽度够就贴齐）。
+        minLeft = 8;
+        width = Math.min(RAIL.flyWidth, Math.max(200, vw - minLeft - 16));
+        left = Math.max(minLeft, Math.round(r.left || minLeft));
+        left = Math.min(left, Math.max(minLeft, vw - 8 - width));
+      } else {
+        // 绑宿主列内 toggle 时，浮层让出整条左侧栏宽度，别盖住栏里的图标（不然点不到）。
+        minLeft = hostBound ? Math.max(railW + 8, Math.round((r.right || 0) + 6)) : 8;
+        width = Math.min(RAIL.flyWidth, Math.max(200, vw - minLeft - 16));
+        left = Math.max(minLeft, Math.min(Math.round(r.left || minLeft), vw - 8 - width));
+      }
       const top = Math.max(8, Math.round((r.bottom || 40) + 6));
       const widthPx = `${width}px`;
       const leftPx = `${left}px`;
