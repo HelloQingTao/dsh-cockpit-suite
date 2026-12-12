@@ -760,6 +760,13 @@
                   },
                 }),
                 h(ToggleRow, {
+                  key: 'set-railflyout',
+                  titleKey: 'settings.railFlyout.title',
+                  descKey: 'settings.railFlyout.desc',
+                  prefKey: PREF_KEYS.railFlyout,
+                  fallback: document.documentElement.dataset.platform === 'darwin' ? false : true,
+                }),
+                h(ToggleRow, {
                   key: 'set-railnarrow',
                   titleKey: 'settings.railNarrow.title',
                   descKey: 'settings.railNarrow.desc',

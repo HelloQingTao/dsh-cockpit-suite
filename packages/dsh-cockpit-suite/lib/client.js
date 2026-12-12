@@ -253,7 +253,7 @@ window.__ModuleLoader__.load({
         'settings.railGap.medium': 'Medium',
         'settings.railGap.standard': 'Standard',
         'settings.railGlass.title': 'Left sidebar glass backing',
-        'settings.railGlass.desc': 'Put a frosted glass backing behind the left sidebar to soften the wallpaper and keep text readable. On by default.',
+        'settings.railGlass.desc': 'Only the left sidebar gets a frosted glass backing, to soften the wallpaper and keep text readable. Does not affect the center conversation area. On by default.',
         'settings.railGlass.material.title': 'Glass material',
         'settings.railGlass.material.desc': 'Same material library as bubbles and the input box.',
         'settings.railGlass.independent.title': 'Ignore global texture',
@@ -879,7 +879,7 @@ window.__ModuleLoader__.load({
         'settings.railGap.medium': '中等',
         'settings.railGap.standard': '标准',
         'settings.railGlass.title': '左侧栏玻璃衬底',
-        'settings.railGlass.desc': '给左侧栏铺一层磨砂玻璃衬底，柔化壁纸、让文字更清楚；默认打开。',
+        'settings.railGlass.desc': '只给左侧栏铺一层磨砂玻璃衬底，柔化壁纸、让文字更清楚；不影响中间会话区。默认打开。',
         'settings.railGlass.material.title': '玻璃材质',
         'settings.railGlass.material.desc': '与气泡、输入框同一套公共材质库。',
         'settings.railGlass.independent.title': '不跟随全局质感',
@@ -6547,6 +6547,20 @@ html[data-dsk-spin="pulse"] [data-row-key^="session:"] svg[data-state="ongoing"]
 @media (prefers-reduced-motion:reduce){.${NS}-capsule,.${NS}-capsule-glyph>svg,.${NS}-caret>svg,.${NS}-titlebar-sess-caret,.${NS}-tabbar-glider{transition:none;}.${NS}-capsule-spinner,.${NS}-row-spin,.${NS}-titlebar-spin,.${NS}-tabbar-tab-spin,.${NS}-tabbar-group-spin,.${NS}-set-spin-preview,.${NS}-spin-track{animation:none;}}
 /* 标题栏组合：📁 工作区名 /（会话名由宿主画，我们只补触发器与分隔符） */
 .${NS}-titlebar{display:inline-flex;align-items:center;gap:6px;min-width:0;}
+/* 清轨（隐藏侧栏轨道）时标题栏的落地位置。
+ * 只在 mac 桌面版生效：那里标题栏第一行（工作区/会话名）要跨越红绿灯所在的窗口 chrome 带，
+ * 宿主给的 padding 不够，会压住红绿灯（左）与右上角图标组（右，隐藏滚动条后右 padding 归零）。
+ * - [data-sidebar-collapsed] 挂在宿主 frame 元素上（data-platform 在其祖先 html 上），这里用宿主同款净空变量：
+ *   --dsh-frame-leading-clearance（mac 收起 160 / 全屏 84 / 抽屉兜底），减去面板自身 20px 左 padding，
+ *   正好把工作区名顶到「宿主展开/新建按钮之后」，与宿主会话标题同一基线，不再压红绿灯。
+ *   宿主本身也是这么算的（.titleRow 用 max(0, clearance - 20px)），所以两侧天然对齐。
+ *   右留 24px 兜住收起滚动条后归零的右内距，防右上头像/图标组贴边被裁。
+ * - 只在 darwin 生效：Windows 桌面/web 面板级收起本来就不在红绿灯下，保持原样不动。 */
+html[data-platform="darwin"] [data-sidebar-collapsed] .${NS}-titlebar{padding-inline-start:max(0px,calc(var(--dsh-frame-leading-clearance,0px) - 20px));padding-inline-end:24px;}
+/* 我们的标题栏已经占据了宿主头部左列（grid-area:1/1）并顶到 seat 之后，
+ * 宿主 .titleRow 若再加一次 clearance 净空就会把会话名顶到很右边（工作区与会话名之间出现大空隙）。
+ * 因此在我们标题栏存在时，把宿主标题行的净空归零，让「工作区 / 会话名」紧挨着排。 */
+html[data-platform="darwin"] [data-sidebar-collapsed] header:has(.${NS}-titlebar) [class*="_titleRow"]{padding-inline-start:0!important;}
 .${NS}-titlebar-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border:0;border-radius:var(--dsw-radius-sm,8px);background:transparent;color:var(--dsw-alias-label-tertiary,#9b9ba3);cursor:pointer;padding:0;}
 .${NS}-titlebar-icon:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.16));color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-titlebar-icon:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#5b8cff));outline-offset:-2px;}
@@ -6867,15 +6881,18 @@ html:root nav[data-cx-turnrail="dark"] button[class*="_mark"]:before{background:
    浮块坐标不写死：railFreePosition() 读宿主会话标题的 rect，让按钮垂直与标题中线对齐、
    水平左右留白相等；crumb 不在（空白态）时才用这里 8px 的兜底值。 */
 .${NS}-rail-btn[data-free="1"]{position:fixed;left:8px;top:8px;z-index:80;}
-/* 工作区按钮原本 margin-left:-8px 抵消自身 padding；前面多了按钮时撤掉，免得两个按钮贴一起。 */
-html.${NS}-rail-on .${NS}-titlebar-ws{margin-left:0;}
+/* 工作区按钮原本 margin-left:-8px 抵消自身 padding；前面多了按钮时撤掉，免得两个按钮贴一起。
+   仅非 mac：mac 收起态标题栏已在窗口 chrome 带之后（见上方 clearance 规则），启动按钮由宿主 seat 提供，
+   前面不再有自建按钮，保留 -8px 让图标与宿主会话标题同基线。 */
+html:not([data-platform="darwin"]).${NS}-rail-on .${NS}-titlebar-ws{margin-left:0;}
+html[data-platform="darwin"].${NS}-rail-on .${NS}-titlebar-ws{margin-left:-8px;}
 /* 收起态整组左移：宿主 crumb padding:4px 8px + titleCluster gap:10px ≈18px，
    再叠加上面撤掉的 8px 负 margin ≈26px 空白。按截图实测（DPR=2）逐轮收敛：
    竖线→内容原本 53 设备像素；左移 20px 后剩 13（6.5 CSS px），但按钮↔📁 有 24，
    两侧不对称；回调到 14px 后左侧 ≈25 设备像素，与右侧 24 对称（各 ≈12 CSS px）。
    负 margin 加在第一个 flex item 上带动整组，不改按钮与 📁 的相对间距；
-   data-free=1 的 fixed 浮块不适用。 */
-html.${NS}-rail-on .${NS}-rail-btn[data-free="0"]{margin-left:-14px;}
+   data-free=1 的 fixed 浮块不适用。仅非 mac：mac 收起态该按钮要么被宿主 seat 取代、要么由 clearance 规则定位，不能再左移。 */
+html:not([data-platform="darwin"]).${NS}-rail-on .${NS}-rail-btn[data-free="0"]{margin-left:-14px;}
 /* 收起态悬浮浮层：悬浮展开按钮时贴左缘弹出「工作区 / 会话」列表，鼠标可移入点选。
    纯 DOM 节点（按钮本身不占 slot），portal 到 body，position:fixed 由 railFlyPosition() 定位。 */
 .${NS}-rail-flyout{position:fixed;z-index:1090;display:none;flex-direction:column;width:260px;max-height:min(70vh,520px);padding:6px;overflow:auto;border-radius:12px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));background:var(--dsw-specific-menu,var(--dsw-alias-bg-base,Canvas));backdrop-filter:var(--dsw-menu-backdrop-filter,blur(18px));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,blur(18px));color:var(--dsw-alias-label-primary,CanvasText);box-shadow:var(--dsw-elevation-prominent,0 12px 32px rgba(0,0,0,.28));}
@@ -7718,15 +7735,22 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       if (el.style.maxHeight !== maxPx) el.style.maxHeight = maxPx;
     }
 
+    // 收起态悬浮唤出：mac 桌面版默认关闭（宿主 seat 的展开按钮已够用，不再硬塞第二个入口）；
+    // 其它平台沿用旧默认（常开）。用户可在设置里手动打开，绝不强制出现。
+    function railFlyoutDefault() {
+      return document.documentElement.dataset.platform === 'darwin' ? false : true;
+    }
+
     function railFlyOpen(state) {
       if (!state || railState !== state) return;
       if (!readBoolPref(PREF_KEYS.railNav, true)) return;
-      /* 收起态悬浮唤出常开（开关已移除） */
+      // 悬浮唤出是独立开关；mac 默认关（见 railFlyoutDefault）。
+      if (!readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault())) return;
       const zeroOn = readBoolPref(PREF_KEYS.railZero, false);
       if (zeroOn) {
-        // 清轨开启：只有兜底按钮可见时才能悬停唤出。
+        // 清轨开启：兜底按钮可见、或已把唤出绑到宿主收起图标时，才允许悬停唤出。
         const btn = state.btn;
-        if (!btn || btn.style.display === 'none') return;
+        if ((!btn || btn.style.display === 'none') && !state.hostEl) return;
       } else if (!state.hostEl) {
         // 清轨关闭：必须已经绑定到宿主自带的收起图标。
         return;
@@ -7753,7 +7777,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     function railFlyHover(inside) {
       const state = railState;
       if (!state) return;
-      if (!readBoolPref(PREF_KEYS.railNav, true)) {
+      if (!readBoolPref(PREF_KEYS.railNav, true) || !readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault())) {
         railFlyClose(state);
         return;
       }
@@ -7832,17 +7856,20 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const narrowOn = readBoolPref(PREF_KEYS.railNarrow, true);
       const narrowPct = clampNum(readPref(PREF_KEYS.railNarrowPct, 67), 40, 100, 67);
       const railGapPx = clampNum(readPref(PREF_KEYS.railGap, 9), 2, 24, 9);
-      const flyOn = master;
+      const flyOn = master && readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault());
+      const isDarwin = document.documentElement.dataset.platform === 'darwin';
+      const hostToggle = document.querySelector('[data-sidebar-toggle]');
       // 旧包或 qol 汉堡在场 → 隐藏兜底按钮，避免出现两个展开入口。
       // 「清轨」关闭时兜底按钮也不显示（轨道还在，宿主自带图标可用）。
-      const show = !!el && !legacy && !qol && zeroOn;
+      // mac 收起态：宿主 seat 已提供 [data-sidebar-toggle] 时就复用它，不再自建，彻底消除「两个展开入口」。
+      const show = !!el && !legacy && !qol && zeroOn && !(isDarwin && !!hostToggle);
       railMountButton(btn);
       // 没有可用的收起态/悬浮入口时把浮层收起来。
       if (!el || legacy || !flyOn) railFlyClose(railState);
       // 既不清轨、也没真正收窄（未开或选了标准 100%）→ 把之前写过的 grid 还原；
-      // 清轨关闭时把悬停唤出绑到宿主自带收起图标。
+      // 清轨关闭时把悬停唤出绑到宿主自带收起图标；mac 清轨开但复用了宿主 toggle 时也要绑上（此时无自建按钮）。
       if (!zeroOn && (!narrowOn || narrowPct >= 100)) railRestoreGrid(railState);
-      railBindHostToggle(railState, !zeroOn && flyOn && !!el && !legacy);
+      railBindHostToggle(railState, !!el && !legacy && flyOn && (!zeroOn || (isDarwin && !!hostToggle)));
       const display = show ? '' : 'none';
       if (btn.style.display !== display) btn.style.display = display;
       const on = show ? '1' : '0';
@@ -7995,7 +8022,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         const master = readBoolPref(PREF_KEYS.railNav, true);
         const narrowOn = readBoolPref(PREF_KEYS.railNarrow, true);
         const zeroOn = readBoolPref(PREF_KEYS.railZero, false);
-        const flyOn = master;
+        const flyOn = master && readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault());
         const needRail = zeroOn || flyOn;
         if (narrowOn || needRail) {
           railStart(ctx, sources);
@@ -8003,7 +8030,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           if (railState) railPatchFrame();
         } else railStop();
         // 浮层开关关掉 → 立即收起已弹出的浮层（清轨本身不受影响）。
-        /* 悬浮唤出常开，无需按开关收起 */
+        if (!flyOn) railFlyClose(railState);
       };
       sync();
       prefListeners.add(sync);
@@ -13245,6 +13272,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const HOLDER = '[data-slot="sidebar"]';
       const INNER = '[data-slot="sidebar"]>div:first-child';
       const COL = '[class*="sidebarCol"]';
+      // 本开关只负责左侧栏：中间栏（centerCol / 会话根 _root / composerSeat）不在此处承接任何玻璃，
+      // 避免「关掉左侧栏玻璃衬底，中间栏模糊也跟着变」这种超范围副作用。
       const clearSel = (sel) => sel + '{background:transparent!important;background-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;}'
         + sel + '::before{background:transparent!important;background-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}';
       // 容器与外层统一透明（含明暗两套高特异选择器，压过主题的 !important）；真正画玻璃的是内层首子 div。
@@ -16334,6 +16363,17 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // 会整块挡住 z-index:-1 的壁纸层——用 data-slot 稳定锚点（+语义类名后缀）逐个透明化。
       // hash 类不硬编码：sidebarCol/bottomRow/tabHost 等是 css-modules 的语义段，跨版本相对稳定；
       // "tabHost" 用 i 标志兼容 emptyTabHost/_tabHost 两种命名，右栏并行会话布局即 _tabHost_ 系。
+      // 中间会话区 / 右侧栏的实底有两个真实来源（2026-12-11 从宿主 asar 逐层抽出来的）：
+      //  1) 会话骨架根 ConversationRoot 的 .root → 宿主 ConversationRoot.module.css 里
+      //     `.root{background:var(--dsw-alias-bg-base)}`（渲染成 [class*="_root"]，如 .kiGsTW_root）；
+      //  2) darwin 下 `[data-platform=darwin] .centerCol/.rightbarCol{background:var(--dsw-alias-bg-base)}`；
+      //  3) 输入区座 .composerSeat{background:linear-gradient(180deg, transparent, var(--dsw-alias-bg-base) 36px)}
+      //     —— 输入框上方 36px 起是实底 bg-base，不清它，会话区底部那一条永远是白的。
+      // 关键：这个 .root 并不是 [data-slot="main.conversation"] 的「直接子节点」（中间隔着 slot 包装层），
+      // 只写 `>` 选不中 → 会话区照样白。这里用 :has([data-conversation-scroll]) 精确定位「真正承载
+      // 滚动区的那个 _root」，既命中又不会误伤会话内部其它也叫 *_root 的卡片。只清底色、不加玻璃/模糊，
+      // 壁纸的「可见度/模糊」才能原样生效。（整段只在壁纸/主题背景开启时注入，不影响默认无壁纸外观。）
+      css += 'html:root [class*="centerCol"],html:root [class*="rightbarCol"],html:root [class*="composerSeat"],html:root [data-slot="main.conversation"],html:root [data-slot="main.conversation"]>[class*="_root"],html:root [data-slot="main.conversation"] [class*="_root"]:has([data-conversation-scroll]),html:root [data-slot="rightbar"]>[class*="_root"],html:root [data-slot="rightbar"] [class*="_root"]:has([data-conversation-scroll]){background-color:transparent!important;background:transparent!important;}';
       css += 'html:root [data-slot="root"]>div,html:root [data-slot="sidebar"]>div,html:root [data-slot="sidebar"] [data-slot="sidebar.panellist"]>div,html:root [data-slot="main.conversation"]>div,html:root [data-slot="rightbar"]>div,html:root [data-slot="rightbar"] [data-slot="rightbar.session"]>div,html:root [data-slot="conversation.composer"]>div,html:root [data-slot="conversation.input.dock"]>div,html:root [class*="sidebarCol"],html:root [class*="bottomRow"],html:root [class*="tabHost" i],html:root [class*="_tabLayout_"],html:root [class*="_tabCell_"]{background-color:transparent!important;}';
       // 右栏并行会话的引导入口卡也画白底，一并放透明（卡片描边保留）
       css += 'html:root [data-slot="sidebar.right.tab.guide.entry"]>*{background-color:transparent!important;}';
@@ -18756,6 +18796,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                     writePref(PREF_KEYS.railZero, next);
                     if (next && readBoolPref(PREF_KEYS.railNarrow, true)) writePref(PREF_KEYS.railNarrow, false);
                   },
+                }),
+                h(ToggleRow, {
+                  key: 'set-railflyout',
+                  titleKey: 'settings.railFlyout.title',
+                  descKey: 'settings.railFlyout.desc',
+                  prefKey: PREF_KEYS.railFlyout,
+                  fallback: document.documentElement.dataset.platform === 'darwin' ? false : true,
                 }),
                 h(ToggleRow, {
                   key: 'set-railnarrow',

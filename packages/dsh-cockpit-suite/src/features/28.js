@@ -2165,6 +2165,17 @@
       // 会整块挡住 z-index:-1 的壁纸层——用 data-slot 稳定锚点（+语义类名后缀）逐个透明化。
       // hash 类不硬编码：sidebarCol/bottomRow/tabHost 等是 css-modules 的语义段，跨版本相对稳定；
       // "tabHost" 用 i 标志兼容 emptyTabHost/_tabHost 两种命名，右栏并行会话布局即 _tabHost_ 系。
+      // 中间会话区 / 右侧栏的实底有两个真实来源（2026-12-11 从宿主 asar 逐层抽出来的）：
+      //  1) 会话骨架根 ConversationRoot 的 .root → 宿主 ConversationRoot.module.css 里
+      //     `.root{background:var(--dsw-alias-bg-base)}`（渲染成 [class*="_root"]，如 .kiGsTW_root）；
+      //  2) darwin 下 `[data-platform=darwin] .centerCol/.rightbarCol{background:var(--dsw-alias-bg-base)}`；
+      //  3) 输入区座 .composerSeat{background:linear-gradient(180deg, transparent, var(--dsw-alias-bg-base) 36px)}
+      //     —— 输入框上方 36px 起是实底 bg-base，不清它，会话区底部那一条永远是白的。
+      // 关键：这个 .root 并不是 [data-slot="main.conversation"] 的「直接子节点」（中间隔着 slot 包装层），
+      // 只写 `>` 选不中 → 会话区照样白。这里用 :has([data-conversation-scroll]) 精确定位「真正承载
+      // 滚动区的那个 _root」，既命中又不会误伤会话内部其它也叫 *_root 的卡片。只清底色、不加玻璃/模糊，
+      // 壁纸的「可见度/模糊」才能原样生效。（整段只在壁纸/主题背景开启时注入，不影响默认无壁纸外观。）
+      css += 'html:root [class*="centerCol"],html:root [class*="rightbarCol"],html:root [class*="composerSeat"],html:root [data-slot="main.conversation"],html:root [data-slot="main.conversation"]>[class*="_root"],html:root [data-slot="main.conversation"] [class*="_root"]:has([data-conversation-scroll]),html:root [data-slot="rightbar"]>[class*="_root"],html:root [data-slot="rightbar"] [class*="_root"]:has([data-conversation-scroll]){background-color:transparent!important;background:transparent!important;}';
       css += 'html:root [data-slot="root"]>div,html:root [data-slot="sidebar"]>div,html:root [data-slot="sidebar"] [data-slot="sidebar.panellist"]>div,html:root [data-slot="main.conversation"]>div,html:root [data-slot="rightbar"]>div,html:root [data-slot="rightbar"] [data-slot="rightbar.session"]>div,html:root [data-slot="conversation.composer"]>div,html:root [data-slot="conversation.input.dock"]>div,html:root [class*="sidebarCol"],html:root [class*="bottomRow"],html:root [class*="tabHost" i],html:root [class*="_tabLayout_"],html:root [class*="_tabCell_"]{background-color:transparent!important;}';
       // 右栏并行会话的引导入口卡也画白底，一并放透明（卡片描边保留）
       css += 'html:root [data-slot="sidebar.right.tab.guide.entry"]>*{background-color:transparent!important;}';

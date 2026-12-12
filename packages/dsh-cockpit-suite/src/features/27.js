@@ -479,6 +479,8 @@
       const HOLDER = '[data-slot="sidebar"]';
       const INNER = '[data-slot="sidebar"]>div:first-child';
       const COL = '[class*="sidebarCol"]';
+      // 本开关只负责左侧栏：中间栏（centerCol / 会话根 _root / composerSeat）不在此处承接任何玻璃，
+      // 避免「关掉左侧栏玻璃衬底，中间栏模糊也跟着变」这种超范围副作用。
       const clearSel = (sel) => sel + '{background:transparent!important;background-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;}'
         + sel + '::before{background:transparent!important;background-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}';
       // 容器与外层统一透明（含明暗两套高特异选择器，压过主题的 !important）；真正画玻璃的是内层首子 div。

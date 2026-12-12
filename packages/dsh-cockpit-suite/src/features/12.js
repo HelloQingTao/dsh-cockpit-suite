@@ -321,6 +321,20 @@ html[data-dsk-spin="pulse"] [data-row-key^="session:"] svg[data-state="ongoing"]
 @media (prefers-reduced-motion:reduce){.${NS}-capsule,.${NS}-capsule-glyph>svg,.${NS}-caret>svg,.${NS}-titlebar-sess-caret,.${NS}-tabbar-glider{transition:none;}.${NS}-capsule-spinner,.${NS}-row-spin,.${NS}-titlebar-spin,.${NS}-tabbar-tab-spin,.${NS}-tabbar-group-spin,.${NS}-set-spin-preview,.${NS}-spin-track{animation:none;}}
 /* 标题栏组合：📁 工作区名 /（会话名由宿主画，我们只补触发器与分隔符） */
 .${NS}-titlebar{display:inline-flex;align-items:center;gap:6px;min-width:0;}
+/* 清轨（隐藏侧栏轨道）时标题栏的落地位置。
+ * 只在 mac 桌面版生效：那里标题栏第一行（工作区/会话名）要跨越红绿灯所在的窗口 chrome 带，
+ * 宿主给的 padding 不够，会压住红绿灯（左）与右上角图标组（右，隐藏滚动条后右 padding 归零）。
+ * - [data-sidebar-collapsed] 挂在宿主 frame 元素上（data-platform 在其祖先 html 上），这里用宿主同款净空变量：
+ *   --dsh-frame-leading-clearance（mac 收起 160 / 全屏 84 / 抽屉兜底），减去面板自身 20px 左 padding，
+ *   正好把工作区名顶到「宿主展开/新建按钮之后」，与宿主会话标题同一基线，不再压红绿灯。
+ *   宿主本身也是这么算的（.titleRow 用 max(0, clearance - 20px)），所以两侧天然对齐。
+ *   右留 24px 兜住收起滚动条后归零的右内距，防右上头像/图标组贴边被裁。
+ * - 只在 darwin 生效：Windows 桌面/web 面板级收起本来就不在红绿灯下，保持原样不动。 */
+html[data-platform="darwin"] [data-sidebar-collapsed] .${NS}-titlebar{padding-inline-start:max(0px,calc(var(--dsh-frame-leading-clearance,0px) - 20px));padding-inline-end:24px;}
+/* 我们的标题栏已经占据了宿主头部左列（grid-area:1/1）并顶到 seat 之后，
+ * 宿主 .titleRow 若再加一次 clearance 净空就会把会话名顶到很右边（工作区与会话名之间出现大空隙）。
+ * 因此在我们标题栏存在时，把宿主标题行的净空归零，让「工作区 / 会话名」紧挨着排。 */
+html[data-platform="darwin"] [data-sidebar-collapsed] header:has(.${NS}-titlebar) [class*="_titleRow"]{padding-inline-start:0!important;}
 .${NS}-titlebar-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border:0;border-radius:var(--dsw-radius-sm,8px);background:transparent;color:var(--dsw-alias-label-tertiary,#9b9ba3);cursor:pointer;padding:0;}
 .${NS}-titlebar-icon:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.16));color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-titlebar-icon:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#5b8cff));outline-offset:-2px;}
@@ -641,15 +655,18 @@ html:root nav[data-cx-turnrail="dark"] button[class*="_mark"]:before{background:
    浮块坐标不写死：railFreePosition() 读宿主会话标题的 rect，让按钮垂直与标题中线对齐、
    水平左右留白相等；crumb 不在（空白态）时才用这里 8px 的兜底值。 */
 .${NS}-rail-btn[data-free="1"]{position:fixed;left:8px;top:8px;z-index:80;}
-/* 工作区按钮原本 margin-left:-8px 抵消自身 padding；前面多了按钮时撤掉，免得两个按钮贴一起。 */
-html.${NS}-rail-on .${NS}-titlebar-ws{margin-left:0;}
+/* 工作区按钮原本 margin-left:-8px 抵消自身 padding；前面多了按钮时撤掉，免得两个按钮贴一起。
+   仅非 mac：mac 收起态标题栏已在窗口 chrome 带之后（见上方 clearance 规则），启动按钮由宿主 seat 提供，
+   前面不再有自建按钮，保留 -8px 让图标与宿主会话标题同基线。 */
+html:not([data-platform="darwin"]).${NS}-rail-on .${NS}-titlebar-ws{margin-left:0;}
+html[data-platform="darwin"].${NS}-rail-on .${NS}-titlebar-ws{margin-left:-8px;}
 /* 收起态整组左移：宿主 crumb padding:4px 8px + titleCluster gap:10px ≈18px，
    再叠加上面撤掉的 8px 负 margin ≈26px 空白。按截图实测（DPR=2）逐轮收敛：
    竖线→内容原本 53 设备像素；左移 20px 后剩 13（6.5 CSS px），但按钮↔📁 有 24，
    两侧不对称；回调到 14px 后左侧 ≈25 设备像素，与右侧 24 对称（各 ≈12 CSS px）。
    负 margin 加在第一个 flex item 上带动整组，不改按钮与 📁 的相对间距；
-   data-free=1 的 fixed 浮块不适用。 */
-html.${NS}-rail-on .${NS}-rail-btn[data-free="0"]{margin-left:-14px;}
+   data-free=1 的 fixed 浮块不适用。仅非 mac：mac 收起态该按钮要么被宿主 seat 取代、要么由 clearance 规则定位，不能再左移。 */
+html:not([data-platform="darwin"]).${NS}-rail-on .${NS}-rail-btn[data-free="0"]{margin-left:-14px;}
 /* 收起态悬浮浮层：悬浮展开按钮时贴左缘弹出「工作区 / 会话」列表，鼠标可移入点选。
    纯 DOM 节点（按钮本身不占 slot），portal 到 body，position:fixed 由 railFlyPosition() 定位。 */
 .${NS}-rail-flyout{position:fixed;z-index:1090;display:none;flex-direction:column;width:260px;max-height:min(70vh,520px);padding:6px;overflow:auto;border-radius:12px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));background:var(--dsw-specific-menu,var(--dsw-alias-bg-base,Canvas));backdrop-filter:var(--dsw-menu-backdrop-filter,blur(18px));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,blur(18px));color:var(--dsw-alias-label-primary,CanvasText);box-shadow:var(--dsw-elevation-prominent,0 12px 32px rgba(0,0,0,.28));}

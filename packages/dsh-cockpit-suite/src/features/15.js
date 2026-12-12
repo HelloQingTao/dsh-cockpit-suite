@@ -235,15 +235,22 @@
       if (el.style.maxHeight !== maxPx) el.style.maxHeight = maxPx;
     }
 
+    // 收起态悬浮唤出：mac 桌面版默认关闭（宿主 seat 的展开按钮已够用，不再硬塞第二个入口）；
+    // 其它平台沿用旧默认（常开）。用户可在设置里手动打开，绝不强制出现。
+    function railFlyoutDefault() {
+      return document.documentElement.dataset.platform === 'darwin' ? false : true;
+    }
+
     function railFlyOpen(state) {
       if (!state || railState !== state) return;
       if (!readBoolPref(PREF_KEYS.railNav, true)) return;
-      /* 收起态悬浮唤出常开（开关已移除） */
+      // 悬浮唤出是独立开关；mac 默认关（见 railFlyoutDefault）。
+      if (!readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault())) return;
       const zeroOn = readBoolPref(PREF_KEYS.railZero, false);
       if (zeroOn) {
-        // 清轨开启：只有兜底按钮可见时才能悬停唤出。
+        // 清轨开启：兜底按钮可见、或已把唤出绑到宿主收起图标时，才允许悬停唤出。
         const btn = state.btn;
-        if (!btn || btn.style.display === 'none') return;
+        if ((!btn || btn.style.display === 'none') && !state.hostEl) return;
       } else if (!state.hostEl) {
         // 清轨关闭：必须已经绑定到宿主自带的收起图标。
         return;
@@ -270,7 +277,7 @@
     function railFlyHover(inside) {
       const state = railState;
       if (!state) return;
-      if (!readBoolPref(PREF_KEYS.railNav, true)) {
+      if (!readBoolPref(PREF_KEYS.railNav, true) || !readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault())) {
         railFlyClose(state);
         return;
       }
@@ -349,17 +356,20 @@
       const narrowOn = readBoolPref(PREF_KEYS.railNarrow, true);
       const narrowPct = clampNum(readPref(PREF_KEYS.railNarrowPct, 67), 40, 100, 67);
       const railGapPx = clampNum(readPref(PREF_KEYS.railGap, 9), 2, 24, 9);
-      const flyOn = master;
+      const flyOn = master && readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault());
+      const isDarwin = document.documentElement.dataset.platform === 'darwin';
+      const hostToggle = document.querySelector('[data-sidebar-toggle]');
       // 旧包或 qol 汉堡在场 → 隐藏兜底按钮，避免出现两个展开入口。
       // 「清轨」关闭时兜底按钮也不显示（轨道还在，宿主自带图标可用）。
-      const show = !!el && !legacy && !qol && zeroOn;
+      // mac 收起态：宿主 seat 已提供 [data-sidebar-toggle] 时就复用它，不再自建，彻底消除「两个展开入口」。
+      const show = !!el && !legacy && !qol && zeroOn && !(isDarwin && !!hostToggle);
       railMountButton(btn);
       // 没有可用的收起态/悬浮入口时把浮层收起来。
       if (!el || legacy || !flyOn) railFlyClose(railState);
       // 既不清轨、也没真正收窄（未开或选了标准 100%）→ 把之前写过的 grid 还原；
-      // 清轨关闭时把悬停唤出绑到宿主自带收起图标。
+      // 清轨关闭时把悬停唤出绑到宿主自带收起图标；mac 清轨开但复用了宿主 toggle 时也要绑上（此时无自建按钮）。
       if (!zeroOn && (!narrowOn || narrowPct >= 100)) railRestoreGrid(railState);
-      railBindHostToggle(railState, !zeroOn && flyOn && !!el && !legacy);
+      railBindHostToggle(railState, !!el && !legacy && flyOn && (!zeroOn || (isDarwin && !!hostToggle)));
       const display = show ? '' : 'none';
       if (btn.style.display !== display) btn.style.display = display;
       const on = show ? '1' : '0';
@@ -512,7 +522,7 @@
         const master = readBoolPref(PREF_KEYS.railNav, true);
         const narrowOn = readBoolPref(PREF_KEYS.railNarrow, true);
         const zeroOn = readBoolPref(PREF_KEYS.railZero, false);
-        const flyOn = master;
+        const flyOn = master && readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault());
         const needRail = zeroOn || flyOn;
         if (narrowOn || needRail) {
           railStart(ctx, sources);
@@ -520,7 +530,7 @@
           if (railState) railPatchFrame();
         } else railStop();
         // 浮层开关关掉 → 立即收起已弹出的浮层（清轨本身不受影响）。
-        /* 悬浮唤出常开，无需按开关收起 */
+        if (!flyOn) railFlyClose(railState);
       };
       sync();
       prefListeners.add(sync);
