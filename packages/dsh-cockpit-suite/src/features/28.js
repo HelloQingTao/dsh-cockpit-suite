@@ -862,6 +862,21 @@
         const cWhite = (HDR_LIGHT_L + 0.05) / (bgL + 0.05);
         const cDark = (bgL + 0.05) / (HDR_DARK_L + 0.05);
         const dark = forceWhite ? false : (cDark > cWhite * 1.15);
+        // 右栏「视图底衬」生效时，按钮实际压在衬底（浅 .5 白 / 深 .5 暗）上，而不是裸壁纸——
+        // 继续按裸壁纸判极性会给白墨，压在近白衬底上就隐形（用户 2026-12-12 报按钮看不见）。
+        // 对衬底起作用的面板内按钮强制按衬底极性上墨：浅衬底→深墨，深衬底→浅墨。
+        try {
+          const rp = b.closest('[data-sidebar-right-panel]');
+          if (rp) {
+            const rMode = rp.getAttribute('data-sidebar-right-panel') || '';
+            const rBacking = readPref(PREF_KEYS.rightbarBacking, 'fullscreen');
+            if (rBacking === 'always' || (rBacking === 'fullscreen' && rMode === 'fullscreen')) {
+              const darkBacking = !!(typeof document !== 'undefined' && document.body && document.body.hasAttribute('data-ds-dark-theme'));
+              b.setAttribute('data-hdr-fg', darkBacking ? 'light' : 'dark');
+              return;
+            }
+          }
+        } catch (e) { /* ignore */ }
         b.setAttribute('data-hdr-fg', dark ? 'dark' : 'light');
       });
     }
@@ -1470,7 +1485,14 @@
       // 面板自己已经有衬底 → 用静态 token 即可
       const mode = panel.getAttribute('data-sidebar-right-panel') || '';
       const backing = readPref(PREF_KEYS.rightbarBacking, 'fullscreen');
-      if (backing === 'always' || (backing === 'fullscreen' && mode === 'fullscreen')) { clearRightbarContrast(panel); return; }
+      if (backing === 'always' || (backing === 'fullscreen' && mode === 'fullscreen')) {
+        clearRightbarContrast(panel);
+        // 衬底生效：面板文案交给衬底即可；但按钮墨色必须按衬底极性补一道，
+        // 否则 refreshHeaderColors 采裸壁纸给的白墨会残留在衬底上→按钮隐形（2026-12-12）。
+        const backingDark = !!(typeof document !== 'undefined' && document.body && document.body.hasAttribute('data-ds-dark-theme'));
+        stampRightbarHeaderInk(panel, backingDark);
+        return;
+      }
       // 采「实际绘制的那张壁纸」（提亮缓存版/原图），避免再套一层假提亮把暗壁纸误判成亮底。
       const url = lastBgImageUrl() || readPref(PREF_KEYS.themeBgImage, '');
       if (!url) {
@@ -2246,8 +2268,11 @@
       const rbBacking = readPref(PREF_KEYS.rightbarBacking, 'fullscreen');
       if (rbBacking === 'fullscreen' || rbBacking === 'always') {
         const rbAttr = rbBacking === 'always' ? '[data-sidebar-right-panel]' : '[data-sidebar-right-panel="fullscreen"]';
-        css += `html:root ${rbAttr} [class*="tabHost" i]{background-color:rgba(255,255,255,.5)!important;backdrop-filter:blur(10px) saturate(160%)!important;-webkit-backdrop-filter:blur(10px) saturate(160%)!important;}`;
-        css += `html:root body[data-ds-dark-theme] ${rbAttr} [class*="tabHost" i]{background-color:rgba(40,42,52,.5)!important;}`;
+        // 只给「容器」铺一层（_tabHost_ / _emptyTabHost_）。绝不能用 [class*="tabHost" i]——它是子串匹配，
+        // 会连 _tabHost_ 里的 tabHostHeader / tabHostBody 两个子层一起命中，.5 白叠 .5 白 ≈75% 白，
+        // 就是「右栏全屏底色太白」的根因（2026-12-12 排查）。子层靠上面的 transparent!important 清成透明即可。
+        css += `html:root ${rbAttr} [class*="_tabHost_"],html:root ${rbAttr} [class*="_emptyTabHost_"]{background-color:rgba(255,255,255,.5)!important;backdrop-filter:blur(10px) saturate(160%)!important;-webkit-backdrop-filter:blur(10px) saturate(160%)!important;}`;
+        css += `html:root body[data-ds-dark-theme] ${rbAttr} [class*="_tabHost_"],html:root body[data-ds-dark-theme] ${rbAttr} [class*="_emptyTabHost_"]{background-color:rgba(40,42,52,.5)!important;}`;
       }
       // 右栏文案守卫（applyRightbarContrast 打 data-cx-rb）：深壁纸上把右栏文字翻浅，
       // 并把代码块换成深色玻璃 + 浅色 shiki 色板（保留语法高亮，不把整块刷白）。
