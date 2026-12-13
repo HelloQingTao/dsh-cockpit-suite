@@ -4,6 +4,6 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "build": "node packages/dsh-cockpit-core/build.mjs && node packages/dsh-cockpit-suite/build.mjs"
+    "build": "node packages/dsh-cockpit-core/build.mjs && node packages/dsh-cockpit-nav/build.mjs && node packages/dsh-cockpit-composer/build.mjs && node packages/dsh-cockpit-rail/build.mjs && node packages/dsh-cockpit-theme/build.mjs && node packages/dsh-cockpit-search/build.mjs && node packages/dsh-cockpit-autoresume/build.mjs && node packages/dsh-cockpit-suite/build.mjs"
   }
 }

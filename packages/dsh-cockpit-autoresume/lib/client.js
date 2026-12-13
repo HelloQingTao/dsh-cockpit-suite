@@ -7,14 +7,12 @@ window.__ModuleLoader__.load({
     function bindCore(core) {
       ({ h, NS, t, useState, useEffect, lsGetItem, lsSetItem, unwrapRemote, TYPERT_REMOTE } = core || {});
     }
-
     const unwrap = (r) =>
       typeof unwrapRemote === 'function'
         ? unwrapRemote(r)
         : r && typeof r === 'object' && 'ok' in r && 'value' in r
         ? r.value
         : r;
-
     const pageTitle = () => {
       try {
         return String(navigator.language || '').toLowerCase().startsWith('zh') ? '自动继续' : 'Auto-resume';
@@ -22,7 +20,6 @@ window.__ModuleLoader__.load({
         return 'Auto-resume';
       }
     };
-
     // ---------- 行组件（自包含，仅依赖 cockpitCore 的 h/NS/t） ----------
     function Switch({ checked, onChange, label, disabled }) {
       return h('button', {
@@ -36,7 +33,6 @@ window.__ModuleLoader__.load({
         },
       });
     }
-
     function ArNumRow({ titleKey, descKey, value, min, max, unitKey, onCommit, disabled }) {
       const [text, setText] = useState(String(value));
       const [bad, setBad] = useState(false);
@@ -56,15 +52,11 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { className: `${NS}-set-row ${NS}-set-row-child` },
-        h(
-          'div',
-          null,
+        h('div', null,
           h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
           h('div', { className: `${NS}-set-row-desc` }, bad ? `${t('ar.badNum')} ${min}–${max}` : t(descKey)),
         ),
-        h(
-          'div',
-          { style: { display: 'flex', alignItems: 'center', gap: 6, flex: 'none' } },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flex: 'none' } },
           h('input', {
             className: `${NS}-ar-num`,
             type: 'number',
@@ -74,23 +66,14 @@ window.__ModuleLoader__.load({
             disabled,
             value: text,
             'aria-label': t(titleKey),
-            onChange: (e) => {
-              setText(e.target.value);
-              setBad(false);
-            },
+            onChange: (e) => { setText(e.target.value); setBad(false); },
             onBlur: commit,
-            onKeyDown: (e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                e.target.blur();
-              }
-            },
+            onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
           }),
           h('span', { className: `${NS}-ar-unit` }, t(unitKey)),
         ),
       );
     }
-
     function ArSwitchRow({ titleKey, descKey, checked, onToggle, descClamp }) {
       return h(
         'div',
@@ -108,7 +91,6 @@ window.__ModuleLoader__.load({
         h(Switch, { checked, label: t(titleKey), onChange: onToggle }),
       );
     }
-
     // ---------- 自动继续设置区块（与聚合包内完全一致的逻辑，配置走宿主 RPC） ----------
     function AutoResumeSection({ face }) {
       const AR_CONF_KEY = `${NS}:autoResumeConfig`;
@@ -296,7 +278,6 @@ window.__ModuleLoader__.load({
       }
       return rows;
     }
-
     function AutoResumePage({ getFace }) {
       const [face, setFace] = useState(() => (typeof getFace === 'function' ? getFace() : null));
       useEffect(() => {
@@ -317,7 +298,6 @@ window.__ModuleLoader__.load({
         h(AutoResumeSection, { face }),
       );
     }
-
     function registerPage(ctx) {
       // 聚合包（dsh-cockpit）已提供完整设置页时，本独立包只保持宿主能力、不重复挂设置页。
       try {
@@ -364,7 +344,6 @@ window.__ModuleLoader__.load({
         console.warn('[dsh-cockpit-autoresume] register settings.section failed:', e && e.message ? e.message : e);
       }
     }
-
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -394,6 +373,5 @@ window.__ModuleLoader__.load({
           }
         }
       },
-    };
-  },
+    };  },
 });

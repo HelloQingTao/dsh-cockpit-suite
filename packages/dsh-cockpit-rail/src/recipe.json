@@ -1,0 +1,138 @@
+{
+  "pkg": "dsh-cockpit-rail",
+  "parts": [
+    {
+      "local": 0
+    },
+    {
+      "local": 1
+    },
+    {
+      "local": 2
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 163,
+      "name": "clampNum"
+    },
+    {
+      "shard": "feat/32.js",
+      "index": 1,
+      "name": "basename"
+    },
+    {
+      "shard": "feat/20.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "local": 3
+    },
+    {
+      "shard": "feat/14.js",
+      "index": 1,
+      "name": "railState"
+    },
+    {
+      "shard": "feat/14.js",
+      "index": 3,
+      "name": "railLegacyPresent"
+    },
+    {
+      "local": 4
+    },
+    {
+      "shard": "feat/14.js",
+      "index": 6,
+      "name": "railExpandSidebar"
+    },
+    {
+      "shard": "feat/14.js",
+      "index": 7,
+      "name": "railEnsureButton"
+    },
+    {
+      "shard": "feat/14.js",
+      "index": 8,
+      "name": null
+    },
+    {
+      "local": 5
+    },
+    {
+      "local": 6
+    },
+    {
+      "local": 7
+    },
+    {
+      "shard": "feat/15.js",
+      "index": 1,
+      "name": "railFlyEmpty"
+    },
+    {
+      "local": 8
+    },
+    {
+      "local": 9
+    },
+    {
+      "local": 10
+    },
+    {
+      "shard": "feat/15.js",
+      "index": 6,
+      "name": "railFlyEnsure"
+    },
+    {
+      "local": 11
+    },
+    {
+      "local": 12
+    },
+    {
+      "shard": "feat/15.js",
+      "index": 10,
+      "name": "railFlyClose"
+    },
+    {
+      "local": 13
+    },
+    {
+      "local": 14
+    },
+    {
+      "local": 15
+    },
+    {
+      "local": 16
+    },
+    {
+      "local": 17
+    },
+    {
+      "local": 18
+    },
+    {
+      "local": 19
+    },
+    {
+      "local": 20
+    },
+    {
+      "local": 21
+    },
+    {
+      "local": 22
+    },
+    {
+      "local": 23
+    },
+    {
+      "local": 24
+    },
+    {
+      "local": 25
+    }
+  ]
+}

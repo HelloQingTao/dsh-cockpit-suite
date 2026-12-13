@@ -80,11 +80,28 @@ const footer = `
                   const remote = rctx && rctx.remote;
                   if (!remote || typeof remote.$mount !== 'function') return;
                   let dispose = null;
+                  // 与元包同一条降级链：宿主没重启时缺新增 RPC，全量 $mount 会 validateContribution
+                  // 失败 → 整条插件不激活。按缺失能力逐级剔除，保证 core 的状态同步照常起来。
                   try {
                     dispose = await remote.$mount(TYPERT_REMOTE);
                   } catch (e) {
-                    console.warn(LOG, 'core remote mount failed, state sync skipped:', e?.message ?? e);
-                    return;
+                    console.warn(LOG, 'core remote mount failed, try without gallery RPC:', e?.message ?? e);
+                    try {
+                      dispose = await remote.$mount(TYPERT_REMOTE_NO_GALLERY);
+                    } catch (e1) {
+                      console.warn(LOG, 'core remote mount without gallery failed, also drop reorder RPC:', e1?.message ?? e1);
+                      try {
+                        dispose = await remote.$mount(TYPERT_REMOTE_NO_GALLERY_NO_REORDER);
+                      } catch (e2) {
+                        console.warn(LOG, 'core remote mount still failed, fallback to minimal:', e2?.message ?? e2);
+                        try {
+                          dispose = await remote.$mount(TYPERT_REMOTE_NO_GALLERY_MIN);
+                        } catch (e3) {
+                          console.warn(LOG, 'core remote mount failed, state sync skipped:', e3?.message ?? e3);
+                          return;
+                        }
+                      }
+                    }
                   }
                   if (dispose && typeof ctx.effect === 'function') {
                     try { ctx.effect(() => () => { void dispose(); }, 'dsh-cockpit-core remote'); } catch (_) { /* ignore */ }

@@ -7,7 +7,6 @@ window.__ModuleLoader__.load({
       openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
       timeLabel, relativeTime, subscribePref;
     let RAIL = null;
-
     function bindCore(core) {
       ({
         NS, LOG, PREF_KEYS, t, h, useState, useEffect, readPref, readBoolPref, writePref, readService,
@@ -34,8 +33,6 @@ window.__ModuleLoader__.load({
         iconSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke-width="1" aria-hidden="true"><path d="M13.5 1.5h-11c-.55 0-1 .45-1 1v11c0 .55.45 1 1 1h11c.55 0 1-.45 1-1v-11c0-.55-.45-1-1-1Z" stroke="currentColor"></path><path d="M5.5 1.5v13" stroke="currentColor"></path></svg>',
       };
     }
-
-    // ---------- 内联小函数（自用，不进 core） ----------
     function clampNum(v, min, max, fallback) {
       const n = Number(v);
       return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
@@ -45,6 +42,9 @@ window.__ModuleLoader__.load({
       const parts = path.split('/');
       return parts[parts.length - 1] || path;
     }
+    // ---------- 1. 工作区切换（conversation.header.leading） ----------
+
+    // 宿主 workspaceDisplayTitle：默认工作区在 UI 上显示本地化名，不显示 default-workspace
     function workspaceTitle(w) {
       const raw = (w.title && w.title.trim()) || basename(w.path) || '';
       return raw === 'default-workspace' ? t('workspace.default') : raw || t('workspace.default');
@@ -54,10 +54,7 @@ window.__ModuleLoader__.load({
       const hit = (data.workspaces ?? []).find((w) => Array.isArray(w.sessionIds) && w.sessionIds.includes(sessionId));
       return hit ? hit.id : null;
     }
-
-    // ---------- 清轨（DOM 级，搬自 features/14 + 15 的纯 DOM 部分） ----------
     let railState = null;
-
     function railLegacyPresent() {
       if (window[RAIL.legacySentinel]) return true;
       if (document.getElementById(RAIL.legacyBtnId)) return true;
@@ -81,8 +78,12 @@ window.__ModuleLoader__.load({
       return false;
     }
     function railEnsureButton() {
+      // HMR 后 DOM 里的旧按钮带着旧闭包的监听（hover 会调到已废弃的 railState），
+      // 一律拆掉重建，保证监听绑在本实例上。
       const stale = document.getElementById(RAIL.btnId);
-      if (stale) { try { stale.remove(); } catch (_) { /* ignore */ } }
+      if (stale) {
+        try { stale.remove(); } catch (_) { /* ignore */ }
+      }
       const btn = document.createElement('button');
       btn.id = RAIL.btnId;
       btn.className = `${NS}-rail-btn`;
@@ -92,17 +93,26 @@ window.__ModuleLoader__.load({
       btn.innerHTML = RAIL.iconSvg;
       btn.style.display = 'none';
       btn.addEventListener('click', () => {
-        try { railExpandSidebar(); } catch (e) { console.warn(LOG, 'rail: expand failed:', e?.message ?? e); }
+        try {
+          railExpandSidebar();
+        } catch (e) {
+          console.warn(LOG, 'rail: expand failed:', e?.message ?? e);
+        }
       });
       document.body.appendChild(btn);
       return btn;
     }
+    // 主标题栏不在（关掉「标题栏导航」/ 空白态）时，按钮只能当 fixed 浮块。
+    // 死坐标会「偏上 + 左宽右窄」：只读宿主会话标题 crumb 的 rect，
+    //   · 垂直：按钮中线与 crumb 中线对齐（crumb padding:4px 8px，中线天然重合）
+    //   · 水平：left = (文字左缘 - 按钮宽) / 2 → 左留白 == 右留白
+    // 不写宿主样式、不改宿主 DOM，只写按钮自己的 style（值变了才写，observer 幂等）。
     function railFreePosition() {
       const crumb = document.querySelector('header[data-window-drag] [class*="crumbCurrent"]');
       const r = crumb && crumb.getBoundingClientRect();
       if (!r || (!r.width && !r.height)) return null;
       const btnW = 20;
-      const padLeft = parseFloat(window.getComputedStyle(crumb).paddingLeft) || 8;
+      const padLeft = parseFloat(window.getComputedStyle(crumb).paddingLeft) || 8; // 实读 crumb 左内距
       const textLeft = r.left + padLeft;
       return {
         left: Math.max(4, Math.round((textLeft - btnW) / 2)),
@@ -121,7 +131,6 @@ window.__ModuleLoader__.load({
       if (btn.style.left !== l) btn.style.left = l;
       if (btn.style.top !== tt) btn.style.top = tt;
     }
-
     // ---------- 够用版浮层数据（只用 core 公开 API + 官方 store 快照） ----------
     function railSources(ctx) {
       const sources = {};
@@ -176,7 +185,6 @@ window.__ModuleLoader__.load({
         });
       return { wsItems, rows, currentWsId };
     }
-
     function railFlyEmpty(doc) {
       const el = doc.createElement('div');
       el.className = `${NS}-rail-flyout-empty`;
@@ -281,13 +289,17 @@ window.__ModuleLoader__.load({
     }
     function railFlyEnsure(state) {
       let el = document.getElementById(RAIL.flyId);
-      if (el) { state.flyEl = el; return el; }
+      if (el) {
+        state.flyEl = el;
+        return el;
+      }
       el = document.createElement('div');
       el.id = RAIL.flyId;
       el.className = `${NS}-rail-flyout`;
       el.dataset.on = '0';
       el.setAttribute('role', 'dialog');
       el.setAttribute('aria-label', t('rail.flyout.workspaces'));
+      // 移进浮层算「仍在安全区」：清掉收起定时器，鼠标可以顺畅点选。
       el.addEventListener('mouseenter', () => railFlyHover(true));
       el.addEventListener('mouseleave', () => railFlyHover(false));
       document.body.appendChild(el);
@@ -535,7 +547,6 @@ window.__ModuleLoader__.load({
       if (typeof subscribePref === 'function') subscribePref(sync);
       try { ctx.effect(() => () => railStop(), 'dsh-cockpit-rail: collapsed rail'); } catch (_) { /* ignore */ }
     }
-
     // ---------- 设置页 section（rail 三个开关 + 宽度/间距，纯自绘） ----------
     function Switch({ checked, onChange, label }) {
       return h('button', {
@@ -604,7 +615,6 @@ window.__ModuleLoader__.load({
         }),
       );
     }
-
     function register(ctx) {
       // 聚合包在场（dsh-cockpit 元包已装）→ 清轨/浮层/设置页都由元包提供，本包让位，避免重复挂载。
       try { if (ctx && typeof ctx.get === 'function' && ctx.get('cockpitExtensions')) return; }
@@ -626,7 +636,6 @@ window.__ModuleLoader__.load({
         console.warn('[dsh-cockpit-rail] register settings.section failed:', e && e.message ? e.message : e);
       }
     }
-
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -648,6 +657,5 @@ window.__ModuleLoader__.load({
           catch (_) { /* ignore */ }
         }
       },
-    };
-  },
+    };  },
 });

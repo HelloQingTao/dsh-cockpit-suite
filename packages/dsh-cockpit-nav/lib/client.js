@@ -65,7 +65,6 @@ window.__ModuleLoader__.load({
       { id: 'neutral-bluish', css: 'var(--dsw-static-neutral-bluish-400)', hex: '#adb2b8', labelKey: 'tint.color.slate' },
       { id: 'neutral',        css: 'var(--dsw-static-neutral-400)',        hex: '#a2a4a6', labelKey: 'tint.color.gray' },
     ];
-
     const HEX_RE = /^#[0-9a-fA-F]{6}$/;
     function normalizeHex(value) {
       if (typeof value !== 'string') return null;
@@ -74,7 +73,6 @@ window.__ModuleLoader__.load({
       if (/^#[0-9a-f]{3}$/.test(v)) v = `#${v[1]}${v[1]}${v[2]}${v[2]}${v[3]}${v[3]}`;
       return HEX_RE.test(v) ? v : null;
     }
-    /** 色号表里的值 → CSS 颜色：预设 id → 宿主色阶变量；自定义 #RRGGBB → 原样；脏值 → null。 */
     function tintCss(value) {
       if (!value) return null;
       if (typeof value === 'string' && value.startsWith('#')) return normalizeHex(value);
@@ -91,7 +89,6 @@ window.__ModuleLoader__.load({
       const raw = readPref(PREF_KEYS.tintMap, {});
       return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
     }
-    /** 只写 sessionId → 色号/hex 映射，key 用 id 绝不用标题（重命名/多会话同名都不串）。 */
     function setSessionTint(sessionId, value) {
       if (!sessionId) return;
       const next = { ...readTintMap() };
@@ -176,7 +173,6 @@ window.__ModuleLoader__.load({
     }
     // 设置变更（色号/总开关/浓度/玻璃）即时重铺。
     subPref(syncSidebarTint);
-    /** 监听宿主侧栏行增删与选中变化，120ms 去抖后重新铺色；挂载点与 installMirrorRowSync 同处。 */
     function installSidebarTintSync() {
       if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return () => {};
       let timer = null;
@@ -218,12 +214,18 @@ window.__ModuleLoader__.load({
     //    capsuleContentRight() 取的正是右手柄 rect.left - 24，绝不能 display:none
     const CONTENT_ALIGN_STYLE_ID = `${NS}-content-align`;
     const CONTENT_ALIGN_SCOPE = '[data-conversation-content][data-conversation-region="chat"]';
-    const CONTENT_ALIGN_SIDE_INSET = 32; // 宿主 .EvIC1a_scroll 左右内距，列左缘 = 32
-    const CONTENT_ALIGN_SCROLL_GUTTER = CONTENT_ALIGN_SIDE_INSET * 2; // 64：列容器左右内距合计
-    const CONTENT_ALIGN_NAV_BAND = 40; // 宿主轮次导航条 .eGxaPq_frame 占会话区右侧 12–40px
-    const CONTENT_ALIGN_NAV_BREATH = 16; // 呼吸间距：模糊间距按小幅增量取，实机目测后再微调
-    const CONTENT_ALIGN_RIGHT_SAFE = CONTENT_ALIGN_NAV_BAND + CONTENT_ALIGN_NAV_BREATH; // 56：胶囊未展开时让出的右侧专用带
-    const CONTENT_ALIGN_NAV_SELECTOR = 'nav[class*="_frame"]'; // 宿主 CSS Modules 类名带哈希，只认稳定后缀
+    const CONTENT_ALIGN_SIDE_INSET = 32;
+ // 宿主 .EvIC1a_scroll 左右内距，列左缘 = 32
+    const CONTENT_ALIGN_SCROLL_GUTTER = CONTENT_ALIGN_SIDE_INSET * 2;
+ // 64：列容器左右内距合计
+    const CONTENT_ALIGN_NAV_BAND = 40;
+ // 宿主轮次导航条 .eGxaPq_frame 占会话区右侧 12–40px
+    const CONTENT_ALIGN_NAV_BREATH = 16;
+ // 呼吸间距：模糊间距按小幅增量取，实机目测后再微调
+    const CONTENT_ALIGN_RIGHT_SAFE = CONTENT_ALIGN_NAV_BAND + CONTENT_ALIGN_NAV_BREATH;
+ // 56：胶囊未展开时让出的右侧专用带
+    const CONTENT_ALIGN_NAV_SELECTOR = 'nav[class*="_frame"]';
+ // 宿主 CSS Modules 类名带哈希，只认稳定后缀
     // 实机反馈修订（2026-11-11）：宿主 [data-conversation-scroll] .eGxaPq_slot{position:sticky}
     // 让 slot 宽度随我们注入的 padding-right 一起变窄，frame 的 right 因此跟着左移。
     // 推导（相对 scrollBody 左缘）：frame 左缘 = scrollW - pad - 12 - 28 = targetCw + 24，
@@ -231,22 +233,24 @@ window.__ModuleLoader__.load({
     // 所以光加大右缘留白永远不奏效，留白加多少、导航条就跟着左移多少。
     // 改法：把宿主 right 抵消并右移一截，让 frame 左缘退到 targetCw + 48，
     // 于是列右缘与导航条之间正好 16px 呼吸，frame 右边也只剩 12px、贴回窗口右缘。
-    const CONTENT_ALIGN_NAV_HOST_RIGHT = 12; // 宿主 .eGxaPq_frame 的 right 原值
-    const CONTENT_ALIGN_NAV_SHIFT = 24; // 右移量（也是呼吸的旋钮），实机目测后再微调
-    const CONTENT_ALIGN_MIN_COLUMN = 320; // 窗口太窄就回退，不把列算成负数
-    const CONTENT_ALIGN_DEBOUNCE_MS = 180; // hover 一闪而过的胶囊不触发收窄
+    const CONTENT_ALIGN_NAV_HOST_RIGHT = 12;
+ // 宿主 .eGxaPq_frame 的 right 原值
+    const CONTENT_ALIGN_NAV_SHIFT = 24;
+ // 右移量（也是呼吸的旋钮），实机目测后再微调
+    const CONTENT_ALIGN_MIN_COLUMN = 320;
+ // 窗口太窄就回退，不把列算成负数
+    const CONTENT_ALIGN_DEBOUNCE_MS = 180;
+ // hover 一闪而过的胶囊不触发收窄
 
     // 每个并排/主会话容器都有一份独立宽度：全局 querySelector 只量得到第一份，
     // 拿主会话的宽度去套镜像列必然错位，所以按容器逐个测量、逐条出规则。
     const CONTENT_ALIGN_ATTR = 'data-dsh-cockpit-align';
     let contentAlignSeq = 0;
     const contentAlignIds = new WeakMap();
-
     function contentAlignTargets() {
       if (typeof document === 'undefined') return [];
       return Array.prototype.slice.call(document.querySelectorAll(CONTENT_ALIGN_SCOPE));
     }
-
     function contentAlignSelector(contentEl) {
       let id = contentAlignIds.get(contentEl);
       if (!id) {
@@ -259,13 +263,11 @@ window.__ModuleLoader__.load({
       }
       return `${CONTENT_ALIGN_SCOPE}[${CONTENT_ALIGN_ATTR}="${id}"]`;
     }
-
     function contentAlignClearAttrs() {
       if (typeof document === 'undefined') return;
       const marked = document.querySelectorAll(`[${CONTENT_ALIGN_ATTR}]`);
       for (const el of marked) el.removeAttribute(CONTENT_ALIGN_ATTR);
     }
-
     // 量真实布局：body 宽用于算右缘/列宽，scrollBody 宽用于算 padding-right。
     // scrollBody 是 width:auto 的块，clientWidth 只受 border-box 与滚动条影响、
     // 不随我们注入的 padding-right 变化，所以不会自激。
@@ -280,7 +282,6 @@ window.__ModuleLoader__.load({
       if (!(bodyW > 0) || !(scrollW > 0)) return null;
       return { bodyW, scrollW };
     }
-
     // 胶囊「占住了右侧空间」= 只有「固定展开」(pinned, data-pinned) 的面板才算。
     // 用户 2026-11-14 要求：悬浮临时展开时，下方正文列宽度不要动；只有固定显示才让列表占位收窄。
     // 悬浮/hover/自动展开都不写记忆、指针移出即恢复，若它们也触发收窄，会看到正文左右来回跳。
@@ -289,7 +290,6 @@ window.__ModuleLoader__.load({
     function contentAlignPanelOpen() {
       return false;
     }
-
     function contentAlignFallbackRules(sel) {
       const rightHandleLeft = CONTENT_ALIGN_SIDE_INSET + CAPSULE_HOST_HANDLE_INSET;
       return [
@@ -298,7 +298,6 @@ window.__ModuleLoader__.load({
         `${sel} [data-width-handle="left"]{right:auto;left:0;}`,
       ].join('\n');
     }
-
     function contentAlignRulesFor(contentEl) {
       const sel = contentAlignSelector(contentEl);
       const m = contentAlignMetricsFor(contentEl);
@@ -331,17 +330,14 @@ window.__ModuleLoader__.load({
         `${sel} ${CONTENT_ALIGN_NAV_SELECTOR}{display:block;right:${CONTENT_ALIGN_NAV_HOST_RIGHT - CONTENT_ALIGN_NAV_SHIFT}px;}`,
       ].join('\n');
     }
-
     function contentAlignRuleText() {
       if (readContentAlign() !== 'left') return '';
       return contentAlignTargets().map(contentAlignRulesFor).join('\n');
     }
-
     function contentAlignRuleText() {
       if (readContentAlign() !== 'left') { contentAlignClearAttrs(); return ''; }
       return contentAlignTargets().map(contentAlignRulesFor).join('\n');
     }
-
     let alignWatchRO = null;
     let alignWatchMO = null;
     let alignWatchTimer = null;
@@ -351,12 +347,10 @@ window.__ModuleLoader__.load({
     // 每个会话容器一份宽度观察器（主会话 + 每个并排镜像列）
     let alignScopeROs = [];
     let alignScopeEls = [];
-
     function contentAlignTargetsChanged(els) {
       return els.length !== alignScopeEls.length
         || els.some((el, i) => el !== alignScopeEls[i]);
     }
-
     function contentAlignSig() {
       const els = contentAlignTargets();
       const parts = els.map((el) => {
@@ -365,7 +359,6 @@ window.__ModuleLoader__.load({
       });
       return `${parts.join(';')}|${contentAlignPanelOpen() ? 1 : 0}`;
     }
-
     // 会话区容器（[data-conversation-content]）自身的宽度变化必须「即时」同步，不能走 180ms 防抖。
     // 收起/展开左侧栏时，宿主给 .frame 加 [data-animating]，对 grid-template-columns 做 300ms 过渡
     // （--ds-transition-duration-slow），会话区宽度逐帧变化。旧实现只监听了 documentElement / window.resize
@@ -386,7 +379,6 @@ window.__ModuleLoader__.load({
         alignScopeROs.push(ro);
       }
     }
-
     function scheduleContentAlignSync() {
       if (alignWatchTimer) clearTimeout(alignWatchTimer);
       alignWatchTimer = setTimeout(() => {
@@ -394,7 +386,6 @@ window.__ModuleLoader__.load({
         syncContentAlign();
       }, CONTENT_ALIGN_DEBOUNCE_MS);
     }
-
     function startContentAlignWatch() {
       if (alignWatchOn || typeof document === 'undefined') return;
       alignWatchOn = true;
@@ -426,7 +417,6 @@ window.__ModuleLoader__.load({
         alignWatchMO.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pinned'] });
       }
     }
-
     function stopContentAlignWatch() {
       if (!alignWatchOn) return;
       alignWatchOn = false;
@@ -441,7 +431,6 @@ window.__ModuleLoader__.load({
       }
       alignWatchImmediate = null;
     }
-
     function syncContentAlign() {
       if (typeof document === 'undefined') return;
       if (readContentAlign() === 'left') {
@@ -463,7 +452,6 @@ window.__ModuleLoader__.load({
       if (el.textContent !== css) el.textContent = css;
     }
     subPref(syncContentAlign);
-
     // ============ 设置页：导航开关（可独立安装时显示） ============
     function pageTitle() {
       return t('settings.nav') + ' · ' + (t('settings.navToggle.title') || 'Navigation');

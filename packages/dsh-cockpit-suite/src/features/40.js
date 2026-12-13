@@ -2126,16 +2126,16 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
         try {
           disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE);
         } catch (e) {
-          console.warn(LOG, 'remote full mount failed, try without reorderQueue (host needs restart?):', e?.message ?? e);
+          console.warn(LOG, 'remote full mount failed, try without gallery RPC (host needs restart?):', e?.message ?? e);
           try {
-            disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_REORDER);
+            disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_GALLERY);
           } catch (e1) {
-            console.warn(LOG, 'remote mount without reorder failed, also drop tab-menu RPC:', e1?.message ?? e1);
+            console.warn(LOG, 'remote mount without gallery failed, also drop reorder RPC:', e1?.message ?? e1);
             try {
-              disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_REORDER_NO_TABMENU);
+              disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_GALLERY_NO_REORDER);
             } catch (e2) {
-              console.warn(LOG, 'remote mount still failed, fallback to minimal (drop media too):', e2?.message ?? e2);
-              disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_REORDER_MIN);
+              console.warn(LOG, 'remote mount still failed, fallback to minimal (drop tab-menu + media too):', e2?.message ?? e2);
+              disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_GALLERY_MIN);
             }
           }
         }

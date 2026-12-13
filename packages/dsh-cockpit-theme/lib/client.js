@@ -83,8 +83,6 @@ window.__ModuleLoader__.load({
       }
       return true;
     };
-    // ══════════ theme 内联逻辑（features/01, 27, 28, 16, 17, 29.js 提取，够用版）══════════
-    // normalizeHex（features/01.js:16-23）——自定义主题色校验/归一化
     const HEX_RE = /^#[0-9a-fA-F]{6}$/;
     function normalizeHex(raw) {
       if (typeof raw !== 'string') return null;
@@ -93,10 +91,14 @@ window.__ModuleLoader__.load({
       if (/^#[0-9a-f]{3}$/.test(s)) s = '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
       return HEX_RE.test(s) ? s : null;
     }
-
-    // ── 主题色常量（features/27.js:7-66）────────────────────────────────────────────
+    // ---------- 主题色（走宿主官方 ThemeRuntime.overrideTokens 第三方层） ----------
+    // 0.2.2-rc.1 实测：overrideTokens(source, tokens) 的 token 值经 ui-layout presenter
+    // 逐条 body.style.setProperty，任意 token 名都接受；覆盖 --dsw-static-deepseek-* 静态
+    // 色阶后，所有引用点（link / info 按钮 / 气泡 / 侧栏高亮 / deep-diving，含
+    // color-mix(var(...)) 派生）自动级联，无需逐别名枚举。light/dark 双值由 presenter
+    // 按 colorScheme 挑选，深浅色切换自动重投影。
     const THEME_PRESETS = [
-      // 色环顺序：紫 → 官方蓝 → 青 → 青绿 → 橙 → 红 → 玫红 → 粉
+      // 色环顺序排列（相同色系相邻）：紫 → 官方蓝 → 青 → 青绿 → 橙 → 红 → 玫红 → 粉
       { id: 'violet',   light: '#7c3aed', dark: '#a78bfa', labelKey: 'theme.color.violet' },
       { id: 'official', light: '#4176e6', dark: '#7aaaff', labelKey: 'theme.color.official' },
       { id: 'cyan',     light: '#06b6d4', dark: '#22d3ee', labelKey: 'theme.color.cyan' },
@@ -105,7 +107,8 @@ window.__ModuleLoader__.load({
       { id: 'red',      light: '#ef4444', dark: '#f25a5a', labelKey: 'theme.color.red' },
       { id: 'rose',     light: '#f43f5e', dark: '#fb7185', labelKey: 'theme.color.rose' },
       { id: 'pink',     light: '#ec4899', dark: '#f472b6', labelKey: 'theme.color.pink' },
-      // 经典 Linux 发行版套餐：accent 之外还带标志性底色（bg），与主题色联动切换
+      // ── 经典 Linux 发行版套餐：accent 之外还带标志性底色（bg），点击时与主题色联动切换。
+      //    bg.light/dark 是壁纸层 background 值（多层品牌色晕 + 氛围底色），随深浅色自动切换。
       { id: 'ubuntu',   light: '#e95420', dark: '#f07b54', labelKey: 'theme.distro.ubuntu', distro: true,
         bg: { light: 'radial-gradient(1100px 700px at 12% 8%,rgba(233,84,32,.16),transparent 60%),radial-gradient(1000px 700px at 88% 88%,rgba(119,41,83,.13),transparent 62%),#faf6f3',
               dark: 'radial-gradient(1100px 700px at 12% 8%,rgba(233,84,32,.22),transparent 60%),radial-gradient(1000px 700px at 88% 88%,rgba(119,41,83,.35),transparent 62%),#1d0d15' } },
@@ -135,7 +138,7 @@ window.__ModuleLoader__.load({
       if (!value) return null;
       if (typeof value === 'string' && value.startsWith('#')) {
         const hex = normalizeHex(value);
-        return hex ? { light: hex, dark: hex } : null;
+        return hex ? { light: hex, dark: hex } : null; // 自定义色深浅同值：所见即所得
       }
       const hit = THEME_PRESETS.find((p) => p.id === value);
       return hit ? { light: hit.light, dark: hit.dark } : null;
@@ -146,13 +149,13 @@ window.__ModuleLoader__.load({
     };
     const themeMix = (c, pct, base) => `color-mix(in srgb, ${c} ${pct}%, ${base})`;
     const themeMixT = (c, pct) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
-
-    /** 主题色 → overrideTokens token 表。键必须 {light,dark} 成对（官方运行时校验）。 */
     function themeTokensFor(value) {
       const colors = themeColorsFor(value);
       if (!colors) return null;
       const { light: L, dark: D } = colors;
       return {
+        // 蓝色阶整体重定向：link / info 按钮 / business 状态 / 气泡 / 侧栏高亮 / deep-diving
+        // （含 label-deep-diving 的 color-mix(var(--dsw-static-deepseek-500)…) 派生）全部级联
         '--dsw-static-deepseek-500': { light: L, dark: L },
         '--dsw-static-deepseek-400': { light: D, dark: D },
         '--dsw-static-deepseek-450': { light: D, dark: D },
@@ -162,9 +165,13 @@ window.__ModuleLoader__.load({
         '--dsw-static-deepseek-50': { light: themeMix(L, 8, '#ffffff'), dark: themeMix(L, 8, '#ffffff') },
         '--dsw-static-deepseek-800': { light: themeMix(L, 30, '#283142'), dark: themeMix(L, 30, '#283142') },
         '--dsw-static-deepseek-900': { light: themeMix(L, 20, '#141a26'), dark: themeMix(L, 20, '#141a26') },
+        // 别名层兜底：这三处的蓝是写死 hex / 直接引 blue 系，不走 deepseek 静态变量
         '--dsw-alias-bg-document-selection': { light: themeMixT(L, 40), dark: themeMixT(D, 40) },
         '--dsw-alias-onboarding-accent': { light: L, dark: L },
         '--dsw-alias-brand-primary-new-colorprimary-new-color': { light: L, dark: D },
+        // 官方「accent 色」层（dsh web Settings→Theme，默认 violet）也在 overrideTokens 里把这批
+        // alias 写成具体色值（body inline 实测：business-primary=#a78bfa 等 11 条），压住了官方 CSS
+        // 的 var(--dsw-static-deepseek-*) 级联——必须同名覆盖成 var() 引用我们的静态阶，主色才全量联动。
         '--dsw-alias-brand-primary': { light: 'var(--dsw-static-deepseek-500)', dark: 'var(--dsw-static-deepseek-400)' },
         '--dsw-alias-button-primary-fill': { light: 'var(--dsw-static-deepseek-500)', dark: 'var(--dsw-static-deepseek-400)' },
         '--dsw-alias-button-primary-dimmed': { light: 'var(--dsw-static-deepseek-500)', dark: 'var(--dsw-static-deepseek-400)' },
@@ -178,16 +185,19 @@ window.__ModuleLoader__.load({
         '--dsw-focus-ring-color': { light: 'var(--dsw-static-deepseek-400)', dark: 'var(--dsw-static-deepseek-400)' },
       };
     }
-
-    // ── 主题色应用链（features/27.js:106-149 + 28.js:2380-2410，精简降级版）───────────
     const THEME_SOURCE = NS;
     const themeState = { service: null, disposer: null };
     const THEME_ALIAS_OVERRIDE_KEYS = new Set([
-      '--dsw-alias-brand-primary', '--dsw-alias-button-primary-fill',
-      '--dsw-alias-button-primary-dimmed', '--dsw-alias-state-business-primary',
-      '--dsw-alias-state-business-tertiary', '--dsw-alias-brand-primary-soft',
-      '--dsw-alias-interactive-bg-hover', '--dsw-alias-interactive-bg-active',
-      '--dsw-alias-markdown-tag', '--dsw-specific-bubble-highlight',
+      '--dsw-alias-brand-primary',
+      '--dsw-alias-button-primary-fill',
+      '--dsw-alias-button-primary-dimmed',
+      '--dsw-alias-state-business-primary',
+      '--dsw-alias-state-business-tertiary',
+      '--dsw-alias-brand-primary-soft',
+      '--dsw-alias-interactive-bg-hover',
+      '--dsw-alias-interactive-bg-active',
+      '--dsw-alias-markdown-tag',
+      '--dsw-specific-bubble-highlight',
       '--dsw-focus-ring-color',
     ]);
     const THEME_OVERRIDE_STYLE_ID = NS + '-theme-overrides';
@@ -248,8 +258,6 @@ window.__ModuleLoader__.load({
       }
       applyThemeOverrideStyle(themeOverrideCss(tokens));
     }
-
-    // ── 六分节选项常量（features/27.js:634-753, 1045-1052，精简）────────────────────
     const THEME_FX_OPTIONS = [
       { id: 'solid', labelKey: 'theme.fx.solid' },
       { id: 'frosted', labelKey: 'theme.fx.frosted' },
@@ -265,6 +273,7 @@ window.__ModuleLoader__.load({
       { id: 'brushed', labelKey: 'theme.texture.brushed' },
       { id: 'dot', labelKey: 'theme.texture.dot' },
     ];
+    // 「发光」从质感层面拆出来：独立、可与任意质感叠加的单选项（无 + 5 种光效），复用 EffectCard 卡片呈现。
     const THEME_GLOW_OPTIONS = [
       { id: 'off', labelKey: 'theme.glow.off' },
       { id: 'soft', labelKey: 'theme.glow.soft' },
@@ -279,7 +288,6 @@ window.__ModuleLoader__.load({
       if (typeof v === 'string' && THEME_GLOW_OPTIONS.some((o) => o.id === v)) return v;
       return 'off';
     }
-    // 输入框描边是枚举 pref（不能当布尔写 true）——features/27.js:814-823
     const THEME_COMPOSER_BORDER_OPTIONS = [
       { id: 'default', labelKey: 'theme.composerBorder.default' },
       { id: 'dashed', labelKey: 'theme.composerBorder.dashed' },
@@ -301,9 +309,23 @@ window.__ModuleLoader__.load({
       { id: 'dots-light', labelKey: 'theme.bg.dot.light' },
       { id: 'dots-tint', labelKey: 'theme.bg.dot.tint' },
     ];
-
-    // ── 嵌入面板主题同步（features/16.js 全量 + 17.js 精简，旧订阅 API→subPref）──
+    // ---------- 嵌入面板主题同步（第三方 iframe 面板跟随宿主明暗） ----------
+    // 少数三方插件把自带 Web 面板用 iframe 嵌进来，并在 URL 上带 `theme=light|dark`。
+    // 它们判明暗常见写法是「采样页面背景色 → 采不到就退 matchMedia(prefers-color-scheme)」，
+    // 而 DSH 的 html/body 全透明、web 端 prefers-color-scheme 又跟随操作系统 ——
+    // 于是「DSH 浅色 + 系统深色」会被传成 dark，面板整块黑底白字。
+    // 这里在宿主侧兜底：读 DSH 真实主题（html[data-ds-theme-source] / body[data-ds-dark-theme]
+    // / html 的 color-scheme），把命中 iframe 的 theme 参数改对。只改 iframe 自身 src，
+    // 不碰宿主、不改三方样式；开关在设置页「其他」面板。
     const EMBED_THEME_PATTERNS = [/\/__bili\//];
+    // ---------- 嵌入面板可读性注入（方案② 静态抬档 + 磨砂） ----------
+    // billion-context 的「上下文」页用 iframe 嵌入，其 .embed 面文字只跟明暗、不跟主题 token，
+    // 叠在会变的毛玻璃 / 壁纸上时说明文案会发灰。这里向同源 iframe 注入一小段 CSS：
+    // 说明文字抬到 label-secondary、容器垫低浓度主题磨砂底（color-mix bg-layer-3 32%）。
+    // 注意：iframe 是独立文档，backdrop-filter 采样不到父级壁纸（跨文档边界），
+    // 故本场景「磨砂」只体现为半透明主题托底、不产生真实模糊——这是浏览器限制，不是 bug。
+    // 宿主 --dsw-alias-* token 定义在宿主 body 上、不跨 iframe 继承，所以这里先读取宿主真实值
+    // 再以字面量写进 iframe（主题切换时由 sweep 重新读取并覆盖）。
     const BILI_STYLE_ID = 'dsh-cockpit-bili-readability';
     const EMBED_SYNC_KEY = PREF_KEYS.embedThemeSync || (NS + '.embedThemeSync');
     function hostThemeIsDark() {
@@ -351,7 +373,8 @@ window.__ModuleLoader__.load({
       if (!ls && !b3) return '';
       const sec = ls || 'currentColor';
       const ter = lt || sec;
-      // 气泡玻璃：与会话气泡同一套 mBg / mBorder / mShadow，颜色从宿主主题 token 派生
+      // 气泡玻璃：与 dsh-cockpit 的会话气泡 / 插件运维列表同一套 mBg / mBorder / mShadow。
+      // 默认白 52%（读 avatarBubbleAlpha）或深色 rgba(40,42,52,52%)；关掉气泡玻璃时回实色。
       const aRaw = Number(readPref(PREF_KEYS.avatarBubbleAlpha, 52));
       const alpha = Math.max(0, Math.min(100, isFinite(aRaw) ? aRaw : 52)) / 100;
       const glassOn = readBoolPref(PREF_KEYS.avatarGlassLeft, true);
@@ -364,9 +387,12 @@ window.__ModuleLoader__.load({
       const borderC = dark ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.6)';
       const shadow = '0 6px 20px rgba(31,35,48,.10), inset 0 1px 0 ' + (dark ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.55)');
       return [
-        '/* dsh-cockpit-theme: 嵌入面板主题适配 */',
+        '/* dsh-cockpit: 嵌入面板主题适配（方案② 气泡玻璃） */',
+        // 关键 1：把 canvas 底色去掉并重置 color-scheme，让 iframe 透出宿主主题背景 / 壁纸
+        //         （bili 原本把 canvas 锁在 github 白/黑，跟宿主主题和壁纸都不融合）。
         ':root{ color-scheme: normal !important; }',
         'html, body{ background: transparent !important; }',
+        // 关键 2：文字与表面全部改从宿主主题 token 派生（不再用 bili 自带 github 调色板）
         ':root{',
         lp ? `  --text: ${lp} !important;` : '',
         `  --text-muted: ${sec} !important;`,
@@ -377,6 +403,7 @@ window.__ModuleLoader__.load({
         `  --bg-muted: ${panelSoft} !important;`,
         brand ? `  --accent: ${brand} !important;` : '',
         '}',
+        // 关键 3：卡片 / 统计块 / 折叠块统一套「同名气泡玻璃」：半透明底 + 圆角 14 + 描边 + 轻阴影
         'body.embed .card, body.embed .stat, body.embed details.seam-ev, body.embed .banner{',
         `  background: ${panel} !important;`,
         `  border: 1px solid ${borderC} !important;`,
@@ -450,7 +477,6 @@ window.__ModuleLoader__.load({
         window.removeEventListener('popstate', onNav);
       }, LOG + ' embed theme sync');
     }
-
     // ── 首次安装探测 + 主题同步注册（features/29.js:129-140 + 40.js:408-479 精简）──────
     function detectThemeOnce() {
       try {
@@ -486,8 +512,7 @@ window.__ModuleLoader__.load({
       } catch (_) {}
       installEmbedThemeSync(ctx);
       applyThemeColorNow();
-    }
-    // ══════════ 设置页（theme 六分节） + 注册（照 dsh-cockpit-nav 结构）══════════
+    }    // ══════════ 设置页（theme 六分节） + 注册（照 dsh-cockpit-nav 结构）══════════
     function pageTitle() {
       return t('theme.title') || t('settings.theme') || '主题';
     }

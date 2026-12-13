@@ -383,8 +383,11 @@
       };
       // 一级分组（左栏竖排）+ 二级内容卡片；所有面板都挂载、只切显隐，设置项状态不丢。
       // 上次停留的分组记住（旧的单页签值映射到新分组，非法/过期回 nav）。
-      const TAB_KEYS = ['theme', 'sidepanel', 'nav', 'session', 'enhance', 'search', 'plugins', 'about'];
-      const LEGACY_TAB = { rail: 'nav', capsule: 'enhance', other: 'enhance', queue: 'enhance', avatar: 'session', bubble: 'session', detail: 'session' };
+      // 7 个一级分组：一个概念只在一个分组里（按「设置项归属哪个功能包」划分）。
+      // 原「会话界面」已取消：消息气泡/会话功能栏/界面细节/标题栏附加项 → 主题外观；
+      // 消息跳转箭头/历史导航/内容对齐 → 会话导航；底部输入框/会话指示器 → 会话增强。
+      const TAB_KEYS = ['theme', 'sidepanel', 'nav', 'enhance', 'search', 'plugins', 'about'];
+      const LEGACY_TAB = { rail: 'sidepanel', capsule: 'enhance', other: 'enhance', queue: 'enhance', avatar: 'theme', bubble: 'theme', detail: 'theme', session: 'theme' };
       const [tab, setTabRaw] = useState(() => {
         const saved = String(readPref(PREF_KEYS.settingsTab, 'nav'));
         return TAB_KEYS.includes(saved) ? saved : (LEGACY_TAB[saved] || 'nav');
@@ -499,7 +502,9 @@
           { className: `${NS}-set-sec ${NS}-plugin-sec`, 'data-sec-key': p.repo, 'data-sec-label': p.repo },
           h('div', { className: `${NS}-set-sec-body ${NS}-plugin-sec-body` }, h(PluginCardBody, { item: p, face, galleryStatus, onGalleryToggle: galleryToggle })),
         );
-      // 主题外观：把 ThemeColorPicker 内部 8 个分节直接提为二级（左栏），右侧只渲染选中的那一节
+      // 主题外观：ThemeColorPicker 内部的 6 个分节 + 4 个「视觉类」独立小节，统一提为左栏二级。
+      // 后 4 节（消息气泡/会话功能栏/界面细节/标题栏附加项）原属已取消的「会话界面」分组，
+      // 按「一个概念只在一个分组」全部并入主题外观。
       const THEME_SECS = [
         { key: 'presets', labelKey: 'tint.presets' },
         { key: 'themePresets', labelKey: 'theme.presets.title' },
@@ -509,24 +514,87 @@
         { key: 'glow', labelKey: 'theme.glow.title', descKey: 'theme.glow.desc' },
       ];
       const themePanel = () => {
+        // 自定义小节：与 ThemeColorPicker 的分节同列，node 为空时才渲染取色器
+        const customs = [
+          {
+            key: 'bubbleMsg',
+            labelKey: 'settings.sec.bubbleMsg',
+            node: h(AvatarSection, { key: 'set-avatar-section' }),
+          },
+          {
+            key: 'sessionHeader',
+            labelKey: 'settings.sec.sessionHeader',
+            node: h(ChipMaterialRow, {
+              key: 'set-chip-session-header',
+              titleKey: 'settings.chip.sessionHeader',
+              prefKey: PREF_KEYS.themeHeaderChip,
+            }),
+          },
+          {
+            key: 'detail',
+            labelKey: 'settings.sec.detail',
+            node: [
+              h(ToggleRow, {
+                key: 'set-prettyscrollbar',
+                titleKey: 'settings.prettyScrollbar.title',
+                descKey: 'settings.prettyScrollbar.desc',
+                prefKey: PREF_KEYS.prettyScrollbar,
+                fallback: true,
+              }),
+              h(ToggleRow, {
+                key: 'set-embedtheme',
+                titleKey: 'settings.embedTheme.title',
+                descKey: 'settings.embedTheme.desc',
+                prefKey: PREF_KEYS.embedThemeSync,
+                fallback: true,
+                descClamp: true,
+              }),
+            ],
+          },
+          {
+            key: 'extras',
+            labelKey: 'settings.sec.extras',
+            node: [
+              h(ToggleRow, {
+                key: 'set-extras',
+                titleKey: 'settings.extrasAlways.title',
+                descKey: 'settings.extrasAlways.desc',
+                prefKey: PREF_KEYS.extrasAlways,
+                fallback: true,
+              }),
+              h(ToggleRow, {
+                key: 'set-extrasauto',
+                titleKey: 'settings.extrasAuto.title',
+                descKey: 'settings.extrasAuto.desc',
+                prefKey: PREF_KEYS.extrasAuto,
+                fallback: false,
+                child: true,
+              }),
+            ],
+          },
+        ];
+        const all = [
+          ...THEME_SECS.map((s) => ({ key: s.key, labelKey: s.labelKey, descKey: s.descKey, node: null })),
+          ...customs,
+        ];
         const pick = secPick.theme;
-        const active = THEME_SECS.some((s) => s.key === pick) ? pick : 'presets';
-        const activeLabel = (THEME_SECS.find((s) => s.key === active) || THEME_SECS[0]).labelKey;
-        const activeDesc = (THEME_SECS.find((s) => s.key === active) || {}).descKey;
-        const subnav = h('div', { className: `${NS}-set-subnav`, role: 'tablist' }, THEME_SECS.map((s) =>
+        const cur = all.find((s) => s.key === pick) || all[0];
+        const subnav = h('div', { className: `${NS}-set-subnav`, role: 'tablist' }, all.map((s) =>
           h('button', {
             key: s.key, type: 'button', role: 'tab',
             className: `${NS}-set-subbtn`,
-            'aria-selected': active === s.key ? 'true' : 'false',
+            'aria-selected': cur.key === s.key ? 'true' : 'false',
             onClick: () => setSecPick((prev) => ({ ...prev, theme: s.key })),
           }, t(s.labelKey))));
         const content = h('div', { className: `${NS}-set-secwrap` },
           h('section', { className: `${NS}-set-sec` },
             h('div', { className: `${NS}-set-sec-head` },
-              h('span', { className: `${NS}-set-sec-title` }, t(activeLabel)),
-              activeDesc ? h('span', { className: `${NS}-set-sec-desc` }, t(activeDesc)) : null),
+              h('span', { className: `${NS}-set-sec-title` }, t(cur.labelKey)),
+              cur.descKey ? h('span', { className: `${NS}-set-sec-desc` }, t(cur.descKey)) : null),
             h('div', { className: `${NS}-set-sec-body` },
-              h(ThemeColorPicker, { key: 'set-theme-palette', hideToc: true, activeSection: active }))));
+              cur.node
+                ? cur.node
+                : h(ThemeColorPicker, { key: 'set-theme-palette', hideToc: true, activeSection: cur.key }))));
         return h('div', { className: `${NS}-set-panel`, role: 'tabpanel', hidden: tab !== 'theme' ? true : undefined },
           h('div', { className: `${NS}-set-split` }, subnav, content));
       };
@@ -631,7 +699,6 @@
           navBtn('theme', 'settings.group.theme'),
           navBtn('sidepanel', 'settings.group.sidepanel'),
           navBtn('nav', 'settings.group.nav'),
-          navBtn('session', 'settings.group.session'),
           navBtn('enhance', 'settings.group.enhance'),
           navBtn('search', 'settings.group.search'),
           navBtn('plugins', 'settings.group.plugins'),
@@ -742,6 +809,44 @@
                   value: SPIN_STYLE_OPTIONS.some((o) => o.id === spinStyle) ? spinStyle : 'dual',
                   options: SPIN_STYLE_OPTIONS,
                   onChange: (v) => writePref(PREF_KEYS.spinStyle, v),
+                }),
+              ]),
+              // 消息跳转/历史导航/内容对齐：实现在 nav 包，原先错放在「输入框设定」里，归位到会话导航。
+              sec('settings.sec.navArrows', [
+                h(ToggleRow, {
+                  key: 'set-navarrows',
+                  titleKey: 'settings.navArrows.title',
+                  descKey: 'settings.navArrows.desc',
+                  prefKey: PREF_KEYS.navArrows,
+                  fallback: true,
+                }),
+                h(ChipMaterialRow, {
+                  key: 'set-chip-navarrow',
+                  titleKey: 'settings.chip.navArrow',
+                  descKey: 'settings.chip.navArrow.desc',
+                  prefKey: PREF_KEYS.themeNavArrowChip,
+                  child: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-navhistory',
+                  titleKey: 'settings.navHistory.title',
+                  descKey: 'settings.navHistory.desc',
+                  prefKey: PREF_KEYS.navHistory,
+                  fallback: true,
+                  descClamp: true,
+                }),
+                h(ToggleRow, {
+                  key: 'set-navkeyhistory',
+                  titleKey: 'settings.navKeyHistory.title',
+                  descKey: 'settings.navKeyHistory.desc',
+                  prefKey: PREF_KEYS.navKeyHistory,
+                  fallback: true,
+                  descClamp: true,
+                }),
+                h(SelectRow, {
+                  key: 'set-contentalign',
+                  titleKey: 'settings.contentAlign.title',
+                  descKey: 'settings.contentAlign.desc',
                 }),
               ]),
             ]),
@@ -872,6 +977,8 @@
                   fallback: true,
                 }),
               ]),
+              // 输入框设定：原「输入框设定」+「底部输入框」合并为一节（名字太像，用户已确认合并）。
+              // 只留 composer 包自己的项；nav 包的跳转箭头/历史导航/内容对齐已搬去会话导航。
               sec('settings.sec.composer', [
                 h(ChipMaterialRow, {
                   key: 'set-chip-composer',
@@ -879,39 +986,31 @@
                   descKey: 'settings.chip.composer.desc',
                   prefKey: PREF_KEYS.themeComposerChip,
                 }),
-                h(ChipMaterialRow, {
-                  key: 'set-chip-navarrow',
-                  titleKey: 'settings.chip.navArrow',
-                  descKey: 'settings.chip.navArrow.desc',
-                  prefKey: PREF_KEYS.themeNavArrowChip,
+                h('div', { key: 'composer-border-label', className: `${NS}-set-row-title`, style: { marginTop: 8 } }, t('settings.sec.composerBorder')),
+                h('div', { className: `${NS}-theme-cards ${NS}-fx-cards ${NS}-fx-cards-3` },
+                  THEME_COMPOSER_BORDER_OPTIONS.map((o) =>
+                    h(EffectCard, {
+                      key: o.id, active: composerBorderNow === o.id, label: t(o.labelKey),
+                      onPick: () => writePref(PREF_KEYS.themeComposerBorder, o.id),
+                    },
+                      h('span', { className: `${NS}-fx-pv-canvas` },
+                        h('span', { className: `${NS}-cb-sample${o.id !== 'default' ? ` ${NS}-cb-${o.id}` : ''}` })),
+                    )),
+                ),
+                h(MaterialSelectRow, {
+                  key: 'composer-material',
+                  titleKey: 'composer.material.title',
+                  descKey: 'composer.material.desc',
+                  prefKey: PREF_KEYS.themeComposerMaterial,
                 }),
+                // 材质独立：默认关 → 输入卡默认跟随全局质感；打开才只显示上面选的材质
                 h(ToggleRow, {
-                  key: 'set-navarrows',
-                  titleKey: 'settings.navArrows.title',
-                  descKey: 'settings.navArrows.desc',
-                  prefKey: PREF_KEYS.navArrows,
-                  fallback: true,
-                }),
-                h(ToggleRow, {
-                  key: 'set-navhistory',
-                  titleKey: 'settings.navHistory.title',
-                  descKey: 'settings.navHistory.desc',
-                  prefKey: PREF_KEYS.navHistory,
-                  fallback: true,
-                  descClamp: true,
-                }),
-                h(ToggleRow, {
-                  key: 'set-navkeyhistory',
-                  titleKey: 'settings.navKeyHistory.title',
-                  descKey: 'settings.navKeyHistory.desc',
-                  prefKey: PREF_KEYS.navKeyHistory,
-                  fallback: true,
-                  descClamp: true,
-                }),
-                h(SelectRow, {
-                  key: 'set-contentalign',
-                  titleKey: 'settings.contentAlign.title',
-                  descKey: 'settings.contentAlign.desc',
+                  key: 'composer-material-independent',
+                  titleKey: 'composer.material.independent.title',
+                  descKey: 'composer.material.independent.desc',
+                  prefKey: PREF_KEYS.themeComposerMaterialIndependent,
+                  fallback: false,
+                  child: true,
                 }),
                 h(ToggleRow, {
                   key: 'set-draftkeep',
@@ -937,6 +1036,9 @@
                   fallback: true,
                   descClamp: true,
                 }),
+                h('div', { key: 'composer-indicator-label', className: `${NS}-set-row-title`, style: { marginTop: 8 } }, t('settings.sec.composerIndicator')),
+                h('div', { key: 'composer-indicator-desc', className: `${NS}-set-row-desc`, style: { marginBottom: 6 } }, t('settings.sec.composerIndicator.desc')),
+                h(BikeRiderSettings, { key: 'set-bikerider' }),
               ]),
               sec('settings.sec.models', [
                 h(ToggleRow, {
@@ -1020,79 +1122,6 @@
               ]),
             ]),
             themePanel(),
-            panel('session', [
-              sec('settings.sec.bubbleMsg', [
-                h(AvatarSection, { key: 'set-avatar-section' }),
-              ]),
-              sec('settings.sec.sessionHeader', [
-                h(ChipMaterialRow, {
-                  key: 'set-chip-session-header',
-                  titleKey: 'settings.chip.sessionHeader',
-                  prefKey: PREF_KEYS.themeHeaderChip,
-                }),
-                h(ToggleRow, {
-                  key: 'set-embedtheme',
-                  titleKey: 'settings.embedTheme.title',
-                  descKey: 'settings.embedTheme.desc',
-                  prefKey: PREF_KEYS.embedThemeSync,
-                  fallback: true,
-                  descClamp: true,
-                }),
-                h(ToggleRow, {
-                  key: 'set-extras',
-                  titleKey: 'settings.extrasAlways.title',
-                  descKey: 'settings.extrasAlways.desc',
-                  prefKey: PREF_KEYS.extrasAlways,
-                  fallback: true,
-                }),
-                h(ToggleRow, {
-                  key: 'set-extrasauto',
-                  titleKey: 'settings.extrasAuto.title',
-                  descKey: 'settings.extrasAuto.desc',
-                  prefKey: PREF_KEYS.extrasAuto,
-                  fallback: false,
-                }),
-              ]),
-              sec('settings.sec.composerBorder', [
-                h('div', { className: `${NS}-theme-cards ${NS}-fx-cards ${NS}-fx-cards-3` },
-                  THEME_COMPOSER_BORDER_OPTIONS.map((o) =>
-                    h(EffectCard, {
-                      key: o.id, active: composerBorderNow === o.id, label: t(o.labelKey),
-                      onPick: () => writePref(PREF_KEYS.themeComposerBorder, o.id),
-                    },
-                      h('span', { className: `${NS}-fx-pv-canvas` },
-                        h('span', { className: `${NS}-cb-sample${o.id !== 'default' ? ` ${NS}-cb-${o.id}` : ''}` })),
-                    )),
-                ),
-                h(MaterialSelectRow, {
-                  key: 'composer-material',
-                  titleKey: 'composer.material.title',
-                  descKey: 'composer.material.desc',
-                  prefKey: PREF_KEYS.themeComposerMaterial,
-                }),
-                // 材质独立：默认关 → 输入卡默认跟随全局质感；打开才只显示上面选的材质
-                h(ToggleRow, {
-                  key: 'composer-material-independent',
-                  titleKey: 'composer.material.independent.title',
-                  descKey: 'composer.material.independent.desc',
-                  prefKey: PREF_KEYS.themeComposerMaterialIndependent,
-                  fallback: false,
-                  child: true,
-                }),
-              ]),
-              sec('settings.sec.detail', [
-                h(ToggleRow, {
-                  key: 'set-prettyscrollbar',
-                  titleKey: 'settings.prettyScrollbar.title',
-                  descKey: 'settings.prettyScrollbar.desc',
-                  prefKey: PREF_KEYS.prettyScrollbar,
-                  fallback: true,
-                }),
-              ]),
-              sec('settings.sec.composerIndicator', [
-                h(BikeRiderSettings, { key: 'set-bikerider' }),
-              ]),
-            ]),
             // 内置插件排前、其余保持原顺序（sort 在现代引擎稳定，同组不重排）。
             panel('plugins', PLUGIN_GALLERY.slice().sort((a, b) => (b.builtin ? 1 : 0) - (a.builtin ? 1 : 0)).map((p) => psec(p))),
             panel('about', [

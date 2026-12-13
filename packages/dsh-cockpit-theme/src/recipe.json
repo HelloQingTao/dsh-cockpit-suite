@@ -1,0 +1,148 @@
+{
+  "pkg": "dsh-cockpit-theme",
+  "parts": [
+    {
+      "shard": "feat/01.js",
+      "index": 1,
+      "name": "HEX_RE"
+    },
+    {
+      "local": 0
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 3,
+      "name": "themeColorsFor"
+    },
+    {
+      "local": 1
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 5,
+      "name": "themeMix"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 6,
+      "name": "themeMixT"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 8,
+      "name": "themeTokensFor"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 9,
+      "name": "THEME_SOURCE"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 10,
+      "name": "themeState"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 12,
+      "name": "THEME_ALIAS_OVERRIDE_KEYS"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 13,
+      "name": "THEME_OVERRIDE_STYLE_ID"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 15,
+      "name": "themeOverrideCss"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 17,
+      "name": "applyThemeOverrideStyle"
+    },
+    {
+      "local": 2
+    },
+    {
+      "local": 3
+    },
+    {
+      "local": 4
+    },
+    {
+      "local": 5
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 72,
+      "name": "THEME_FX_OPTIONS"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 99,
+      "name": "THEME_TEXTURE_OPTIONS"
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 100,
+      "name": null
+    },
+    {
+      "local": 6
+    },
+    {
+      "shard": "feat/27.js",
+      "index": 110,
+      "name": "THEME_COMPOSER_BORDER_OPTIONS"
+    },
+    {
+      "local": 7
+    },
+    {
+      "shard": "feat/16.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "shard": "feat/17.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "local": 8
+    },
+    {
+      "local": 9
+    },
+    {
+      "local": 10
+    },
+    {
+      "local": 11
+    },
+    {
+      "shard": "feat/17.js",
+      "index": 2,
+      "name": "buildBiliReadabilityCss"
+    },
+    {
+      "local": 12
+    },
+    {
+      "local": 13
+    },
+    {
+      "local": 14
+    },
+    {
+      "local": 15
+    }
+  ]
+}

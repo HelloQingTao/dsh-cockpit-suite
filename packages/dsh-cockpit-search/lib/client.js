@@ -16,6 +16,9 @@ window.__ModuleLoader__.load({
     let h = null, useState = null, useEffect = null, usePref = null;
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let viewSessionStore = null, face = null, installStyles = null;
+    // 顶层 subPref(fn) 只入队，bindCore 成功后统一 flush（factory 可能早于 core apply）
+    const _pendingSubs = [];
+    function subPref(fn) { if (typeof subscribePref === 'function') subscribePref(fn); else _pendingSubs.push(fn); }
     const bindCore = (core) => {
       if (!core) return false;
       if (typeof core.h !== 'function' || !core.NS) return false;
@@ -29,6 +32,7 @@ window.__ModuleLoader__.load({
       subscribePref = core.subscribePref || subscribePref;
       viewSessionStore = core.viewSessionStore || viewSessionStore;
       installStyles = core.installStyles || installStyles;
+      if (_pendingSubs.length) { const list = _pendingSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} }); }
       return true;
     };
 
@@ -81,9 +85,12 @@ window.__ModuleLoader__.load({
     // 只匹配用户/助手可见消息（data-chat-flow-kind = user / assistant-step），不扫工具调用与思考过程。
     // 高亮画在 body 上的叠加层（Range.getClientRects → 固定定位色块），绝不往正文 React DOM 插节点。
     const CONV_SEARCH_STYLE_ID = `${NS}-conv-search-style`;
-    const CONV_SEARCH_INSET = 24; // 跳转后命中行距滚动视口顶部留白（与导航箭头一致）
-    const CONV_SEARCH_MAX_PAGES = 60; // 后台「加载更早」最多翻多少页，防超长会话无限翻页
-    const CONV_SEARCH_MAX_HL = 1500; // 单次最多生成的高亮匹配，防超长会话把页面拖垮
+    const CONV_SEARCH_INSET = 24;
+ // 跳转后命中行距滚动视口顶部留白（与导航箭头一致）
+    const CONV_SEARCH_MAX_PAGES = 60;
+ // 后台「加载更早」最多翻多少页，防超长会话无限翻页
+    const CONV_SEARCH_MAX_HL = 1500;
+ // 单次最多生成的高亮匹配，防超长会话把页面拖垮
 
     // 会话内搜索状态按 sessionId 隔离：每个会话一份 state（含自己的面板/高亮层/输入/命中），
     // 切换会话时只显示当前会话那一份，切回时各自的输入与开关状态都还在。
@@ -108,8 +115,10 @@ window.__ModuleLoader__.load({
         onResize: null,
       };
     }
-    const convSearchStates = new Map(); // sessionId -> state
-    let convActiveSessionId = null; // 当前搜索面板归属的会话（异步回调据此防串）
+    const convSearchStates = new Map();
+ // sessionId -> state
+    let convActiveSessionId = null;
+ // 当前搜索面板归属的会话（异步回调据此防串）
     function convIsActive(st) {
       return !convActiveSessionId || st.sessionId === convActiveSessionId;
     }
@@ -119,12 +128,10 @@ window.__ModuleLoader__.load({
       if (!st) { st = convNewState(key); convSearchStates.set(key, st); }
       return st;
     }
-
     const CONV_SEARCH_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>';
     const CONV_SEARCH_UP_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg>';
     const CONV_SEARCH_DOWN_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>';
     const CONV_SEARCH_CLOSE_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>';
-
     function convSearchStyleText() {
       return `
 .${NS}-conv-search-trigger{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:var(--dsw-radius-sm,8px);background:transparent;color:var(--dsw-alias-label-secondary,#c9c9cf);cursor:pointer;transition:background .12s ease,color .12s ease;}
@@ -143,7 +150,6 @@ window.__ModuleLoader__.load({
 .${NS}-conv-search-mark-active{background:rgba(255,150,0,.6);box-shadow:0 0 0 1px rgba(255,150,0,.9);}
 `;
     }
-
     function ensureConvSearchStyle() {
       if (typeof document === 'undefined') return;
       let el = document.getElementById(CONV_SEARCH_STYLE_ID);
@@ -155,16 +161,13 @@ window.__ModuleLoader__.load({
       const css = convSearchStyleText();
       if (el.textContent !== css) el.textContent = css;
     }
-
     function convSearchEnabled() {
       return readBoolPref(PREF_KEYS.convSearch, true);
     }
-
     function convSearchContent() {
       const c = typeof activeChatContent === 'function' ? activeChatContent() : null;
       return c || (typeof document !== 'undefined' ? document.querySelector(CONTENT_ALIGN_SCOPE) : null);
     }
-
     // 只取用户/助手可见消息：user 与 assistant-step 两类 flowItem；排除 tool-call / turn-process / turn-tail。
     function convMessageNodes(contentEl) {
       const scope = contentEl || (typeof document !== 'undefined' ? document : null);
@@ -179,7 +182,6 @@ window.__ModuleLoader__.load({
           } catch (_) { return false; }
         });
     }
-
     // 在文本节点里做大小写不敏感子串匹配；跨元素断开的匹配（极少见）不处理。
     function convCollectMatches(query, contentEl) {
       const q = String(query || '').toLowerCase();
@@ -222,7 +224,6 @@ window.__ModuleLoader__.load({
       }
       return out;
     }
-
     function convSearchEnsureHlLayer(st) {
       if (typeof document === 'undefined') return null;
       let layer = st.hlLayer && st.hlLayer.isConnected ? st.hlLayer : null;
@@ -235,7 +236,6 @@ window.__ModuleLoader__.load({
       st.hlLayer = layer;
       return layer;
     }
-
     // 从 Range 现算屏幕矩形（滚动/尺寸变化后同一 range 的 rect 会变），重画所有高亮块。
     function convPaintHighlights(st) {
       const layer = convSearchEnsureHlLayer(st);
@@ -275,7 +275,6 @@ window.__ModuleLoader__.load({
       });
       layer.appendChild(frag);
     }
-
     function convUpdateCount(st) {
       if (!st.countEl) return;
       if (st.loading) { st.countEl.textContent = t('convSearch.loading'); return; }
@@ -285,7 +284,6 @@ window.__ModuleLoader__.load({
         .replace('{i}', String(st.current + 1))
         .replace('{n}', String(st.matches.length));
     }
-
     function convScrollToMatch(st, i, instant) {
       const m = st.matches[i];
       if (!m) return;
@@ -307,7 +305,6 @@ window.__ModuleLoader__.load({
       }
       convPaintHighlights(st);
     }
-
     function convGoto(st, i) {
       const n = st.matches.length;
       if (!n) return;
@@ -315,12 +312,10 @@ window.__ModuleLoader__.load({
       convUpdateCount(st);
       convScrollToMatch(st, st.current, false);
     }
-
     function convStep(st, dir) {
       if (!st.matches.length) return;
       convGoto(st, st.current + dir);
     }
-
     // 后台把「加载更早」翻到底，让计数尽量覆盖整段会话（对应方案 A 的「到顶自动加载更早」）。
     async function convLoadAllEarlier() {
       const contentEl = convSearchContent();
@@ -350,7 +345,6 @@ window.__ModuleLoader__.load({
       }
       return guard;
     }
-
     function convRunQuery(st, query) {
       if (!convIsActive(st)) return; // 切走会话后，旧会话的异步重扫不得用当前可见会话内容
       st.query = String(query || '').trim();
@@ -385,7 +379,6 @@ window.__ModuleLoader__.load({
         });
       }
     }
-
     function convScheduleQuery(st) {
       if (st.debounce) clearTimeout(st.debounce);
       st.debounce = setTimeout(() => {
@@ -393,7 +386,6 @@ window.__ModuleLoader__.load({
         convRunQuery(st, st.input ? st.input.value : '');
       }, 160);
     }
-
     function convPositionPanel(st) {
       if (!st.panel) return;
       const vw = (typeof window !== 'undefined' && Number(window.innerWidth)) || 1280;
@@ -424,7 +416,6 @@ window.__ModuleLoader__.load({
       st.panel.style.right = `${right}px`;
       st.panel.style.width = `${Math.max(240, Math.min(320, vw - 64))}px`;
     }
-
     function convBuildPanel(st) {
       const panel = document.createElement('div');
       panel.className = `${NS}-conv-search`;
@@ -479,7 +470,6 @@ window.__ModuleLoader__.load({
       document.body.appendChild(panel);
       return panel;
     }
-
     function convOnScroll(st) {
       if (!convIsActive(st) || !st.open || !st.matches.length) return;
       if (st.raf) return;
@@ -487,13 +477,11 @@ window.__ModuleLoader__.load({
         ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
       st.raf = raf(() => { st.raf = 0; convPaintHighlights(st); });
     }
-
     function convOnResize(st) {
       if (!convIsActive(st) || !st.open) return;
       convPositionPanel(st);
       convPaintHighlights(st);
     }
-
     function convOnMutate(st) {
       if (!convIsActive(st) || !st.open || !st.query) return;
       if (st.mo2) clearTimeout(st.mo2);
@@ -506,7 +494,6 @@ window.__ModuleLoader__.load({
         convPaintHighlights(st);
       }, 250);
     }
-
     function convOpenSearch(sessionId) {
       if (!convSearchEnabled()) return;
       const st = convStateOf(sessionId);
@@ -550,7 +537,6 @@ window.__ModuleLoader__.load({
         try { st.ro.observe(ce); } catch (_) { st.ro = null; }
       }
     }
-
     function convCloseSearch(st) {
       st.open = false;
       if (convActiveSessionId === st.sessionId) convActiveSessionId = null;
@@ -571,12 +557,10 @@ window.__ModuleLoader__.load({
       st.query = '';
       st.loading = false;
     }
-
     function convToggleSearch(sessionId) {
       const st = convStateOf(sessionId);
       if (st.open) convCloseSearch(st); else convOpenSearch(sessionId);
     }
-
     // 标题栏右上角（任务胶囊上方）的搜索图标；关闭功能时 render null。
     function ConvSearchButton({ sessionId } = {}) {
       const enabled = usePref(PREF_KEYS.convSearch, true);
@@ -595,11 +579,10 @@ window.__ModuleLoader__.load({
       );
     }
     // 关闭功能时把已打开的浮层一起收起
-    if (typeof subscribePref === 'function') subscribePref((key) => {
+    subPref((key) => {
       if (key && key !== PREF_KEYS.convSearch) return;
       if (!convSearchEnabled()) convSearchStates.forEach((st) => { if (st.open) convCloseSearch(st); });
     });
-
     // 会话切换隔离：只显示当前会话的搜索面板，其余会话的面板/高亮收起；
     // 切回时按该会话自己保存的 query 重扫当前可见会话内容，输入与开关状态都保留。
     function convSyncOnSessionChange() {
@@ -619,9 +602,29 @@ window.__ModuleLoader__.load({
         else convPaintHighlights(cur);
       }
     }
-    // 会话切换订阅在 registerSlots(ctx, ...) 内注册（那里才有 ctx）；见 conv-search slot 之后。
-    // 首屏就把样式注入 head：否则图标在「第一次点开前」是浏览器默认按钮样式（带方框，很丑），
-
+    // ============ 本包自带描边图标（不依赖 core/nav 的 StrokeIcon，保证独立安装可用） ============
+    function StrokeIcon({ size = 16, className, children, ...rest }) {
+      return h(
+        'svg',
+        {
+          width: size,
+          height: size,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': 2,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          'aria-hidden': true,
+          className,
+          ...rest,
+        },
+        children,
+      );
+    }
+    function IconSearch(props) {
+      return h(StrokeIcon, props, h('circle', { cx: 11, cy: 11, r: 7 }), h('path', { d: 'm20 20-3.5-3.5' }));
+    }
     // ============ 设置页：搜索开关（可独立安装时显示） ============
     function pageTitle() {
       return t('settings.nav') + ' · ' + (t('settings.searchContent.title') || 'Search');

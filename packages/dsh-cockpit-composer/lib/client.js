@@ -84,7 +84,6 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }),
       );
     }
-
     // ============ 13.js（直接搬）：提问卡选项说明悬浮显示完整文案 ============
     // portal tip，不占原空间、不撑高行。只给「真被截断」的描述显示，避免噪音。
     function installQuestionCardTip(ctx) {
@@ -164,16 +163,29 @@ window.__ModuleLoader__.load({
         hideTip();
       }, 'dsh-cockpit-composer: question-card description tip');
     }
-
-    // ============ 06.js（够用版）：隐藏 DeepSeek 官方账号 / API 模型组 ============
-    // 原文 features/06.js:11-83；只搬模型组隐藏，spinStyle/tabStyle 属 theme 包。
+    // ---------- 隐藏 DeepSeek 官方账号 / API 模型组（模型选择器过滤） ----------
+    // 需求：会话管理两个独立开关（默认关），打开后模型选择器里对应分组整体消失
+    // （列表不可选、不可切换），效果等同没那个供应商。仅过滤选择器展示：正在用
+    // 该模型的会话不受影响，运行时请求路由不拦。
+    // 宿主事实（0.2.2-rc.1 实测）：模型菜单分组是 section[data-menu-group]，模型
+    // 条目 span 带 data-provider-id="deepseek-account" / "deepseek-official"
+    // （dsh-client-ui-model-selection ModelSelect 渲染）；列表容器类名 _7KE1Ra_groups
+    // 为 CSS Modules 哈希，用 [class*=] 稳定后缀匹配（与导航箭头选择器同一约定）。
+    // Chromium 支持 :has()，可从条目反选整组；菜单每次开关都重渲染，样式表常驻
+    // 即自动生效，无需 MutationObserver。
     const MODEL_HIDE_STYLE_ID = `${NS}-model-hide-style`;
+    // 设置页 Models 卡片：dsh-client-ui-settings-models 的卡片 DOM 没有 provider id，
+    // 只能靠 displayName 文本识别（.zGbnIq_rowCard 内 span[class*=rowName]，名称是
+    // provider 注册时的静态英文名、不走 t()，已核 dsh-llm-deepseek-account:132 与
+    // dsh-llm-deepseek-api-key:109）。用 JS 给卡片打 data 标，CSS 按 data 标隐藏。
     const CARD_HIDE_ATTR = `data-${NS}-provider`;
     const PROVIDER_CARD_NAMES = {
+      // zh 界面下 Account 卡显示「DeepSeek 账号」（用户实拍），en 显示 "DeepSeek Account"
       'deepseek-account': ['DeepSeek Account', 'DeepSeek 账号'],
       'deepseek-official': ['DeepSeek'],
     };
     function tagSettingsProviderCards() {
+      // 卡片是 li.zGbnIq_rowCard（诊断9 实测；不带标签限定防宿主改标签名）
       const cards = document.querySelectorAll('[class*="rowCard"]');
       if (!cards.length) return;
       cards.forEach((card) => {
@@ -186,6 +198,8 @@ window.__ModuleLoader__.load({
         else if (card.hasAttribute(CARD_HIDE_ATTR)) card.removeAttribute(CARD_HIDE_ATTR);
       });
     }
+    // 卡片由 React 渲染（进设置页/切页签才挂载），常驻 MutationObserver + rAF 节流
+    // 补打标；扫描只查 [class*=rowCard]，无卡片即刻返回，流式输出期间开销可忽略。
     let cardTagScheduled = false;
     function scheduleTagProviderCards() {
       if (cardTagScheduled) return;
@@ -220,7 +234,10 @@ window.__ModuleLoader__.load({
       ensureCardTagObserver();
       const css = modelHideRuleText();
       let el = document.getElementById(MODEL_HIDE_STYLE_ID);
-      if (!css) { if (el) el.remove(); return; }
+      if (!css) {
+        if (el) el.remove();
+        return;
+      }
       if (!el) {
         el = document.createElement('style');
         el.id = MODEL_HIDE_STYLE_ID;
@@ -228,15 +245,22 @@ window.__ModuleLoader__.load({
       }
       if (el.textContent !== css) el.textContent = css;
     }
-    // 原文 prefListeners.add(syncModelHide) → 改走延迟订阅队列（factory 顶层不能碰 subscribePref）
     subPref(syncModelHide);
-
-    // ============ 39.js（直接搬）：图片草稿跨会话保留 / 重启修复 ============
+    // ---------- 图片草稿跨会话保留 / 重启修复（conversation.input.dock 隐形观察者） ----------
+    // 背景：宿主把输入框附件（浏览器 File 对象）挂在 ConversationController.draftAttachments，
+    // 切走会话时该会话的输入 shell 被销毁并把附件 release 掉，而草稿只持久化文本（DraftSnapshot
+    // 不含 attachments）→ 切回来图片就没了（Bug①）。另外宿主重启后 staged receipt 全失效
+    // （FILE_NOT_STAGED），浏览器却还揣着旧的 receipt → 发送报「图片没有上传」（Bug②）。
+    // 修法：在会话作用域挂一个渲染 null 的观察者，记下未发送的图片 File，切回时用
+    // conversation.createDrafts 重建并 addAttachments；再把图片的 upload 记录丢掉，
+    // 让发送改走「图片无 upload → 内联 base64」分支（不需要 receipt），彻底绕开重启失效。
     const EMPTY_IDS = [];
-    const draftFileVault = new Map();  // sessionId -> File[]（切走时暂存，切回重建）
-    const keeperRebinders = new Set(); // 已挂载 keeper 的重绑定回调，boot 变更时统一触发
-
-    // 刷新页面会丢掉内存里的附件对象，按会话把它们持久化到 IndexedDB。
+    const draftFileVault = new Map();
+  // sessionId -> File[]（切走时暂存，切回重建）
+    const keeperRebinders = new Set();
+    // 刷新页面会丢掉内存里的附件对象（上传 receipt 也只活在页面/宿主内存里）。
+    // 为了让「输入框里的图片/文件」也能跨刷新存活，按会话把它们持久化到 IndexedDB，
+    // 刷新后重新构造成 File 再 createDrafts(uploadImages=false) 补回输入框。
     const DRAFT_DB_NAME = `${NS}-draft-files`;
     const DRAFT_DB_STORE = 'files';
     let draftDbPromise = null;
@@ -280,11 +304,9 @@ window.__ModuleLoader__.load({
         tx.onerror = () => reject(tx.error);
       }));
     }
-
     function getConversation(ctx) {
       return readService(ctx, 'conversation');
     }
-
     function filesOf(conv, ids) {
       const out = [];
       if (!conv || !conv.draftAttachments || !Array.isArray(ids)) return out;
@@ -294,7 +316,6 @@ window.__ModuleLoader__.load({
       }
       return out;
     }
-
     // 宿主重启后：图片丢弃失效的 upload 记录（改走内联 base64），文件重新上传拿新 receipt。
     function repairRestartedDrafts(ctx, sessionId, ids) {
       const conv = getConversation(ctx);
@@ -313,13 +334,11 @@ window.__ModuleLoader__.load({
         }
       }
     }
-
     // 外层只做「有没有拿到标准注入」的判断，避免缺 prop 时抛错带崩整个输入区。
     function DraftAttachmentKeeper({ ctx, useInput, inputActions, sessionId, input: inputProp }) {
       if (typeof useInput !== 'function' || !inputActions || sessionId === undefined) return null;
       return h(DraftAttachmentKeeperInner, { ctx, useInput, inputActions, sessionId, inputProp });
     }
-
     function DraftAttachmentKeeperInner({ ctx, useInput, inputActions, sessionId, inputProp }) {
       const keep = usePref(PREF_KEYS.draftKeep, true);
       const repair = usePref(PREF_KEYS.draftRepair, true);
@@ -409,7 +428,6 @@ window.__ModuleLoader__.load({
 
       return null;
     }
-
     // ============ 设置页：composer 开关（可独立安装时显示） ============
     function pageTitle() {
       return t('settings.sec.composer') + ' · ' + (t('settings.nav') || 'Cockpit');

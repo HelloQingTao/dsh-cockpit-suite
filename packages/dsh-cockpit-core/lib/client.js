@@ -64,13 +64,13 @@ window.__ModuleLoader__.load({
         'save.mode.dark': 'Dark',
         'save.mode.light': 'Light',
         'settings.group.nav': 'Sessions & navigation',
-        'settings.group.nav.desc': 'Switching, session identity',
+        'settings.group.nav.desc': 'Switching, session identity, jump arrows',
         'settings.group.enhance': 'Session boost',
         'settings.group.enhance.desc': 'Capsule, composer, models, resume, side-by-side, queue',
         'settings.group.search': 'Search & quotes',
         'settings.group.search.desc': 'Content/file search, quote selection',
         'settings.group.theme': 'Appearance',
-        'settings.group.theme.desc': 'Colors, texture, wallpaper',
+        'settings.group.theme.desc': 'Colors, texture, wallpaper, bubbles, interface details',
         'settings.group.bubble': 'Bubbles & avatars',
         'settings.group.bubble.desc': 'Avatar, bubble width, glass',
         'settings.group.detail': 'Interface details',
@@ -90,6 +90,8 @@ window.__ModuleLoader__.load({
         'settings.rightbarBacking.fullscreen': 'Fullscreen only',
         'settings.rightbarBacking.always': 'Always',
         'settings.sec.navMode': 'Navigation mode',
+        'settings.sec.navArrows': 'Jump arrows & history',
+        'settings.sec.extras': 'Header extras',
         'settings.sec.rail': 'Left panel settings',
         'settings.sec.tint': 'Session identity',
         'settings.sec.capsule': 'Task capsule',
@@ -690,13 +692,13 @@ window.__ModuleLoader__.load({
         'save.mode.dark': '深色',
         'save.mode.light': '浅色',
         'settings.group.nav': '会话导航',
-        'settings.group.nav.desc': '切换方式、会话标识',
+        'settings.group.nav.desc': '切换方式、会话标识、跳转箭头',
         'settings.group.enhance': '会话增强',
         'settings.group.enhance.desc': '胶囊、输入框、模型、保护、并排、队列',
         'settings.group.search': '搜索与引用',
         'settings.group.search.desc': '内容/文件名搜索、划选引用',
         'settings.group.theme': '主题外观',
-        'settings.group.theme.desc': '主题色、质感、壁纸',
+        'settings.group.theme.desc': '主题色、质感、壁纸、气泡、界面细节',
         'settings.group.bubble': '气泡与头像',
         'settings.group.bubble.desc': '头像、气泡宽度、玻璃质感',
         'settings.group.detail': '界面细节',
@@ -716,6 +718,8 @@ window.__ModuleLoader__.load({
         'settings.rightbarBacking.fullscreen': '仅全屏下衬底',
         'settings.rightbarBacking.always': '一直显示衬底',
         'settings.sec.navMode': '导航方式',
+        'settings.sec.navArrows': '跳转箭头与历史',
+        'settings.sec.extras': '标题栏附加项',
         'settings.sec.rail': '左侧栏设定',
         'settings.sec.tint': '会话标识',
         'settings.sec.capsule': '任务胶囊',
@@ -3353,11 +3357,28 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                   const remote = rctx && rctx.remote;
                   if (!remote || typeof remote.$mount !== 'function') return;
                   let dispose = null;
+                  // 与元包同一条降级链：宿主没重启时缺新增 RPC，全量 $mount 会 validateContribution
+                  // 失败 → 整条插件不激活。按缺失能力逐级剔除，保证 core 的状态同步照常起来。
                   try {
                     dispose = await remote.$mount(TYPERT_REMOTE);
                   } catch (e) {
-                    console.warn(LOG, 'core remote mount failed, state sync skipped:', e?.message ?? e);
-                    return;
+                    console.warn(LOG, 'core remote mount failed, try without gallery RPC:', e?.message ?? e);
+                    try {
+                      dispose = await remote.$mount(TYPERT_REMOTE_NO_GALLERY);
+                    } catch (e1) {
+                      console.warn(LOG, 'core remote mount without gallery failed, also drop reorder RPC:', e1?.message ?? e1);
+                      try {
+                        dispose = await remote.$mount(TYPERT_REMOTE_NO_GALLERY_NO_REORDER);
+                      } catch (e2) {
+                        console.warn(LOG, 'core remote mount still failed, fallback to minimal:', e2?.message ?? e2);
+                        try {
+                          dispose = await remote.$mount(TYPERT_REMOTE_NO_GALLERY_MIN);
+                        } catch (e3) {
+                          console.warn(LOG, 'core remote mount failed, state sync skipped:', e3?.message ?? e3);
+                          return;
+                        }
+                      }
+                    }
                   }
                   if (dispose && typeof ctx.effect === 'function') {
                     try { ctx.effect(() => () => { void dispose(); }, 'dsh-cockpit-core remote'); } catch (_) { /* ignore */ }

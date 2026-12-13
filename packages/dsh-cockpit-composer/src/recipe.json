@@ -1,0 +1,136 @@
+{
+  "pkg": "dsh-cockpit-composer",
+  "parts": [
+    {
+      "local": 0
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 1,
+      "name": null
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 2,
+      "name": "PROVIDER_CARD_NAMES"
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 3,
+      "name": "tagSettingsProviderCards"
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 4,
+      "name": null
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 5,
+      "name": "scheduleTagProviderCards"
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 6,
+      "name": "cardTagObserver"
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 7,
+      "name": "ensureCardTagObserver"
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 8,
+      "name": "modelHideRuleText"
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 9,
+      "name": "syncModelHide"
+    },
+    {
+      "shard": "feat/06.js",
+      "index": 10,
+      "name": null
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 1,
+      "name": "draftFileVault"
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 2,
+      "name": null
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 4,
+      "name": null
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 5,
+      "name": "DRAFT_DB_STORE"
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 6,
+      "name": "draftDbPromise"
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 7,
+      "name": "draftDb"
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 8,
+      "name": "idbGet"
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 9,
+      "name": "idbPut"
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 10,
+      "name": "idbDel"
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 11,
+      "name": "getConversation"
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 12,
+      "name": "filesOf"
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 13,
+      "name": null
+    },
+    {
+      "shard": "feat/39.js",
+      "index": 14,
+      "name": null
+    },
+    {
+      "local": 1
+    }
+  ]
+}
