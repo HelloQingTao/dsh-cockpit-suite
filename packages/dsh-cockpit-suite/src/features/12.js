@@ -1067,7 +1067,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       }
       // 常驻修正：宿主侧栏底部 .*_scrollFade 的渐变终点写死 #f9fafb，头像上方会留一条浅灰带；
       // 该规则不依赖壁纸/主题开没开，随基础样式常驻。
-      const BASE_FIX_CSS = 'html:root [class*="scrollFade"]{background-image:none!important;}';
+      const BASE_FIX_CSS = 'html:root [class*="scrollFade"]{background-image:none!important;}'
+        // 第三方插件 @jingmei2/dsh-session-bin 的「彻底删除会话」弹窗（会话行「…」菜单）自带一层
+        // .dst-backdrop 全屏遮罩，误把拖放类令牌 --dsw-alias-bg-drop 当模态遮罩用
+        // （该令牌浅色主题下是 70% 白雾），点删除后整屏发白。这里把底色纠正为真正的模态遮罩
+        // 令牌 --dsw-alias-bg-mask，深浅色都正常；.dst-backdrop 只属于该插件，未装时无副作用。
+        + '.dst-backdrop{background:var(--dsw-alias-bg-mask-1,rgba(0,0,0,.32))!important;}';
       // client-hmr 只热换 JS 模块，旧的 <style> 会残留首次加载时的 CSS。
       // 每次 apply 都用最新 STYLE_TEXT 刷新，否则新增的 CSS 规则（月牙/时间列等）永远不生效。
       const fullCss = STYLE_TEXT + BASE_FIX_CSS;

@@ -2257,7 +2257,7 @@
       // 滚动区的那个 _root」，既命中又不会误伤会话内部其它也叫 *_root 的卡片。只清底色、不加玻璃/模糊，
       // 壁纸的「可见度/模糊」才能原样生效。（整段只在壁纸/主题背景开启时注入，不影响默认无壁纸外观。）
       css += 'html:root [class*="centerCol"],html:root [class*="rightbarCol"],html:root [class*="composerSeat"],html:root [data-slot="main.conversation"],html:root [data-slot="main.conversation"]>[class*="_root"],html:root [data-slot="main.conversation"] [class*="_root"]:has([data-conversation-scroll]),html:root [data-slot="rightbar"]>[class*="_root"],html:root [data-slot="rightbar"] [class*="_root"]:has([data-conversation-scroll]){background-color:transparent!important;background:transparent!important;}';
-      css += 'html:root [data-slot="root"]>div,html:root [data-slot="sidebar"]>div,html:root [data-slot="sidebar"] [data-slot="sidebar.panellist"]>div,html:root [data-slot="main.conversation"]>div,html:root [data-slot="rightbar"]>div,html:root [data-slot="rightbar"] [data-slot="rightbar.session"]>div,html:root [data-slot="conversation.composer"]>div,html:root [data-slot="conversation.input.dock"]>div,html:root [class*="sidebarCol"],html:root [class*="bottomRow"],html:root [class*="tabHost" i],html:root [class*="_tabLayout_"],html:root [class*="_tabCell_"]{background-color:transparent!important;}';
+      css += 'html:root [data-slot="root"]>div,html:root [data-slot="sidebar"]>div,html:root [data-slot="sidebar"] [data-slot="sidebar.panellist"]>div,html:root [data-slot="main.conversation"]>div,html:root [data-slot="rightbar"]>div,html:root [data-slot="rightbar"] [data-slot="rightbar.session"]>div,html:root [data-slot="conversation.composer"]>div,html:root [data-slot="conversation.input.dock"]>div,html:root [class*="sidebarCol"],html:root [class*="bottomRow"],html:root [class*="tabHost" i],html:root [class*="tabLayout" i],html:root [class*="tabCell" i]{background-color:transparent!important;}';
       // 右栏并行会话的引导入口卡也画白底，一并放透明（卡片描边保留）
       css += 'html:root [data-slot="sidebar.right.tab.guide.entry"]>*{background-color:transparent!important;}';
       // 右栏视图底衬（设置项「右侧栏视图底衬」，用户 2026-11-19 指定三档）：
@@ -2271,8 +2271,12 @@
         // 只给「容器」铺一层（_tabHost_ / _emptyTabHost_）。绝不能用 [class*="tabHost" i]——它是子串匹配，
         // 会连 _tabHost_ 里的 tabHostHeader / tabHostBody 两个子层一起命中，.5 白叠 .5 白 ≈75% 白，
         // 就是「右栏全屏底色太白」的根因（2026-12-12 排查）。子层靠上面的 transparent!important 清成透明即可。
-        css += `html:root ${rbAttr} [class*="_tabHost_"],html:root ${rbAttr} [class*="_emptyTabHost_"]{background-color:rgba(255,255,255,.5)!important;backdrop-filter:blur(10px) saturate(160%)!important;-webkit-backdrop-filter:blur(10px) saturate(160%)!important;}`;
-        css += `html:root body[data-ds-dark-theme] ${rbAttr} [class*="_tabHost_"],html:root body[data-ds-dark-theme] ${rbAttr} [class*="_emptyTabHost_"]{background-color:rgba(40,42,52,.5)!important;}`;
+        // 跨版本容器层判定：旧版 `_tabHost_` / `_emptyTabHost_`，新版 `<hash>_tabHost` / `<hash>_emptyTabHost`。
+        // 用 [class*="tabHost" i] 覆盖两种格式，再用 :not 排掉 tabHostHeader / tabHostBody 两个子层
+        // （否则 .5 白叠 .5 白 ≈75% 白，即 2026-12-12 修过的「右栏全屏太白」）。
+        const TABHOST_SEL = '[class*="tabHost" i]:not([class*="tabHostHeader" i]):not([class*="tabHostBody" i])';
+        css += `html:root ${rbAttr} ${TABHOST_SEL}{background-color:rgba(255,255,255,.5)!important;backdrop-filter:blur(10px) saturate(160%)!important;-webkit-backdrop-filter:blur(10px) saturate(160%)!important;}`;
+        css += `html:root body[data-ds-dark-theme] ${rbAttr} ${TABHOST_SEL}{background-color:rgba(40,42,52,.5)!important;}`;
       }
       // 右栏文案守卫（applyRightbarContrast 打 data-cx-rb）：深壁纸上把右栏文字翻浅，
       // 并把代码块换成深色玻璃 + 浅色 shiki 色板（保留语法高亮，不把整块刷白）。
@@ -2287,6 +2291,12 @@
       // Chromium 合成容易在 chip 边缘出现「半截闪色」。深壁纸守卫下改成同色度实色 chip：
       // 观感几乎不变，但不再有滚动时的合成抖动。
       css += 'html:root [data-cx-rb="dark"] button[class*="tool"],html:root [data-cx-rb="dark"] button[class*="iconButton"],html:root [data-cx-rb="dark"] button[class*="_addTab"],html:root [data-cx-rb="dark"] button[class*="_tabClose"]{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background-color:rgba(255,255,255,.14)!important;}';
+      // forge「变更请求 · 本地视图」卡片（宿主 LocalChangesCard，锚点 data-forge-local）自带浅底
+      // var(--dsw-alias-bg-layer-1)（浅主题≈近白）；右栏深壁纸守卫把 label-* 翻浅后，卡片就成了
+      // 「白字压浅底」一片看不清（用户 2026-12-12 报：左侧红框按钮开的右栏里 1 个文件 看不见）。
+      // 与代码块同款深玻璃底 + 浅色描边，文字自然可读；+N/-N 用 state-success/error 色不受影响。
+      // 用 data-forge-local 稳定锚点，不碰 css-modules 哈希类 _1C7SgG_local。
+      css += 'html:root [data-cx-rb="dark"] [data-forge-local]{background-color:rgba(26,28,34,.55)!important;border-color:rgba(255,255,255,.10)!important;border-radius:12px!important;backdrop-filter:blur(18px) saturate(1.4)!important;-webkit-backdrop-filter:blur(18px) saturate(1.4)!important;}';
       // 其余「自带实心底」的宿主面（新会话按钮 / 右栏文件树 / 终端 / 变更工具条 / 引导入口卡）
       // 统一铺成与面板一致的半透明玻璃色，壁纸才能真正透出来。
       const glassBg = 'color-mix(in srgb,var(--dsw-alias-bg-base,#16161a) 30%,transparent)';
@@ -2385,7 +2395,7 @@
           '[data-inspect]',
           '[data-code-wrap]',
           '[data-context-injection-body]',
-          '[class*="image_13jw0"]'
+          'img[class*="image" i]:not([class*="imageAlt" i])'
         ];
         // ⚠️ 玻璃效果必须跟随全局设置（用户 2026-11-22 明确）：这组表面只能用全局气泡玻璃 sgBg/sgAlpha，
         //    禁止在这里单独改不透明度。只允许改**文字效果**：卡内次级灰 label-tertiary(rgb(129,133,140))
@@ -2400,7 +2410,7 @@
         // 卡内实白表头 / 语言横幅 / 代码体一律透明，保证整张卡是同一块玻璃
         css += SG_SURF.map((s) => 'html:root ' + s + ' [class*="header"]').join(',') + ','
           + SG_SURF.map((s) => 'html:root ' + s + ' [class*="banner"]').join(',') + ','
-          + SG_SURF.map((s) => 'html:root ' + s + ' [class*="plain_"]').join(',')
+          + SG_SURF.map((s) => 'html:root ' + s + ' pre[class*="plain" i]').join(',')
           + '{background:transparent!important;}';
         // 深色主题：深色半透明玻璃 + 弱高光，同样透出壁纸
         css += SG_SURF.map((s) => 'html:root body[data-ds-dark-theme] ' + s).join(',')
@@ -2656,13 +2666,15 @@
         + 'color:var(--dsw-alias-label-primary-foreground)!important;}'
         // 气泡里若有「引用回复」块（markdown blockquote，颜色默认取 business-primary=主题色，
         // 与气泡底色同色会看不见），统一改成气泡前景色 + 下划线，做成超链接那种可辨识的样子。
-        + '[data-message-bubble] [class*="_quote_"]{color:var(--dsw-alias-label-primary-foreground)!important;}'
-        + '[data-message-bubble] [class*="_quote_"] [class*="_source_"]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}'
+        // 稳定钩子：QuotePreview 根恒带 data-quote-preview，引用原文 span 恒带 data-quote-preview-text，
+        // 不依赖会随构建变形的 _quote_ / _source_ 类名（0.3.0-rc.1 起类名格式已变），旧类名保留兜底。
+        + '[data-message-bubble] [data-quote-preview],[data-message-bubble] [class*="_quote_"]{color:var(--dsw-alias-label-primary-foreground)!important;}'
+        + '[data-message-bubble] [data-quote-preview] [data-quote-preview-text],[data-message-bubble] [class*="_quote_"] [class*="_source_"]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}'
         // 「引用文件 chip」：发送后的消息里是宿主 <button data-ref-chip="file" class="_refChip_.. _fileMention_..">，
         // 文字色取 business-primary=主题色，落在同色气泡底上完全隐形。改成气泡前景色 + 下划线。
         // 用稳定钩子 data-ref-chip（不依赖会变的前端构建 hash 类名）同时兜底 _refChip_/_fileMention_。
-        + '[data-message-bubble] [data-ref-chip],[data-message-bubble] [class*="_refChip_"],[data-message-bubble] [class*="_fileMention_"]{color:var(--dsw-alias-label-primary-foreground)!important;}'
-        + '[data-message-bubble] [data-ref-chip],[data-message-bubble] [class*="_refChip_"]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}';
+        + '[data-message-bubble] [data-ref-chip],[data-message-bubble] [class*="refChip" i],[data-message-bubble] [class*="fileMention" i]{color:var(--dsw-alias-label-primary-foreground)!important;}'
+        + '[data-message-bubble] [data-ref-chip],[data-message-bubble] [class*="refChip" i]{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;}';
     }
     function applyThemeBubbleStyle(css) {
       let el = document.getElementById(THEME_BUBBLE_STYLE_ID);
@@ -2759,7 +2771,7 @@
         // 气泡 fit-content 因此永远顶到 78% 上限、右侧留下一大块空白（含引用+短回复的消息必现）。
         // 改成纯长度：跟着 --dsh-cockpit-bubble-max 自适应——宽屏截到 300px，窄屏按「气泡宽-140px」收缩不溢出；
         // 长度值能参与内在尺寸计算，气泡即可真正按内容收缩。
-        + '.' + WECHAT_USER_CLS + ' [class*="_quote_"]{max-width:min(300px, calc(var(--dsh-cockpit-bubble-max, 764px) - 140px));}'
+        + '.' + WECHAT_USER_CLS + ' [data-quote-preview],' + '.' + WECHAT_USER_CLS + ' [class*="_quote_"]{max-width:min(300px, calc(var(--dsh-cockpit-bubble-max, 764px) - 140px));}'
         + '.' + WECHAT_USER_CLS + '::before{content:"";position:absolute;right:-46px;top:2px;width:30px;height:30px;'
         + 'border-radius:50%;background-color:#e7e7ee;background-image:' + me + ';background-size:cover;'
         + 'background-position:center;background-repeat:no-repeat;box-shadow:0 1px 3px rgba(0,0,0,.16);z-index:2;}'
@@ -2830,19 +2842,29 @@
       if (!el) { el = document.createElement('style'); el.id = WECHAT_AVATAR_STYLE_ID; document.head.append(el); }
       if (el.textContent !== css) el.textContent = css;
     }
-    // 会话正文 markdown 的根类名由前端 CSS Modules 构建哈希生成（旧版 _markdown_rve47_5 → 新版 _markdown_13jw0_5），
-    // 每次 DSH 前端重建哈希都会变，写死类名会随升级失效（导致助手左侧气泡不生效）。
-    // 改为「哈希无关 + 兼容新旧版本」判定：
-    //   1) 类名形如 _markdown_<hash>_<n>（MarkdownText 模块导出的 markdown 根类，新旧版本 hash 不同但前缀稳定）；
-    //   2) 排除文件类型图标：它同时带同模块的 _icon_<hash>_<n> 类（如 _markdown_1wejo_28 是 .md 图标，不是正文），
-    //      正文 markdown 根不会带 _icon_ 类。不依赖父级 _body 包裹，老版本结构也能命中。
-    const WECHAT_MD_RE = /(?:^|\s)_markdown_[a-z0-9]+_\d+(?:\s|$)/;
-    const WECHAT_FILE_ICON_RE = /(?:^|\s)_icon_[a-z0-9]+_\d+(?:\s|$)/;
+    // 会话正文 markdown 的根类名由前端 CSS Modules 构建哈希生成。0.2.x 是 `_markdown_<hash>_<n>`
+    // （如 _markdown_13jw0_5），0.3.0-rc.1 起改成 `<hash>_<name>`（如 _8_ESW_markdown，hash 段可含 - 和 _）。
+    // 每次 DSH 前端重建哈希都会变，写死类名会随升级失效（0.3.0-rc.1 就是这套判定全挂 → 助手左侧气泡不生效）。
+    // 改为「按 class token 逐个匹配 + 两种格式都认」：
+    //   1) 正文根 = 旧 `_markdown_<hash>_<n>` 或新 `<hash>_markdown`（token 级精确匹配，不用子串，
+    //      否则 `_markdown_xxx` 这类前缀匹配不到新格式）；
+    //   2) 排除文件类型图标：它同时带同模块的 icon 类（旧 `_icon_<hash>_<n>` / 新 `<hash>_icon`，
+    //      如 .md 图标 = nPIxmG_icon + nPIxmG_markdown），正文 markdown 根不会带 icon 类。
+    // 用 token 级而非 [class$=] 后缀匹配：新版类名常是 `hFJyKa_tabHost hFJyKa_pane` 这种多类名，
+    // 目标类不一定在末位，[class$=] 会漏。
+    const WECHAT_MD_TOKEN_RE = /^(?:_markdown_[a-z0-9]+_\d+|[A-Za-z0-9_-]*_markdown)$/;
+    const WECHAT_FILE_ICON_TOKEN_RE = /^(?:_icon_[a-z0-9]+_\d+|[A-Za-z0-9_-]*_icon)$/;
+    function hasClassToken(el, re) {
+      const cls = el && el.className;
+      if (typeof cls !== 'string') return false;
+      const tokens = cls.split(/\s+/);
+      for (let i = 0; i < tokens.length; i++) if (tokens[i] && re.test(tokens[i])) return true;
+      return false;
+    }
     function isConversationMarkdown(el) {
       if (!el || el.nodeType !== 1) return false;
-      const cls = el.className;
-      if (typeof cls !== 'string' || !WECHAT_MD_RE.test(cls)) return false;
-      if (WECHAT_FILE_ICON_RE.test(cls)) return false; // 文件类型图标（同带 _icon_ 类），非会话正文
+      if (!hasClassToken(el, WECHAT_MD_TOKEN_RE)) return false;
+      if (hasClassToken(el, WECHAT_FILE_ICON_TOKEN_RE)) return false; // 文件类型图标，非会话正文
       return true;
     }
     // 嵌套 markdown：插件在自己的围栏里再渲染一段 MarkdownText（如 dsh-markdown-fence），
@@ -2851,13 +2873,13 @@
     function isNestedConversationMarkdown(el) {
       try {
         const parent = el && el.parentElement;
-        const outer = parent && parent.closest('[class*="_markdown_"]');
+        const outer = parent && parent.closest('[class*="markdown" i]');
         return !!(outer && outer !== el && isConversationMarkdown(outer));
       } catch { return false; }
     }
     function markWechatTargets() {
       try {
-        document.querySelectorAll('[class*="_markdown_"]').forEach((md) => {
+        document.querySelectorAll('[class*="markdown" i]').forEach((md) => {
           if (!isConversationMarkdown(md)) return;
           // 仅处理会话消息区里的 markdown：文件预览/侧栏等其他面板也用同一 markdown 组件，
           // 不加这个门禁会被误套成气泡卡片（右侧栏显示 md 变成卡片就是这个原因）。
@@ -2917,7 +2939,7 @@
         if (!node || node.nodeType !== 1) return;
         const mds = [];
         if (node.matches && isConversationMarkdown(node)) mds.push(node);
-        if (node.querySelectorAll) node.querySelectorAll('[class*="_markdown_"]').forEach((x) => { if (isConversationMarkdown(x)) mds.push(x); });
+        if (node.querySelectorAll) node.querySelectorAll('[class*="markdown" i]').forEach((x) => { if (isConversationMarkdown(x)) mds.push(x); });
         mds.forEach((md) => {
           if (!md.closest('[data-slot="conversation.chat.node"]')) return; // 非会话区（文件预览等）不套气泡
           if (md.closest('[data-variant="think"],[data-variant="reasoning"]')) return;

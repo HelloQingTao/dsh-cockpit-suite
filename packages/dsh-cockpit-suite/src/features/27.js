@@ -431,7 +431,7 @@
       }
       if (themeBubbleOn && glassRight) out += `${P}[data-message-bubble]{${img}}`;
       if (glassSurfaces) {
-        const SG_SURF = ['[data-changed-files]', '[data-slot="tool.call.toolview"] [class*="diffBody"]', '[class*="readBody"]', '[class*="ioCard"]', '[data-inspect]', '[data-code-wrap]', '[data-context-injection-body]', '[class*="image_13jw0"]'];
+        const SG_SURF = ['[data-changed-files]', '[data-slot="tool.call.toolview"] [class*="diffBody"]', '[class*="readBody"]', '[class*="ioCard"]', '[data-inspect]', '[data-code-wrap]', '[data-context-injection-body]', 'img[class*="image" i]:not([class*="imageAlt" i])'];
         out += SG_SURF.map((s) => P + s).join(',') + `{${relief}}`;
       }
       return out || null;
