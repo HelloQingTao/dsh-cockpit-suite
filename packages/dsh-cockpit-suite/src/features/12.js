@@ -480,6 +480,11 @@ header.${NS}-extras-collapsed [data-slot="conversation.session.header.actions"] 
 .${NS}-plugin-card-shot{display:block;width:100%;height:auto;border-radius:8px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));background:var(--dsw-alias-bg-layer-3,#17171b);}
 .${NS}-plugin-card-badge-soon{border-color:color-mix(in srgb,var(--dsw-alias-state-warning-primary,#e0a030) 45%,transparent);color:var(--dsw-alias-state-warning-primary,#e0a030);}
 .${NS}-plugin-card-badge-ghost{border-color:var(--dsw-alias-border-l2,rgba(128,128,128,.28));color:var(--dsw-alias-label-secondary,#c9c9cf);}
+/* 未安装条目的「安装」按钮：与 .sv-btn 同款尺寸/描边，只用主题色表达「可操作」。
+   颜色全部走 token，深浅主题自适应；busy 时降透明 + 禁点，避免连点重复安装。 */
+.${NS}-plugin-install{flex:none;height:25px;padding:0 10px;display:inline-flex;align-items:center;appearance:none;border:1px solid color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 55%,transparent);border-radius:7px;background:transparent;color:var(--dsw-alias-state-business-primary,#4f8cff);font:inherit;font-size:11.5px;line-height:16px;cursor:pointer;transition:background .12s ease;}
+.${NS}-plugin-install:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 12%,transparent);}
+.${NS}-plugin-install[disabled]{opacity:.55;cursor:default;}
 .${NS}-plugin-readme{border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));border-radius:8px;padding:6px 9px;}
 .${NS}-plugin-readme-sum{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-size:var(--dsw-font-xxs-12-font-size,12px);font-weight:600;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-plugin-readme-sum::-webkit-details-marker{display:none;}

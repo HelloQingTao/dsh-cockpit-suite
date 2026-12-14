@@ -182,6 +182,15 @@ window.__ModuleLoader__.load({
         'settings.plugins.badgeSoon': 'Coming soon',
         'settings.plugins.notInstalled': 'Not installed',
         'settings.plugins.toggleFailed': 'Could not change this plugin. Restart dsh web and try again.',
+        'settings.plugins.install': 'Install',
+        'settings.plugins.installing': 'Installing…',
+        'settings.plugins.installTitle': 'Install this plugin?',
+        'settings.plugins.installDesc': 'Adds it to this profile and enables it. Takes effect after restarting dsh web; you can remove it from the plugin manager later.',
+        'settings.plugins.installConfirm': 'Install',
+        'settings.plugins.installOk': 'Installed. Restart dsh web to activate it.',
+        'settings.plugins.installAlready': 'Already installed — restart dsh web to activate it.',
+        'settings.plugins.installIncompatible': 'This plugin does not support this DSH version.',
+        'settings.plugins.installFailed': 'Install failed: {reason}',
         'settings.plugins.name.sessionbin': 'Session bin',
         'settings.plugins.name.webseek': 'WebSeek',
         'settings.plugins.name.markdownfence': 'Markdown Fence',
@@ -810,6 +819,15 @@ window.__ModuleLoader__.load({
         'settings.plugins.badgeSoon': '即将发布',
         'settings.plugins.notInstalled': '未安装',
         'settings.plugins.toggleFailed': '切换失败：请重启 dsh web 后再试。',
+        'settings.plugins.install': '安装',
+        'settings.plugins.installing': '安装中…',
+        'settings.plugins.installTitle': '安装这个插件？',
+        'settings.plugins.installDesc': '会把它加进当前 profile 并启用，装完需重启 dsh web 生效；之后可在插件管理处卸载。',
+        'settings.plugins.installConfirm': '安装',
+        'settings.plugins.installOk': '已安装，重启 dsh web 后生效。',
+        'settings.plugins.installAlready': '已安装，重启 dsh web 后生效。',
+        'settings.plugins.installIncompatible': '该插件不支持当前 DSH 版本。',
+        'settings.plugins.installFailed': '安装失败：{reason}',
         'settings.plugins.name.sessionbin': '会话回收站',
         'settings.plugins.name.webseek': 'WebSeek 联网搜索',
         'settings.plugins.name.markdownfence': 'Markdown 增强',
@@ -6710,6 +6728,11 @@ header.${NS}-extras-collapsed [data-slot="conversation.session.header.actions"] 
 .${NS}-plugin-card-shot{display:block;width:100%;height:auto;border-radius:8px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));background:var(--dsw-alias-bg-layer-3,#17171b);}
 .${NS}-plugin-card-badge-soon{border-color:color-mix(in srgb,var(--dsw-alias-state-warning-primary,#e0a030) 45%,transparent);color:var(--dsw-alias-state-warning-primary,#e0a030);}
 .${NS}-plugin-card-badge-ghost{border-color:var(--dsw-alias-border-l2,rgba(128,128,128,.28));color:var(--dsw-alias-label-secondary,#c9c9cf);}
+/* 未安装条目的「安装」按钮：与 .sv-btn 同款尺寸/描边，只用主题色表达「可操作」。
+   颜色全部走 token，深浅主题自适应；busy 时降透明 + 禁点，避免连点重复安装。 */
+.${NS}-plugin-install{flex:none;height:25px;padding:0 10px;display:inline-flex;align-items:center;appearance:none;border:1px solid color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 55%,transparent);border-radius:7px;background:transparent;color:var(--dsw-alias-state-business-primary,#4f8cff);font:inherit;font-size:11.5px;line-height:16px;cursor:pointer;transition:background .12s ease;}
+.${NS}-plugin-install:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 12%,transparent);}
+.${NS}-plugin-install[disabled]{opacity:.55;cursor:default;}
 .${NS}-plugin-readme{border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));border-radius:8px;padding:6px 9px;}
 .${NS}-plugin-readme-sum{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-size:var(--dsw-font-xxs-12-font-size,12px);font-weight:600;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-plugin-readme-sum::-webkit-details-marker{display:none;}
@@ -18294,6 +18317,59 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       return h(Switch, { checked: on, disabled: busy, label: pkg, onChange: flip });
     }
 
+    // 未安装条目的「安装」按钮。
+    // 未装过的第三方包不会出现在宿主 listBundles() 里（names 只取 profile 已声明的依赖），
+    // 所以 status 恒为 null、GallerySwitch 无从渲染 —— 这里补一个独立入口：
+    // 确认后调 gallerySetEnabled(pkg, true)（host 内部对未装包会先 installBundle），
+    // 成功后刷新状态，卡片自动从「安装按钮」变成「启用开关」。
+    // 安装要跑 pnpm + 拉网络，可能几十秒，故 busy 期间禁用并改文案，避免连点重复安装。
+    function GalleryInstallButton({ pkg, onInstall }) {
+      const [busy, setBusy] = useState(false);
+      const label = busy ? t('settings.plugins.installing') : t('settings.plugins.install');
+      const toast = (key, vars) => { try { showTabToast(t(key, vars)); } catch (e) { /* ignore */ } };
+      const click = () => {
+        if (busy || !pkg) return;
+        showTabConfirm({
+          title: t('settings.plugins.installTitle'),
+          desc: t('settings.plugins.installDesc'),
+          confirmText: t('settings.plugins.installConfirm'),
+          danger: false,
+          onConfirm: () => {
+            setBusy(true);
+            Promise.resolve(onInstall(pkg)).then((r) => {
+              setBusy(false);
+              const data = r || {};
+              if (data.ok !== true) {
+                // 宿主把 ManagementFailure 归成 code（already-installed / incompatible-version / …），
+                // 能对上的给专门文案，其余带上原始诊断，别统一糊成「失败」。
+                const code = data.code || '';
+                if (code === 'already-installed') { toast('settings.plugins.installAlready'); return; }
+                if (code === 'incompatible-version') { toast('settings.plugins.installIncompatible'); return; }
+                toast('settings.plugins.installFailed', { reason: data.reason || code || 'unknown' });
+                return;
+              }
+              toast(data.application === 'restart-required' ? 'settings.plugins.installOk' : 'settings.plugins.installAlready');
+            }).catch(() => {
+              setBusy(false);
+              toast('settings.plugins.installFailed', { reason: 'unknown' });
+            });
+          },
+        });
+      };
+      return h(
+        'button',
+        {
+          type: 'button',
+          className: `${NS}-plugin-install`,
+          disabled: busy ? true : undefined,
+          'aria-busy': busy ? 'true' : undefined,
+          'aria-label': `${label} ${pkg}`,
+          onClick: click,
+        },
+        label,
+      );
+    }
+
     // ── 扩展配置 UI ─────────────────────────────────────────────
     // 订阅扩展描述符变化，让「配置」入口在插件晚于 cockpit 注册时也能出现。
     function useExtension(repo) {
@@ -18360,7 +18436,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     }
 
     // 单个插件的内容卡：名称(+启用点) + 增强插件徽章 + 开关 / 简介 / 示例图占位 / 备注
-    function PluginCardBody({ item, face, galleryStatus, onGalleryToggle }) {
+    function PluginCardBody({ item, face, galleryStatus, onGalleryToggle, onGalleryInstall }) {
       const sessionBinOn = usePref(PREF_KEYS.tabMenuDelete, false);
       const extension = useExtension(item.repo);
       const pkg = GALLERY_PKG[item.repo] || null;
@@ -18383,13 +18459,17 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           item.builtin ? h('span', { className: `${NS}-plugin-card-badge` }, t('settings.plugins.builtin')) : null,
           item.soon ? h('span', { className: `${NS}-plugin-card-badge ${NS}-plugin-card-badge-soon` }, t('settings.plugins.badgeSoon')) : null,
           // 未装的画廊条目给「未安装」徽标；已装的不标（标题前的状态点已表达启用与否）。
-          pkg && status && !installed ? h('span', { className: `${NS}-plugin-card-badge ${NS}-plugin-card-badge-ghost` }, t('settings.plugins.notInstalled')) : null,
+          // 注意条件不能依赖 status：没装过的包根本不在宿主 listBundles() 里（status=null），
+          // 靠 status 判断会让「未安装」徽标永远不出现。
+          pkg && !item.builtin && !item.toggle && !installed ? h('span', { className: `${NS}-plugin-card-badge ${NS}-plugin-card-badge-ghost` }, t('settings.plugins.notInstalled')) : null,
           h('span', { className: `${NS}-plugin-card-spacer` }),
           // 会话回收站保留原开关（它要顺带装/停 @jingmei2/dsh-session-bin）；其余画廊条目走通用装/启/停。
           item.toggle ? h(SessionBinSwitch, { key: 'bin-switch', face }) : null,
           // 内置插件随套件一起分发、恒为启用，不给装/停开关（避免误以为可单独卸载）。
-          pkg && !item.toggle && !item.builtin && status
-            ? h(GallerySwitch, { key: 'gallery-switch', pkg, status, onChange: (next) => onGalleryToggle(pkg, next) })
+          pkg && !item.toggle && !item.builtin
+            ? (installed
+                ? h(GallerySwitch, { key: 'gallery-switch', pkg, status, onChange: (next) => onGalleryToggle(pkg, next) })
+                : h(GalleryInstallButton, { key: 'gallery-install', pkg, onInstall: (name) => onGalleryInstall(name) }))
             : null,
         ),
         h('div', { key: 'desc', className: `${NS}-plugin-card-desc` }, t(item.descKey)),
@@ -18673,7 +18753,18 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           return galleryRefresh().then(() => !!(data && data.ok === true));
         }).catch(() => false);
       }, [face, galleryRefresh]);
-      // 二级小节选择状态（分组 -> 小节 key）；切分组时各自独立记忆，且落盘持久化，下次进入自动回到上次所在二级
+      // 未装条目的安装：与 galleryToggle 走同一个宿主 RPC（host 对未装包会先 installBundle 再启用），
+      // 差别只在于要等 pnpm 真正跑完，所以刷新状态后再把「宿主给的失败码」原样交回给按钮组件去出文案。
+      const galleryInstall = useCallback((pkg) => {
+        let p;
+        try {
+          p = face && typeof face.gallerySetEnabled === 'function' ? face.gallerySetEnabled(pkg, true) : Promise.resolve(null);
+        } catch (e) { p = Promise.resolve(null); }
+        return Promise.resolve(p).then((r) => {
+          const data = unwrapRemote(r) || {};
+          return galleryRefresh().then(() => data);
+        }).catch((e) => ({ ok: false, reason: (e && e.message) || 'unknown' }));
+      }, [face, galleryRefresh]);
       const [secPick, setSecPick] = useState(() => {
         const saved = readPref(PREF_KEYS.settingsSec, null);
         return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
@@ -18712,7 +18803,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         h(
           'section',
           { className: `${NS}-set-sec ${NS}-plugin-sec`, 'data-sec-key': p.repo, 'data-sec-label': p.repo },
-          h('div', { className: `${NS}-set-sec-body ${NS}-plugin-sec-body` }, h(PluginCardBody, { item: p, face, galleryStatus, onGalleryToggle: galleryToggle })),
+          h('div', { className: `${NS}-set-sec-body ${NS}-plugin-sec-body` }, h(PluginCardBody, { item: p, face, galleryStatus, onGalleryToggle: galleryToggle, onGalleryInstall: galleryInstall })),
         );
       // 主题外观：ThemeColorPicker 内部的 6 个分节 + 4 个「视觉类」独立小节，统一提为左栏二级。
       // 后 4 节（消息气泡/会话功能栏/界面细节/标题栏附加项）原属已取消的「会话界面」分组，

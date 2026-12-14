@@ -651,7 +651,11 @@ class CockpitService extends RemoteServiceBase {
       changed: !!(r && r.changed),
       application: r && r.application,
       version: r && r.version,
-      reason: r && r.error ? (r.error.message || String(r.error)) : undefined,
+      // 失败原因分两层：code 是宿主 ManagementFailure 的稳定枚举（already-installed /
+      // incompatible-version / not-bundle / unsupported-platform …），前端据此出专门文案；
+      // reason 是原始诊断文本，只在没有可识别 code 时兜底展示。
+      code: r && r.error && r.error.code ? String(r.error.code) : undefined,
+      reason: r && r.error ? (r.error.diagnostic || r.error.message || String(r.error)) : undefined,
     });
     try {
       let hit = null;
