@@ -130,7 +130,8 @@ jobs:
               -H "Authorization: Bearer ${JWT}" \
               "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/dsh-cockpit-${p}")"
             printf 'dsh-cockpit-%-11s HTTP %s  %s\n' "${p}" "${CODE}" "$(head -c 120 /tmp/xchg.json)"
-            if [ "${p}" = "${PKG#dsh-cockpit-}" ] && [ "${CODE}" = "200" ]; then
+            # the exchange answers 201 Created on success, not 200
+            if [ "${p}" = "${PKG#dsh-cockpit-}" ] && [ "${CODE#2}" != "${CODE}" ]; then
               node -e 'const t=require("/tmp/xchg.json");process.stdout.write(t.token||"")' > /tmp/pubtoken
               echo "PUBTOKEN_OK=1" >> "$GITHUB_ENV"
             fi
