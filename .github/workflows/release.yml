@@ -39,10 +39,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Deliberately NO registry-url: it makes setup-node write
+      # `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}` into .npmrc and
+      # export NODE_AUTH_TOKEN as the literal placeholder
+      # `XXXXX-XXXXX-XXXXX-XXXXX`. npm then authenticates with that fake token
+      # instead of trading the OIDC token for a publish token, and the registry
+      # answers 404 "you do not have permission to access it". Trusted
+      # publishing requires the request to carry no credential at all.
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 
       # Resolve which package this tag names, and make sure the tag's version is
@@ -50,10 +56,11 @@ jobs:
       - name: Resolve package and version
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
-          if [ -z "${TAG}" ] || [ "${TAG}" = "workflow_dispatch" ]; then
+          TAG=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG="${{ github.event.inputs.tag }}"
           fi
+          if [ -z "${TAG}" ]; then TAG="${GITHUB_REF_NAME}"; fi
           PKG=""
           for p in core nav composer rail theme search autoresume suite; do
             case "$TAG" in
