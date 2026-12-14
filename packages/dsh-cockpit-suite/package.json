@@ -1,6 +1,6 @@
 {
   "name": "dsh-cockpit-suite",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "description": "DSH 驾驶舱（Web UI）：工作区/会话快切 + 任务胶囊 + 队列保险箱 + 主题/导航/搜索增强",
   "main": "./lib/index.js",
@@ -28,7 +28,13 @@
     "@deepseek-ai/dsh-typert-protocol": "^0.2.0-rc.2"
   },
   "dependencies": {
-    "dsh-cockpit-core": "^0.1.0"
+    "dsh-cockpit-core": "^0.1.0",
+    "dsh-cockpit-nav": "^0.1.1",
+    "dsh-cockpit-rail": "^0.1.1",
+    "dsh-cockpit-search": "^0.1.1",
+    "dsh-cockpit-theme": "^0.1.1",
+    "dsh-cockpit-composer": "^0.1.1",
+    "dsh-cockpit-autoresume": "^0.1.1"
   },
   "dsh": {
     "bundle": {

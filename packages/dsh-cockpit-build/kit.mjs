@@ -78,14 +78,34 @@ export function splitTopLevel(src) {
 const NAME_RE = /^\s*(?:async\s+)?(?:function\s*\*?\s*([A-Za-z_$][\w$]*)|class\s+([A-Za-z_$][\w$]*)|(?:const|let|var)\s+([A-Za-z_$][\w$]*))/;
 const DECL_RE = /^\s*(?:export\s+)?(?:async\s+)?(?:function\s*\*?\s*([A-Za-z_$][\w$]*)|class\s+([A-Za-z_$][\w$]*)|(?:const|let|var)\s+([\s\S]*))/;
 
+/** 剥掉语句开头连续的注释行（单行注释与块注释），让声明正则能锚定到真正的代码开头 */
+function stripLeadingComments(text) {
+  let s = text.replace(/^[ \t\r\n]+/, '');
+  for (;;) {
+    if (s.startsWith('//')) {
+      const nl = s.indexOf('\n');
+      if (nl < 0) return '';
+      s = s.slice(nl + 1).replace(/^[ \t\r\n]+/, '');
+      continue;
+    }
+    if (s.startsWith('/*')) {
+      const end = s.indexOf('*/', 2);
+      if (end < 0) return '';
+      s = s.slice(end + 2).replace(/^[ \t\r\n]+/, '');
+      continue;
+    }
+    return s;
+  }
+}
+
 function stmtName(text) {
-  const m = NAME_RE.exec(text);
+  const m = NAME_RE.exec(stripLeadingComments(text));
   return m ? (m[1] || m[2] || m[3]) : null;
 }
 
 /** 一条语句声明的全部名字（支持 `const a = 1, b = 2` 与解构粗略取首名） */
 export function stmtNames(text) {
-  const m = DECL_RE.exec(text);
+  const m = DECL_RE.exec(stripLeadingComments(text));
   if (!m) return [];
   if (m[1] || m[2]) return [m[1] || m[2]];
   // const/let/var：按顶层逗号切声明符

@@ -24,7 +24,7 @@ function joinStmts(texts) {
 function readLocals(srcDir) {
   const file = path.join(srcDir, 'local.js');
   if (!fs.existsSync(file)) return [];
-  const src = fs.readFileSync(file, 'utf8');
+  const src = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const marks = [...src.matchAll(/^\/\/ @@stmt:(\d+)\n/gm)];
   return marks.map((m, i) => {
     const start = m.index + m[0].length;

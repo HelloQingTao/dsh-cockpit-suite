@@ -1,3 +1,17 @@
 - insert:
+    - id: dsh-cockpit-core
+      name: 'dsh-cockpit-core'
+    - id: dsh-cockpit-nav
+      name: 'dsh-cockpit-nav'
+    - id: dsh-cockpit-rail
+      name: 'dsh-cockpit-rail'
+    - id: dsh-cockpit-search
+      name: 'dsh-cockpit-search'
+    - id: dsh-cockpit-theme
+      name: 'dsh-cockpit-theme'
+    - id: dsh-cockpit-composer
+      name: 'dsh-cockpit-composer'
+    - id: dsh-cockpit-autoresume
+      name: 'dsh-cockpit-autoresume'
     - id: dsh-cockpit-suite
       name: 'dsh-cockpit-suite'
