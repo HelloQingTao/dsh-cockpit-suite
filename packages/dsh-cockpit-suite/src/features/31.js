@@ -68,16 +68,30 @@
     }
 
     // 单个画廊条目的装/启/停：切换即调用 gallerySetEnabled，成功后再刷状态。
+    // 停用（关掉正在用的功能）要二次确认，避免误点把插件关了；启用不打扰。
     function GallerySwitch({ pkg, status, onChange }) {
       const on = !!(status && status.installed && status.enabled);
       const [busy, setBusy] = useState(false);
       const flip = (next) => {
         if (busy || !pkg) return;
-        setBusy(true);
-        onChange(next).then((ok) => {
-          setBusy(false);
-          if (!ok) { try { showTabToast(t('settings.plugins.toggleFailed')); } catch (e) { /* ignore */ } }
-        });
+        const run = () => {
+          setBusy(true);
+          onChange(next).then((ok) => {
+            setBusy(false);
+            if (!ok) { try { showTabToast(t('settings.plugins.toggleFailed')); } catch (e) { /* ignore */ } }
+          });
+        };
+        if (next === false) {
+          showTabConfirm({
+            title: t('settings.plugins.disableTitle'),
+            desc: t('settings.plugins.disableDesc'),
+            confirmText: t('settings.plugins.disableConfirm'),
+            danger: false,
+            onConfirm: run,
+          });
+          return;
+        }
+        run();
       };
       return h(Switch, { checked: on, disabled: busy, label: pkg, onChange: flip });
     }

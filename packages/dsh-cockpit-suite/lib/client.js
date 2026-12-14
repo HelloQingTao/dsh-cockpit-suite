@@ -191,6 +191,10 @@ window.__ModuleLoader__.load({
         'settings.plugins.installAlready': 'Already installed — restart dsh web to activate it.',
         'settings.plugins.installIncompatible': 'This plugin does not support this DSH version.',
         'settings.plugins.installFailed': 'Install failed: {reason}',
+        'settings.plugins.disableTitle': 'Disable this plugin?',
+        'settings.plugins.disableDesc': 'It will stop working right away, but stays installed — you can switch it back on any time.',
+        'settings.plugins.disableConfirm': 'Disable',
+        'settings.plugins.disableOk': 'Disabled.',
         'settings.plugins.name.sessionbin': 'Session bin',
         'settings.plugins.name.webseek': 'WebSeek',
         'settings.plugins.name.markdownfence': 'Markdown Fence',
@@ -828,6 +832,10 @@ window.__ModuleLoader__.load({
         'settings.plugins.installAlready': '已安装，重启 dsh web 后生效。',
         'settings.plugins.installIncompatible': '该插件不支持当前 DSH 版本。',
         'settings.plugins.installFailed': '安装失败：{reason}',
+        'settings.plugins.disableTitle': '停用这个插件？',
+        'settings.plugins.disableDesc': '停用后功能会立即失效，但不会卸载；随时可以再打开。',
+        'settings.plugins.disableConfirm': '停用',
+        'settings.plugins.disableOk': '已停用。',
         'settings.plugins.name.sessionbin': '会话回收站',
         'settings.plugins.name.webseek': 'WebSeek 联网搜索',
         'settings.plugins.name.markdownfence': 'Markdown 增强',
@@ -7282,7 +7290,7 @@ body[data-ds-dark-theme] .${NS}-tex-brushed{background-image:repeating-linear-gr
 .${NS}-row-mirror-badge svg{display:block;width:11px;height:11px;}
 .${NS}-row-mirror-badge-count{font-size:9px;line-height:11px;font-weight:600;letter-spacing:0;}
 .${NS}-archive-layer{position:fixed;inset:0;z-index:10002;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.34);}
-.${NS}-archive-card{box-sizing:border-box;width:min(420px,100%);display:flex;flex-direction:column;gap:8px;padding:20px;border-radius:var(--dsw-radius-lg,16px);border:.5px solid var(--dsw-alias-border-l1,rgba(128,128,128,.28));background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#232324));backdrop-filter:var(--dsw-menu-backdrop-filter,none);box-shadow:var(--dsw-elevation-prominent,0 6px 20px rgba(0,0,0,.22));color:var(--dsw-alias-label-primary,#ececf0);font:var(--dsw-font-sm-14,14px/22px system-ui);}
+.${NS}-archive-card{box-sizing:border-box;width:min(420px,100%);display:flex;flex-direction:column;gap:8px;padding:20px;border-radius:var(--dsw-radius-lg,16px);border:.5px solid var(--dsw-alias-border-l1,rgba(128,128,128,.28));background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-layer-2,#232324));box-shadow:var(--dsw-elevation-prominent,0 6px 20px rgba(0,0,0,.22));color:var(--dsw-alias-label-primary,#ececf0);font:var(--dsw-font-sm-14,14px/22px system-ui);}
 .${NS}-archive-title{font-size:15px;line-height:22px;font-weight:600;}
 .${NS}-archive-desc{margin:0;color:var(--dsw-alias-label-primary,#ececf0);font-size:13px;line-height:20px;}
 .${NS}-archive-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;}
@@ -12827,8 +12835,17 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       };
       const onChange = (next) => {
         if (!next) {
-          writePref(PREF_KEYS.tabMenuDelete, false);
-          setProvider(false).then((r) => notify(r && r.ok === false ? 'tabMenu.settings.providerFailed' : 'tabMenu.settings.providerDisabled'));
+          // 停用同样要二次确认：误点会让页签右键的「移入回收站」当场消失。
+          showTabConfirm({
+            title: t('settings.plugins.disableTitle'),
+            desc: t('settings.plugins.disableDesc'),
+            confirmText: t('settings.plugins.disableConfirm'),
+            danger: false,
+            onConfirm: () => {
+              writePref(PREF_KEYS.tabMenuDelete, false);
+              setProvider(false).then((r) => notify(r && r.ok === false ? 'tabMenu.settings.providerFailed' : 'tabMenu.settings.providerDisabled'));
+            },
+          });
           return;
         }
         if (!face || typeof face.tabMenuSetProvider !== 'function') {
@@ -18303,16 +18320,30 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     }
 
     // 单个画廊条目的装/启/停：切换即调用 gallerySetEnabled，成功后再刷状态。
+    // 停用（关掉正在用的功能）要二次确认，避免误点把插件关了；启用不打扰。
     function GallerySwitch({ pkg, status, onChange }) {
       const on = !!(status && status.installed && status.enabled);
       const [busy, setBusy] = useState(false);
       const flip = (next) => {
         if (busy || !pkg) return;
-        setBusy(true);
-        onChange(next).then((ok) => {
-          setBusy(false);
-          if (!ok) { try { showTabToast(t('settings.plugins.toggleFailed')); } catch (e) { /* ignore */ } }
-        });
+        const run = () => {
+          setBusy(true);
+          onChange(next).then((ok) => {
+            setBusy(false);
+            if (!ok) { try { showTabToast(t('settings.plugins.toggleFailed')); } catch (e) { /* ignore */ } }
+          });
+        };
+        if (next === false) {
+          showTabConfirm({
+            title: t('settings.plugins.disableTitle'),
+            desc: t('settings.plugins.disableDesc'),
+            confirmText: t('settings.plugins.disableConfirm'),
+            danger: false,
+            onConfirm: run,
+          });
+          return;
+        }
+        run();
       };
       return h(Switch, { checked: on, disabled: busy, label: pkg, onChange: flip });
     }

@@ -272,8 +272,17 @@
       };
       const onChange = (next) => {
         if (!next) {
-          writePref(PREF_KEYS.tabMenuDelete, false);
-          setProvider(false).then((r) => notify(r && r.ok === false ? 'tabMenu.settings.providerFailed' : 'tabMenu.settings.providerDisabled'));
+          // 停用同样要二次确认：误点会让页签右键的「移入回收站」当场消失。
+          showTabConfirm({
+            title: t('settings.plugins.disableTitle'),
+            desc: t('settings.plugins.disableDesc'),
+            confirmText: t('settings.plugins.disableConfirm'),
+            danger: false,
+            onConfirm: () => {
+              writePref(PREF_KEYS.tabMenuDelete, false);
+              setProvider(false).then((r) => notify(r && r.ok === false ? 'tabMenu.settings.providerFailed' : 'tabMenu.settings.providerDisabled'));
+            },
+          });
           return;
         }
         if (!face || typeof face.tabMenuSetProvider !== 'function') {
