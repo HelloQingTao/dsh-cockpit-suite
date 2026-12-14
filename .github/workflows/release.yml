@@ -88,6 +88,31 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Diagnostics for trusted publishing. npm only falls back to the OIDC
+      # exchange when it has no credential at all; if this step shows the OIDC
+      # request variables missing, the `id-token: write` grant did not reach the
+      # job and npm can only answer ENEEDAUTH. The decoded claims are exactly
+      # what the npm entry has to match (repository + workflow filename +
+      # optional environment).
+      - name: OIDC diagnostics
+        run: |
+          set -uo pipefail
+          echo "id-token env present: ${ACTIONS_ID_TOKEN_REQUEST_URL:+yes}"
+          echo "event=${GITHUB_EVENT_NAME} ref=${GITHUB_REF} ref_name=${GITHUB_REF_NAME}"
+          echo "workflow_ref=${GITHUB_WORKFLOW_REF:-<unset>}"
+          echo "repository=${GITHUB_REPOSITORY} job_workflow_ref expected filename=$(basename "${GITHUB_WORKFLOW_REF%%@*}")"
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            TOKEN_JSON="$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=npm:registry.npmjs.org")"
+            echo "$TOKEN_JSON" | node -e '
+              let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+                const t=(JSON.parse(s).value||"").split(".");
+                if(t.length<2){console.log("no jwt");return;}
+                const c=JSON.parse(Buffer.from(t[1],"base64url").toString());
+                for(const k of ["iss","aud","sub","repository","repository_owner","job_workflow_ref","workflow_ref","ref","environment","event_name"]) if(c[k]!==undefined) console.log(k+"="+c[k]);
+              });'
+          fi
+
       # No --provenance: trusted publishing generates the attestation by itself.
       - name: Publish
         run: npm publish "./${DIR}"
