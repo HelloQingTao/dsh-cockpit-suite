@@ -1,6 +1,6 @@
 {
   "name": "dsh-cockpit-search",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "DSH Cockpit 搜索（可独立安装）：会话内搜索 + 工作区搜索/引用设置，依赖 dsh-cockpit-core",
   "type": "module",

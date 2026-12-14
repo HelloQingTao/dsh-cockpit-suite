@@ -1,6 +1,6 @@
 {
   "name": "dsh-cockpit-theme",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "DSH Cockpit 主题色/预设/质感/发光/壁纸/材质库（可独立安装）：依赖 dsh-cockpit-core 提供的公共数据与运行时",
   "type": "module",

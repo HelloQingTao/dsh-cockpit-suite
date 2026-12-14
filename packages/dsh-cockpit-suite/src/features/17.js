@@ -93,7 +93,19 @@
       let wrap = null;
       try {
         const slot = f.closest('[data-slot="conversation.view"]');
-        wrap = (slot && slot.firstElementChild) || f.parentElement || null;
+        // 0.3.0-rc.1 起 conversation.view 变成 list 槽，每个 entry 外面套了一层
+        // <div data-plugin data-slot-item style="display:contents">。这层不生成盒子，
+        // 把 background / backdrop-filter / border-radius 铺上去等于没铺（整块透明），
+        // 而 iframe 自身又是 transparent，结果就是「没有背景层」。
+        // 逐层下钻到第一个真正生成盒子的元素；老版本没有这层包装，循环一次也不进，行为不变。
+        let node = slot && slot.firstElementChild;
+        for (let i = 0; node && i < 8; i++) {
+          let display = '';
+          try { display = getComputedStyle(node).display; } catch { display = ''; }
+          if (display !== 'contents') break;
+          node = node.firstElementChild;
+        }
+        wrap = node || f.parentElement || null;
       } catch { wrap = f.parentElement || null; }
       const PROPS = ['background', 'backdrop-filter', '-webkit-backdrop-filter', 'border', 'border-radius', 'box-shadow', 'box-sizing'];
       const resetAll = () => {

@@ -2365,7 +2365,11 @@
       // （同 alpha / blur / 白 .6 描边 / 圆角 14 / 顶部高光 + 柔和投影），内部自带底色的表面一律透明，
       // 只留最外一层玻璃；模糊放在 ::before 上，避免元素本身成为内部 position:fixed 后代的包含块。
       // 用稳定锚点 [data-slot="conversation.view"] + 语义类后缀，不硬编码 css-modules hash。
-      const TRAJ_SEL = '[data-slot="conversation.view"] > [data-conversation-composer-overlay]';
+      // 0.3.0-rc.1 起 conversation.view 是 list 槽，槽与 overlay 之间多了一层
+      // <div data-plugin data-slot-item style="display:contents"> 包装，`>` 直接子选择器必失配
+      // （轨迹页玻璃整块失效、退回白板）。改用后代选择器：overlay 属性全局唯一，不会误命中，
+      // 且老版本没有包装层时同样成立。
+      const TRAJ_SEL = '[data-slot="conversation.view"] [data-conversation-composer-overlay]';
       const TRAJ_ROOT = 'html:root ' + TRAJ_SEL;
       const TRAJ_INNER = ['[class*="_plot"]', '[class*="_split"]', '[class*="_table"]',
         '[class*="_historyLoadButton"]', '[class*="_search"]', '[class$="_root"]']

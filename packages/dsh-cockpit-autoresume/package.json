@@ -1,6 +1,6 @@
 {
   "name": "dsh-cockpit-autoresume",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "DSH Cockpit 自动继续（可独立安装）：设置页区块，依赖 dsh-cockpit-core",
   "type": "module",

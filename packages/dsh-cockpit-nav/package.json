@@ -1,6 +1,6 @@
 {
   "name": "dsh-cockpit-nav",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "DSH Cockpit 标题栏导航/标签页/并排/底色对齐/消息跳转（可独立安装）：依赖 dsh-cockpit-core 提供的公共数据与运行时",
   "type": "module",

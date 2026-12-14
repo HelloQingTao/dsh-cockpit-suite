@@ -1,6 +1,6 @@
 {
   "name": "dsh-cockpit-rail",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "DSH Cockpit 侧栏收起清轨与悬浮快切浮层（可独立安装）：依赖 dsh-cockpit-core 提供的公共数据与运行时",
   "type": "module",
