@@ -4722,7 +4722,7 @@ window.__ModuleLoader__.load({
      *  自身若已有状态（running / warning / done）则由宿主自己渲染，这里不重复叠加。 */
     function SidebarGroupRunning({ sessionId, sidebarRight, uiSession }) {
       const live = useSourceSnapshot(sidebarRight && sidebarRight.openTabs);
-      const statusMap = useSourceSnapshot(uiSession && uiSession.sessionStatus);
+      const statusMap = useSourceSnapshot((() => { try { return uiSession && uiSession.sessionStatus; } catch (_) { return undefined; } })());
       if (!sessionId || !Array.isArray(live)) return null;
       const members = [];
       for (const tab of live) {
@@ -7397,8 +7397,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const sessSnap = src.sessions && typeof src.sessions.getSnapshot === 'function' ? src.sessions.getSnapshot() : null;
       // 会话状态 Map<id,{running,pendingInteraction,completionUnread}>：与「会话下拉/标签页」同源，
       // 优先于 sessSnap.running，保证浮层左侧状态标识（运行中旋转圈）实时准确。
-      const uis = readService(state.ctx, 'uiSession');
-      const statuses = uis && uis.sessionStatus && typeof uis.sessionStatus.getSnapshot === 'function' ? uis.sessionStatus.getSnapshot() : null;
+      let statuses = null;
+      try {
+        const uis = readService(state.ctx, 'uiSession');
+        statuses = uis && uis.sessionStatus && typeof uis.sessionStatus.getSnapshot === 'function' ? uis.sessionStatus.getSnapshot() : null;
+      } catch (_) { /* render 阶段无 inject 上下文，退回 sessSnap.running */ }
       const data = store.data;
       const official = !!(wsSnap && wsSnap.phase === 'ready');
       const currentId = viewSessionStore.value ?? mainViewSessionId(sessSnap);
@@ -7870,7 +7873,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const refresh = () => {
         if (railState && railState.flyOpen) railFlyRender(railState);
       };
-      for (const src of [sources && sources.workspaces, sources && sources.sessions, (() => { const u = readService(ctx, 'uiSession'); return u && u.sessionStatus; })()]) {
+      for (const src of [sources && sources.workspaces, sources && sources.sessions, (() => { try { const u = readService(ctx, 'uiSession'); return u && u.sessionStatus; } catch (_) { return undefined; } })()]) {
         if (src && typeof src.subscribe === 'function') {
           try { unsubs.push(src.subscribe(refresh)); } catch (_) { /* ignore */ }
         }
@@ -21510,7 +21513,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         return () => { try { if (ro) ro.disconnect(); } catch (e) { /* 忽略 */ } };
       }, []);
       const uiSessionSvc = readService(ctx, 'uiSession');
-      const statusMap = useSourceSnapshot(uiSessionSvc && uiSessionSvc.sessionStatus);
+      const statusMap = useSourceSnapshot((() => { try { return uiSessionSvc && uiSessionSvc.sessionStatus; } catch (_) { return undefined; } })());
       const statusOf = (sid) => {
         const st = statusMap && typeof statusMap.get === 'function' ? statusMap.get(sid) : null;
         if (st) {

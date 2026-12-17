@@ -1064,7 +1064,7 @@
         return () => { try { if (ro) ro.disconnect(); } catch (e) { /* 忽略 */ } };
       }, []);
       const uiSessionSvc = readService(ctx, 'uiSession');
-      const statusMap = useSourceSnapshot(uiSessionSvc && uiSessionSvc.sessionStatus);
+      const statusMap = useSourceSnapshot((() => { try { return uiSessionSvc && uiSessionSvc.sessionStatus; } catch (_) { return undefined; } })());
       const statusOf = (sid) => {
         const st = statusMap && typeof statusMap.get === 'function' ? statusMap.get(sid) : null;
         if (st) {

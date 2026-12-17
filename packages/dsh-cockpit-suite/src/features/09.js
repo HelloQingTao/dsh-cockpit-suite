@@ -844,7 +844,7 @@
      *  自身若已有状态（running / warning / done）则由宿主自己渲染，这里不重复叠加。 */
     function SidebarGroupRunning({ sessionId, sidebarRight, uiSession }) {
       const live = useSourceSnapshot(sidebarRight && sidebarRight.openTabs);
-      const statusMap = useSourceSnapshot(uiSession && uiSession.sessionStatus);
+      const statusMap = useSourceSnapshot((() => { try { return uiSession && uiSession.sessionStatus; } catch (_) { return undefined; } })());
       if (!sessionId || !Array.isArray(live)) return null;
       const members = [];
       for (const tab of live) {

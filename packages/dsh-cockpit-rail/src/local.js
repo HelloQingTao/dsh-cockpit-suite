@@ -424,7 +424,7 @@
       document.addEventListener('keydown', onKey);
       const unsubs = [];
       const refresh = () => { if (railState && railState.flyOpen) railFlyRender(railState); };
-      for (const src of [sources && sources.workspaces, sources && sources.sessions, (() => { const u = readService(ctx, 'uiSession'); return u && u.sessionStatus; })()]) {
+      for (const src of [sources && sources.workspaces, sources && sources.sessions, (() => { try { const u = readService(ctx, 'uiSession'); return u && u.sessionStatus; } catch (_) { return undefined; } })()]) {
         if (src && typeof src.subscribe === 'function') {
           try { unsubs.push(src.subscribe(refresh)); } catch (_) { /* ignore */ }
         }
