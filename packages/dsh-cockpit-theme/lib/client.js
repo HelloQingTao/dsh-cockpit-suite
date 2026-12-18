@@ -5959,8 +5959,17 @@ window.__ModuleLoader__.load({
 
     function register(ctx) {
       // 聚合包在场就让位（features/40.js 已装配完整 theme 设置页与视觉链）
+      // 判据优先读 boot payload：__DSH_BOOT__.entries 在客户端启动时就列全已安装插件，
+      // 与 bundle 加载顺序无关（子包 apply 常早于 suite 的 bundle 求值，只读全局标志会漏判）。
+      const suiteInstalled = () => {
+        try {
+          const l = window.__DSH_BOOT__ && window.__DSH_BOOT__.entries;
+          if (Array.isArray(l) && l.some((e) => e === 'dsh-cockpit-suite' || (e && e.id === 'dsh-cockpit-suite'))) return true;
+        } catch (_) { /* ignore */ }
+        return !!window.__dshCockpitSuitePresent;
+      };
       try {
-        if (ctx && typeof ctx.get === 'function' && ctx.get('cockpitExtensions')) {
+        if (suiteInstalled() || (ctx && typeof ctx.get === 'function' && ctx.get('cockpitExtensions'))) {
           console.info(LOG, '聚合包已提供主题装配，跳过独立注册');
           return;
         }

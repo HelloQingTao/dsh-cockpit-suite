@@ -2150,7 +2150,7 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
           console.log(LOG, 'remote: reuse core-mounted face (skip duplicate $mount)');
         }
         if (disposeRemote) ctx.effect(() => () => { void disposeRemote(); }, 'dsh-cockpit remote mount');
-        await ctx.inject(['slots', 'remote', `remote.${NS}`, 'uiConversation'], (rctx) => {
+        await ctx.inject(['slots', 'remote', `remote.${NS}`], (rctx) => {
           const face = rctx.remote?.[NS] || window.__dshCockpitCoreFace;
           registerSlots(rctx, face, sources);
           if (!sources.sessions || !sources.workspaces) store.load(face); // 官方 store 缺失才首次拉数

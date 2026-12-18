@@ -40,3 +40,14 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cockpit-suite',
   factory(require) {
+    // 时序无关的在位标志：factory 先于所有插件 apply 执行（core/07.js 的
+    // startStateSync 在 apply 期能调到本 factory 的 normalizeBubbleMaterial 已实证）。
+    // 子包让位判据据此判断"suite 已装载且会装配"，不受 core/search/autoresume/suite
+    // 之间的 client.js 激活顺序影响；未装 suite 时本标志不存在，子包照常独立注册。
+    window.__dshCockpitSuitePresent = true;
+    // suite 装配兜底：startStateSync（core/07.js）会调 normalizeBubbleMaterial，
+    // 但该函数定义在元包 features/27.js（气泡材质迁移），已下沉给 theme 子包。
+    // core 独立 bundle 在 build footer 有 no-op 兜底；suite 拼接的是 core 原分片，
+    // 闭包补回只扫 feat 残余不覆盖 coreParts，故这里补同款 no-op，避免
+    // ReferenceError 中断 startStateSync 后续的状态同步链。气泡迁移属子包职责。
+    function normalizeBubbleMaterial() { /* no-op: bubble 迁移属 theme 子包职责 */ }
