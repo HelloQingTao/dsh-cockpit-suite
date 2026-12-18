@@ -2119,29 +2119,39 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
         } catch (e) {
           console.warn(LOG, 'question-card tip: setup failed:', e?.message ?? e);
         }
-        // 挂载自己的 Remote namespace，然后在内层 ctx.inject 里拿 remote face。
-        // 宿主旧版本（未重启）缺少媒体 RPC 时，完整版 $mount 会 validateContribution 失败，
-        // 回退到不含媒体方法的 BASE 版，保证插件其余功能照常激活；重启宿主后走完整版。
+        // 单一挂载源：core 包已承担 $mount（见 core 的 state sync 块），并把 face 存到
+        // window.__dshCockpitCoreFace。桌面端 core 先激活 → 本包再 $mount 会 already mounted；
+        // verify 端本包先激活 → core 挂失败被吞。两种时序都要能活：本包先挂则用自己挂的 face；
+        // core 先挂则复用 core face，全档失败也不抛异常炸卡片。
         let disposeRemote = null;
-        try {
-          disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE);
-        } catch (e) {
-          console.warn(LOG, 'remote full mount failed, try without gallery RPC (host needs restart?):', e?.message ?? e);
+        if (!window.__dshCockpitCoreFace) {
           try {
-            disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_GALLERY);
-          } catch (e1) {
-            console.warn(LOG, 'remote mount without gallery failed, also drop reorder RPC:', e1?.message ?? e1);
+            disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE);
+          } catch (e) {
+            console.warn(LOG, 'remote full mount failed, try without gallery RPC (host needs restart?):', e?.message ?? e);
             try {
-              disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_GALLERY_NO_REORDER);
-            } catch (e2) {
-              console.warn(LOG, 'remote mount still failed, fallback to minimal (drop tab-menu + media too):', e2?.message ?? e2);
-              disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_GALLERY_MIN);
+              disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_GALLERY);
+            } catch (e1) {
+              console.warn(LOG, 'remote mount without gallery failed, also drop reorder RPC:', e1?.message ?? e1);
+              try {
+                disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_GALLERY_NO_REORDER);
+              } catch (e2) {
+                console.warn(LOG, 'remote mount still failed, fallback to minimal (drop tab-menu + media too):', e2?.message ?? e2);
+                try {
+                  disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE_NO_GALLERY_MIN);
+                } catch (e3) {
+                  // core 可能已先挂成功（桌面端）；全档失败也不抛，注入时复用 core face。
+                  console.warn(LOG, 'remote all mounts failed (core may have mounted first):', e3?.message ?? e3);
+                }
+              }
             }
           }
+        } else {
+          console.log(LOG, 'remote: reuse core-mounted face (skip duplicate $mount)');
         }
-        ctx.effect(() => () => { void disposeRemote(); }, 'dsh-cockpit remote mount');
+        if (disposeRemote) ctx.effect(() => () => { void disposeRemote(); }, 'dsh-cockpit remote mount');
         await ctx.inject(['slots', 'remote', `remote.${NS}`, 'uiConversation'], (rctx) => {
-          const face = rctx.remote?.[NS];
+          const face = rctx.remote?.[NS] || window.__dshCockpitCoreFace;
           registerSlots(rctx, face, sources);
           if (!sources.sessions || !sources.workspaces) store.load(face); // 官方 store 缺失才首次拉数
           // 跨浏览器/客户端状态同步：profile 侧 state.json 为准，本地缓存辅助。
