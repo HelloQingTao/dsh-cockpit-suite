@@ -2,6 +2,9 @@
  "pkg": "dsh-cockpit-search",
  "parts": [
   {
+   "local": 0
+  },
+  {
    "shard": "feat/09.js",
    "index": 0,
    "name": null
@@ -197,7 +200,168 @@
    "name": null
   },
   {
-   "local": 0
+   "shard": "feat/19.js",
+   "index": 0
+  },
+  {
+   "shard": "feat/19.js",
+   "index": 1
+  },
+  {
+   "shard": "feat/19.js",
+   "index": 2
+  },
+  {
+   "shard": "feat/19.js",
+   "index": 3
+  },
+  {
+   "shard": "feat/19.js",
+   "index": 4
+  },
+  {
+   "shard": "feat/19.js",
+   "index": 5
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 0
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 1
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 2
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 3
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 4
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 5
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 6
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 7
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 8
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 9
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 10
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 11
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 12
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 13
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 14
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 15
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 16
+  },
+  {
+   "shard": "feat/33.js",
+   "index": 17
+  },
+  {
+   "shard": "feat/35.js",
+   "index": 0
+  },
+  {
+   "shard": "feat/35.js",
+   "index": 1
+  },
+  {
+   "shard": "feat/36.js",
+   "index": 0
+  },
+  {
+   "shard": "feat/36.js",
+   "index": 1
+  },
+  {
+   "shard": "feat/36.js",
+   "index": 2
+  },
+  {
+   "shard": "feat/37.js",
+   "index": 0
+  },
+  {
+   "shard": "feat/37.js",
+   "index": 1
+  },
+  {
+   "shard": "feat/37.js",
+   "index": 2
+  },
+  {
+   "shard": "feat/37.js",
+   "index": 3
+  },
+  {
+   "shard": "feat/37.js",
+   "index": 4
+  },
+  {
+   "shard": "feat/37.js",
+   "index": 5
+  },
+  {
+   "shard": "feat/37.js",
+   "index": 6
+  },
+  {
+   "shard": "feat/38.js",
+   "index": 0
+  },
+  {
+   "shard": "feat/38.js",
+   "index": 1
+  },
+  {
+   "shard": "feat/38.js",
+   "index": 2
+  },
+  {
+   "shard": "feat/38.js",
+   "index": 3
+  },
+  {
+   "shard": "feat/38.js",
+   "index": 4
   }
  ]
 }

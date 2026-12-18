@@ -64,8 +64,14 @@ while (changed && guard++ < 80) {
   changed = false;
   const declared = new Set(selfNames);
   for (const st of picked.values()) for (const nm of st.names || []) declared.add(nm);
-  for (const st of picked.values()) {
-    for (const id of freeIdentsOf(st.text)) {
+  // 模板字符串插值 ${...} 里的标识符也算引用（freeIdentsOf 会把整段模板吃掉）
+function freeIdentsForBackfill(text) {
+  const tpl = [...text.matchAll(/\$\{([^}]+)\}/g)].map((m) => m[1]).join(' ');
+  return new Set([...freeIdentsOf(text), ...freeIdentsOf(tpl)]);
+}
+
+for (const st of picked.values()) {
+    for (const id of freeIdentsForBackfill(st.text)) {
       if (declared.has(id) || coreNames.has(id)) continue;
       const cands = (reg.byName.get(id) || []).filter((c) => c.shard.startsWith('feat/'));
       if (!cands.length) continue;

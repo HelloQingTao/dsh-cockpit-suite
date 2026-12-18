@@ -1,8 +1,8 @@
 /**
  * dsh-cockpit-nav — client 半（可独立安装）
  * 依赖 dsh-cockpit-core 公共运行时（window.__dshCockpitCore / __dshCockpitCoreFace）。
- * 会话底色（预设/整行铺色/激活玻璃/水滴标记）+ 内容对齐 + 标题栏导航开关。
- * 并排展示（mirror，1296 行）深嵌宿主机制，留 core，不在此包。
+ * 会话底色（预设/整行铺色/激活玻璃/水滴标记）+ 内容对齐 + 标题栏导航开关
+ * + 会话并排展示（mirror，右侧 dockkit 列 + 宿主 embedded 会话视图）。
  */
 window.__ModuleLoader__.load({
   id: 'dsh-cockpit-nav',
@@ -459,6 +459,1165 @@ window.__ModuleLoader__.load({
       if (el.textContent !== css) el.textContent = css;
     }
     subPref(syncContentAlign);
+    // ---------- 会话导航箭头（四期 v6） ----------
+    // 需求：把宿主「回到底部」∨ 换成一对贴在输入框上方的小箭头，逐条跳到「我发的消息」；
+    // 往上到已加载内容顶部时自动触发宿主的「加载更早」，加载完落到新出现的那条用户消息。
+    // 宿主 ∨ 是 React 条件渲染（滚到底自动消失）、类名带 CSS Modules 哈希，硬搬 DOM 会闪、
+    // 会丢状态机；所以仍是「隐藏宿主 ∨ + 自绘一对按钮 + 自己实现跳转」。
+    // 开关关 / 导航条被宿主隐藏时整组撤销，宿主原生 ∨ 自动恢复（降级）。
+    const NAV_ARROWS_STYLE_ID = `${NS}-nav-arrows-style`;
+    const NAV_ARROWS_ROOT_ID = `${NS}-nav-arrows-root`;
+    const NAV_ARROW_SIZE = 22;
+ // 实机反馈：28 仍偏大且顶到右侧栏 → 22，右侧正好留出小间距
+    const NAV_ARROW_BASE_SIZE = 28;
+ // 改动前按钮尺寸，用来把箭头组右边缘钉回原位置，保持右侧空白不变
+    const NAV_ARROW_GAP = 8;
+ // 按钮组底部离输入框顶部的距离（贴着输入框）
+    const NAV_ARROW_INNER_GAP = 8;
+ // 两按钮竖排间距，与静态 CSS 的 gap 一致
+    const NAV_TARGET_INSET = 24;
+ // 跳转后目标消息距滚动视口顶部留白
+    const NAV_LOAD_TIMEOUT_MS = 8000;
+ // 自动「加载更早」等待上限，超时静默放弃
+    // 宿主类名带 CSS Modules 哈希，只认稳定后缀 / data 属性
+    const NAV_USER_ROW_SELECTOR = 'div[class*="_userRow"]';
+ // .Sixlwa_userRow：我发的消息行
+    const NAV_LOAD_OLDER_SELECTOR = 'div[class*="_older"] > button';
+ // .EvIC1a_older：仅 hasMore 时渲染
+    const NAV_COMPOSER_SELECTOR = '[data-composer-card]';
+    const NAV_COLUMN_SELECTOR = '[data-slot="conversation.chat.flow"]';
+ // 正文内容列（稳定 data 属性，无哈希）
+    // ↓ 在上、↑ 在下：保留原 ∨ 在上、↑ 追加的相对次序
+    const NAV_ARROW_DEFS = [
+      {
+        dir: 'down',
+        labelKey: 'settings.navArrows.nextMine',
+        icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+      },
+      {
+        dir: 'up',
+        labelKey: 'settings.navArrows.prevMine',
+        icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+      },
+    ];
+    // 自动「加载更早」的挂起状态：与位置观察器分开，关开关 / 降级时必须对称清掉
+    let navArrowsLoading = false;
+    let navArrowsLoadTimer = null;
+    let navArrowsLoadMO = null;
+    let navArrowsLoadFirst = null;
+    let navArrowsLoadCount = 0;
+    // 「加载更早」落点的再钉计时器：宿主会在内容前插后把容器拉回底部（实机两次复现），
+    // 我们在 MutationObserver 里立即滚也会被同一拍覆盖，只能稍后按目标行实时位置再钉
+    let navArrowsPinTimers = [];
+    function readNavArrows() {
+      return readBoolPref(PREF_KEYS.navArrows, true); // 默认打开
+    }
+    function readNavHistory() {
+      return readBoolPref(PREF_KEYS.navHistory, true); // 历史消息按钮开关，默认开
+    }
+    function readNavKeyHistory() {
+      return readBoolPref(PREF_KEYS.navKeyHistory, true); // 输入框 ↑/↓ 调历史开关，默认开
+    }
+    // 历史消息按钮图标（时钟 + 列表线稿，与宿主同款描边风）
+    const NAV_HISTORY_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.36 2.64L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
+    // 导航条真的可见才算数：宿主 @container (width<=900px) 会 display:none，
+    // 轮次少于 2 条时整个 nav 都不渲染 —— 两种情况下都不能接管宿主 ∨
+    function navArrowFrame(contentEl) {
+      if (typeof document === 'undefined') return null;
+      const nav = (contentEl && typeof contentEl.querySelector === 'function'
+        ? contentEl.querySelector(CONTENT_ALIGN_NAV_SELECTOR) : null)
+        || document.querySelector(CONTENT_ALIGN_NAV_SELECTOR);
+      if (!nav) return null;
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try { if (window.getComputedStyle(nav).display === 'none') return null; } catch (_) { /* 忽略 */ }
+      }
+      return nav;
+    }
+    // 可见的会话容器：主会话 + 每个并排镜像列都可能同时在场，导航箭头必须按容器各挂一套。
+    // 注意：收起右侧栏后，镜像列的 [data-conversation-content] 仍留在 DOM 里、只是 visibility:hidden
+    // （尺寸还在、offsetParent 也非 null）。若只按尺寸/offsetParent 判定，就会把隐藏镜像列当成活容器：
+    // 它的箭头 root 不被摘除，还会因「本列 composer 查不到 → 全局回退」被摆到主会话 composer 上，
+    // 与主会话箭头重叠（实机 bug）。所以这里必须连可见性一起判。
+    function navElVisible(el) {
+      if (!el || typeof el.getBoundingClientRect !== 'function') return false;
+      try {
+        const r = el.getBoundingClientRect();
+        if (!(r.width > 0 && r.height > 0 && el.offsetParent !== null)) return false;
+      } catch (_) { return false; }
+      if (typeof el.checkVisibility === 'function') {
+        try { if (!el.checkVisibility({ checkVisibilityCSS: true })) return false; } catch (_) { /* 忽略 */ }
+      }
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try {
+          const cs = window.getComputedStyle(el);
+          if (cs && (cs.visibility === 'hidden' || cs.display === 'none')) return false;
+        } catch (_) { /* 忽略 */ }
+      }
+      return true;
+    }
+    // 同一个 pane 内（主区 / 每个镜像列）正常只会有一份会话容器。切会话的瞬间，React 可能让
+    // 「旧的 [data-conversation-content]」还没卸载、新的已经挂上，两份同时 connected —— 若都当
+    // 活容器就会各挂一套箭头（同位置双箭头）。这里按 pane 归组，每组只保留「有输入框 + 有消息」
+    // 的那一份（同分取靠后者＝较新挂载），主区与各镜像列互不影响，多列并排仍各自有一套。
+    function navContainerPaneKey(el) {
+      try {
+        const pane = el.closest('[data-dockkit-pane],[data-sidebar-right-session]');
+        if (pane) return pane;
+      } catch (_) { /* 忽略 */ }
+      return null; // null = 主区
+    }
+    function dedupeNavContainers(list) {
+      const groups = new Map();
+      for (const el of list) {
+        const key = navContainerPaneKey(el);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(el);
+      }
+      if (groups.size === list.length) return list; // 没有同 pane 冲突，原样返回
+      const out = [];
+      for (const els of groups.values()) {
+        if (els.length === 1) { out.push(els[0]); continue; }
+        let best = els[els.length - 1];
+        let bestScore = -1;
+        for (const el of els) {
+          let score = 0;
+          try { if (navComposerRect(el)) score += 4; } catch (_) { /* 忽略 */ }
+          try { if (navHasMessages(el)) score += 2; } catch (_) { /* 忽略 */ }
+          if (score >= bestScore) { bestScore = score; best = el; } // 平局取靠后者（较新挂载）
+        }
+        out.push(best);
+      }
+      return out;
+    }
+    function navContainers() {
+      if (typeof document === 'undefined') return [];
+      const list = Array.prototype.slice.call(document.querySelectorAll(CONTENT_ALIGN_SCOPE))
+        .filter(navElVisible);
+      return dedupeNavContainers(list);
+    }
+    // 只认「可见的主会话」容器：DSH 切会话 / 开并排镜像时，文档里可能同时挂多份
+    // [data-conversation-content]（隐藏的旧会话、右侧镜像列）。全局 querySelector 只会取第一份，
+    // 若它恰好是隐藏的或镜像列，箭头就绑到看不见的消息流上 —— 表现就是「点了没反应」。
+    function activeChatContent() {
+      if (typeof document === 'undefined') return null;
+      const all = Array.prototype.slice.call(document.querySelectorAll(CONTENT_ALIGN_SCOPE));
+      if (!all.length) return null;
+      const vis = all.filter(navElVisible);
+      const pool = vis.length ? vis : all;
+      const mirrorAttr = `[data-${NS}-mirror-tab],[data-sidebar-right-session]`;
+      const main = pool.find((el) => {
+        try { return !el.closest(mirrorAttr); } catch (_) { return true; }
+      });
+      return main || pool[0];
+    }
+    function navUserRows(contentEl) {
+      const scope = contentEl || document;
+      if (!scope || typeof scope.querySelectorAll !== 'function') return [];
+      return Array.prototype.slice.call(scope.querySelectorAll(NAV_USER_ROW_SELECTOR));
+    }
+    // 优先从「真正的滚动容器」里取用户消息行：activeChatContent 失效、取到 document 兜底时，
+    // 若直接全文档 querySelectorAll，会把隐藏会话 / 镜像列里的 userRow 也混进来（顺序错乱 → 跳多格）。
+    // 滚动容器是宿主亲手挑的可见层，从它子树里取行最稳。
+    function navRowsFor(scroller, contentEl) {
+      if (scroller && typeof scroller.querySelectorAll === 'function') {
+        const list = Array.prototype.slice.call(scroller.querySelectorAll(NAV_USER_ROW_SELECTOR));
+        if (list.length) return list;
+      }
+      return navUserRows(contentEl);
+    }
+    function navLoadButton(scroller, scope) {
+      const fromScroller = scroller && typeof scroller.querySelector === 'function'
+        ? scroller.querySelector(NAV_LOAD_OLDER_SELECTOR) : null;
+      if (fromScroller) return fromScroller;
+      return scope && typeof scope.querySelector === 'function'
+        ? scope.querySelector(NAV_LOAD_OLDER_SELECTOR) : null;
+    }
+    function navScroller(contentEl) {
+      const fromContent = contentEl && contentEl.querySelector('[data-conversation-scroll]');
+      if (fromContent) return fromContent;
+      if (typeof document === 'undefined') return null;
+      const all = Array.prototype.slice.call(document.querySelectorAll('[data-conversation-scroll]'));
+      if (!all.length) return null;
+      // 优先挑真正能滚的那份（内容高度 > 可视高度），避免拿到隐藏会话 / 未挂载的滚动层
+      const scrolly = all.find((el) => (Number(el.scrollHeight) || 0) > (Number(el.clientHeight) || 0) + 1);
+      return scrolly || all[0];
+    }
+    // 「当前」= 正文顶线（滚动视口顶 + NAV_TARGET_INSET）所在的那条用户消息。
+    // 落点也钉在同一条线上，所以「跳一次 = 走一格」，不会因取「视口中线最近一条」而一次跨多格。
+    function navCurrentIndex(rows, scroller) {
+      if (!rows.length) return -1;
+      let line = 0;
+      if (scroller && typeof scroller.getBoundingClientRect === 'function') {
+        const b = scroller.getBoundingClientRect();
+        const h = Number(b.height) || Number(scroller.clientHeight) || 0;
+        line = b.top + (h > 0 ? NAV_TARGET_INSET : 0);
+      }
+      let current = -1;
+      for (let i = 0; i < rows.length; i += 1) {
+        const r = typeof rows[i].getBoundingClientRect === 'function' ? rows[i].getBoundingClientRect() : null;
+        if (!r) continue;
+        if (r.top <= line + 1) current = i; else break;
+      }
+      return current;
+    }
+    // 派发宿主认可的「阅读意图」：宿主 ChatViewport 在 READING_INTENTS（wheel / pointerdown /
+    // keydown…，不查 isTrusted）上打断跟随——followingTail 时任何程序化 scrollTo 都会在
+    // scroll 事件里被 followTail() 吸回底部（实机 trace：↑ 后 5s 位置回到 max）。
+    // 我们的箭头按钮挂在 body 上、不在滚动容器内，点击的 pointerdown 不会经过 scroller，
+    // 宿主感知不到阅读意图 → 滚动前必须自己补一个 pointerdown（普通 Event 即可，
+    // 宿主 pointerdown 分支不查 instanceof / 键值）。
+    function navReaderIntent(scroller) {
+      if (!scroller || typeof scroller.dispatchEvent !== 'function') return;
+      try { scroller.dispatchEvent(new Event('pointerdown', { bubbles: true })); } catch (_) { /* 忽略 */ }
+    }
+    function navScrollRow(scroller, row, instant) {
+      if (!row) return;
+      navReaderIntent(scroller);
+      // 首选「精确滚到 目标行顶 = 视口顶 + inset」：与 navCurrentIndex 用同一条线，
+      // 落点稳定、每次只走一格；不依赖 scrollIntoView 的 block 语义（不同引擎不一）。
+      // 目标必须夹取进 [0, max]：最底部那条用户消息的「行顶 - inset」可能超出可滚上限
+      // （下方只剩它的回复），不夹取会被浏览器 clamp 成原地不动（实机反馈「↓ 点了没反应」）。
+      const b = scroller && typeof scroller.getBoundingClientRect === 'function' ? scroller.getBoundingClientRect() : null;
+      const r = typeof row.getBoundingClientRect === 'function' ? row.getBoundingClientRect() : null;
+      if (b && r) {
+        const max = Math.max(0, (Number(scroller.scrollHeight) || 0) - (Number(scroller.clientHeight) || 0));
+        const want = (Number(scroller.scrollTop) || 0) + (r.top - b.top) - NAV_TARGET_INSET;
+        const top = Math.min(max, Math.max(0, want));
+        try {
+          if (typeof scroller.scrollTo === 'function') { scroller.scrollTo({ top, behavior: instant ? 'auto' : 'smooth' }); return; }
+          scroller.scrollTop = top; return;
+        } catch (_) { /* 退回 scrollIntoView */ }
+      }
+      if (typeof row.scrollIntoView === 'function') {
+        try { row.scrollIntoView({ block: 'start', behavior: instant ? 'auto' : 'smooth' }); } catch (_) { /* 忽略 */ }
+      }
+    }
+    function setNavArrowsBusy(busy) {
+      for (const root of navArrowsRoots.values()) {
+        if (!root || !root.isConnected) continue;
+        if (busy) root.dataset.busy = '1'; else delete root.dataset.busy;
+      }
+    }
+    function cancelNavArrowsPending() {
+      navArrowsLoading = false;
+      if (navArrowsLoadTimer) { clearTimeout(navArrowsLoadTimer); navArrowsLoadTimer = null; }
+      if (navArrowsLoadMO) { navArrowsLoadMO.disconnect(); navArrowsLoadMO = null; }
+      navArrowsLoadFirst = null;
+      navArrowsLoadCount = 0;
+      setNavArrowsBusy(false);
+    }
+    function clearNavArrowsPins() {
+      for (const timer of navArrowsPinTimers) clearTimeout(timer);
+      navArrowsPinTimers = [];
+    }
+    // 「加载更早」的落点保卫：内容前插后宿主会把容器拉回底部，MutationObserver 里
+    // 立即滚会被同一拍覆盖（实机：61 → 1494 → 1680=底部）。对策：瞬时落点 + 五次再钉
+    // （实机 trace：宿主吸底窗口 ≥600ms，两次再钉都被盖回）——按目标行实时 rect 重算
+    // 期望位置，漂了就立刻拉回来；行被 React 重建则放弃。
+    function navArrowsPinTarget(scroller, row) {
+      clearNavArrowsPins();
+      const pin = (delay) => {
+        const timer = setTimeout(() => {
+          navArrowsPinTimers = navArrowsPinTimers.filter((x) => x !== timer);
+          if (!navArrowsOn) return;
+          if (!scroller || typeof scroller.getBoundingClientRect !== 'function') return;
+          if (!row || typeof row.getBoundingClientRect !== 'function') return;
+          const b = scroller.getBoundingClientRect();
+          const r = row.isConnected ? row.getBoundingClientRect() : null;
+          if (!b || !r || !(Number(r.height) > 0)) return; // 目标行已不在文档里 → 放弃
+          const max = Math.max(0, (Number(scroller.scrollHeight) || 0) - (Number(scroller.clientHeight) || 0));
+          const want = Math.min(max, Math.max(0, (Number(scroller.scrollTop) || 0) + (r.top - b.top) - NAV_TARGET_INSET));
+          const cur = Number(scroller.scrollTop) || 0;
+          if (Math.abs(cur - want) > 4) {
+            try { scroller.scrollTo({ top: want }); } catch (_) { scroller.scrollTop = want; }
+          }
+        }, delay);
+        navArrowsPinTimers.push(timer);
+      };
+      pin(150);
+      pin(400);
+      pin(800);
+      pin(1300);
+      pin(1900);
+    }
+    function finishOlderPage(scroller, scope, timedOut) {
+      const rows = navRowsFor(scroller, scope);
+      const first = navArrowsLoadFirst;
+      const count = navArrowsLoadCount;
+      cancelNavArrowsPending();
+      // 目标 = 新加载块里紧邻原顶部那条，才是连续的「上一个我发的消息」
+      let target = null;
+      if (first) {
+        const at = rows.indexOf(first);
+        if (at > 0) target = rows[at - 1];
+      }
+      if (!target && rows.length > count) target = rows[0]; // 原第一行被 React 重建时降级取最顶
+      if (!target && timedOut) return; // 超时且没加载出任何新内容：静默不动
+      if (target) {
+        // 瞬时落点（smooth 动画的 300ms 窗口正好被宿主回底覆盖）+ 两次再钉保位置
+        navScrollRow(scroller, target, true);
+        navArrowsPinTarget(scroller, target);
+      }
+    }
+    function requestOlderPage(scroller, scope, rows) {
+      const btn = navLoadButton(scroller, scope);
+      if (!btn || btn.disabled) return; // 没有更多历史 / 正在加载 → 静默
+      navArrowsLoading = true;
+      navArrowsLoadFirst = rows[0] || null;
+      navArrowsLoadCount = rows.length;
+      setNavArrowsBusy(true);
+      if (typeof MutationObserver !== 'undefined') {
+        navArrowsLoadMO = new MutationObserver(() => {
+          if (!navArrowsLoading) return;
+          const now = navRowsFor(scroller, scope);
+          const first = navArrowsLoadFirst;
+          if ((first && now.indexOf(first) > 0) || now.length > navArrowsLoadCount) {
+            finishOlderPage(scroller, scope, false);
+          }
+        });
+        try { navArrowsLoadMO.observe(scope, { childList: true, subtree: true }); } catch (_) { /* 忽略 */ }
+      }
+      navArrowsLoadTimer = setTimeout(() => {
+        if (navArrowsLoading) finishOlderPage(scroller, scope, true);
+      }, NAV_LOAD_TIMEOUT_MS);
+      try { btn.click(); } catch (_) { finishOlderPage(scroller, scope, true); }
+    }
+    function scrollConversation(dir, contentElArg) {
+      if (typeof document === 'undefined') return;
+      const contentEl = (contentElArg && contentElArg.isConnected ? contentElArg : null) || activeChatContent();
+      const scope = contentEl || document;
+      const scroller = navScroller(contentEl);
+      const rows = navRowsFor(scroller, contentEl);
+      if (!rows.length || navArrowsJumping) return;
+      // 用户点了箭头 = 新的滚动指令：立刻撤销上一轮「加载更早」的落点保卫钉，
+      // 否则残留的钉会在平滑动画中途把视口拉回老落点（真机 down 被拉回的根因）。
+      clearNavArrowsPins();
+      const current = navCurrentIndex(rows, scroller);
+      const step = dir === 'up' ? -1 : 1;
+      // 顶部还没任何行被顶线跨过（current = -1）：向下取第一条，向上则触发加载更早
+      const next = current < 0 ? (step > 0 ? 0 : -1) : current + step;
+      if (next < 0) {
+        // 往上已到已加载内容顶部：自动触发宿主「加载更早」，加载完落到新出现的那条
+        if (dir === 'up' && scroller && !navArrowsLoading) requestOlderPage(scroller, scope, rows);
+        return;
+      }
+      if (next >= rows.length) {
+        // 往下已到最后一个用户消息：再点一次直达会话最新（底部），把最新的回复看完
+        if (dir === 'down' && scroller) {
+          navArrowsJumping = true;
+          if (navArrowsJumpTimer) clearTimeout(navArrowsJumpTimer);
+          navArrowsJumpTimer = setTimeout(() => { navArrowsJumping = false; navArrowsJumpTimer = null; }, 320);
+          scroller.scrollTo({ top: Math.max(0, scroller.scrollHeight - scroller.clientHeight), behavior: 'smooth' });
+        }
+        return;
+      }
+      navArrowsJumping = true;
+      if (navArrowsJumpTimer) clearTimeout(navArrowsJumpTimer);
+      navArrowsJumpTimer = setTimeout(() => { navArrowsJumping = false; navArrowsJumpTimer = null; }, 320);
+      navScrollRow(scroller, rows[next]);
+    }
+    // 每个可见会话容器各一套箭头（主会话 + 并排镜像列）；容器消失时随 root 一起摘掉。
+    const navArrowsRoots = new Map();
+    let navArrowsRootSeq = 0;
+    function navArrowsRoot(contentEl) {
+      let root = navArrowsRoots.get(contentEl);
+      if (root && root.isConnected) return root;
+      root = document.createElement('div');
+      navArrowsRootSeq += 1;
+      root.id = `${NAV_ARROWS_ROOT_ID}-${navArrowsRootSeq}`;
+      root.className = `${NS}-nav-arrows`;
+      // 先隐藏：容器刚挂载时可能还量不到输入框/正文列坐标，若此刻就 display:flex，
+      // 会先在视口左上角闪一下、下一轮 sync 才挪到正确位置。定位成功才点亮。
+      root.dataset.on = '0';
+      for (const def of NAV_ARROW_DEFS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `${NS}-nav-arrow`;
+        btn.dataset.dir = def.dir;
+        btn.setAttribute('aria-label', t(def.labelKey));
+        btn.title = t(def.labelKey);
+        btn.innerHTML = def.icon;
+        btn.addEventListener('click', () => scrollConversation(def.dir, contentEl));
+        root.appendChild(btn);
+      }
+      // 历史消息按钮：竖排在两个箭头正下方、同款 22px 圆钮；悬浮/点击弹出「我发过的消息」列表。
+      const histBtn = document.createElement('button');
+      histBtn.type = 'button';
+      histBtn.className = `${NS}-nav-arrow ${NS}-nav-history-btn`;
+      histBtn.dataset.role = 'history';
+      histBtn.setAttribute('aria-label', t('navHistory.button'));
+      histBtn.title = t('navHistory.button');
+      histBtn.innerHTML = NAV_HISTORY_ICON;
+      histBtn.addEventListener('mouseenter', () => openNavHistory(contentEl, histBtn));
+      histBtn.addEventListener('mouseleave', () => scheduleNavHistoryClose());
+      histBtn.addEventListener('click', (ev) => {
+        try { ev.preventDefault(); ev.stopPropagation(); } catch (_) { /* 忽略 */ }
+        if (navHistoryPop && navHistoryPop.dataset.on === '1' && navHistoryRootEl === contentEl) {
+          navHistoryPinned = !navHistoryPinned;
+          if (!navHistoryPinned) closeNavHistory(true);
+        } else {
+          navHistoryPinned = true;
+          openNavHistory(contentEl, histBtn);
+        }
+      });
+      root.appendChild(histBtn);
+      // 挂 body 而非任何会话容器：宿主标题栏是 containment 容器，
+      // 其内部的 position:fixed 会以标题栏为包含块，视口坐标全错
+      document.body.appendChild(root);
+      navArrowsRoots.set(contentEl, root);
+      return root;
+    }
+    function navComposerRect(contentEl) {
+      const scope = contentEl || activeChatContent() || (typeof document !== 'undefined' ? document : null);
+      let card = scope && scope.querySelector ? scope.querySelector(NAV_COMPOSER_SELECTOR) : null;
+      // 全局回退只用于「没指定容器」的主路径。一旦调用方给了明确 contentEl（主会话或某个镜像列），
+      // 就绝不能回退到别处的 composer —— 否则隐藏镜像列查不到自己的输入框时，会被摆到主会话
+      // 输入框右侧，和主会话箭头重叠（实机 bug）。
+      if (!card && !contentEl && typeof document !== 'undefined') {
+        card = document.querySelector(NAV_COMPOSER_SELECTOR);
+      }
+      if (!card || typeof card.getBoundingClientRect !== 'function') return null;
+      const r = card.getBoundingClientRect();
+      return r && Number(r.width) > 0 ? r : null;
+    }
+    function navColumnRect(contentEl) {
+      const scope = contentEl || activeChatContent() || (typeof document !== 'undefined' ? document : null);
+      if (!scope || typeof scope.querySelector !== 'function') return null;
+      // 与 navComposerRect 同规则：给了明确 contentEl 就只在它自己的子树里找，绝不跨容器回退。
+      let col = scope.querySelector(NAV_COLUMN_SELECTOR) || scope.querySelector('[class*="_column"]');
+      if (!col && !contentEl && typeof document !== 'undefined') {
+        col = document.querySelector(NAV_COLUMN_SELECTOR) || document.querySelector('[class*="_column"]');
+      }
+      if (!col || typeof col.getBoundingClientRect !== 'function') return null;
+      const r = col.getBoundingClientRect();
+      return r && Number(r.width) > 0 ? r : null;
+    }
+    function positionNavArrows(root, contentEl, allowFallback) {
+      if (!root) return false;
+      const target = contentEl || activeChatContent();
+      const col = navColumnRect(target);
+      const cr = navComposerRect(target);
+      // 切会话时容器常先以全宽布局出现、输入框后到：此时若拿正文列右边当锚点，
+      // 箭头会先出现在最右边再弹回输入框右侧。没拿到输入框就保持隐藏，等重试。
+      if (!cr && !allowFallback) {
+        root.dataset.on = '0';
+        return false;
+      }
+      // 只按「当前可见的按钮」算组高：箭头可能被关掉只剩历史按钮，或反过来。
+      const visibleBtns = Array.prototype.slice.call(root.children).filter(
+        (b) => b && b.style && b.style.display !== 'none',
+      );
+      const btnCount = visibleBtns.length || 1;
+      const totalH = btnCount * NAV_ARROW_SIZE
+        + (btnCount - 1) * NAV_ARROW_INNER_GAP;
+      // 横向：把「箭头组右边缘」钉在改动前的位置（原按钮 28px 时 right = card.right + 28），
+      // 按钮缩小后整体右移、右边缘不动，保证输入框到右侧的空白宽度和以前一模一样。
+      let leftPx = null;
+      if (cr) leftPx = Math.round(cr.right) + (NAV_ARROW_BASE_SIZE - NAV_ARROW_SIZE);
+      else if (col) leftPx = Math.round(col.right);
+      else {
+        const nav = navArrowFrame(target);
+        if (nav && typeof nav.getBoundingClientRect === 'function') leftPx = Math.round(nav.getBoundingClientRect().right);
+      }
+      if (leftPx === null) {
+        // 坐标还没就绪：保持隐藏，交给 sync 的短重试补定位，绝不带着默认 left/top 亮相。
+        root.dataset.on = '0';
+        return false;
+      }
+      // 纵向：贴输入框上方（组底边离卡片顶 8px）；没有卡片时退回导航条正下方
+      let topPx = null;
+      if (cr) topPx = Math.round(cr.top - NAV_ARROW_GAP - totalH);
+      else {
+        const nav = navArrowFrame(target);
+        topPx = nav && typeof nav.getBoundingClientRect === 'function'
+          ? Math.round(nav.getBoundingClientRect().bottom + NAV_ARROW_GAP) : 4;
+      }
+      // 是否属于并排镜像列 / dockkit pane。这类 root：①跳过右栏夹取，否则自己的箭头会被
+      // 全局右栏（其实正是这个 pane，class 也含 rightbarCol）夹回 pane 左缘＝分叉线，叠到主会话
+      // 箭头旁出现「多两个」；②要抬高 z-index，因为 pane 内容层(_tabCell)有 z≈10，会盖住挂在
+      // body 上 z-index:9 的浮层，导致镜像列箭头位置对却看不见。
+      const targetInMirror = !!(target && typeof target.closest === 'function'
+        && target.closest('[data-dockkit-pane],[data-dsh-cockpit-mirror-tab],[data-sidebar-right-session]'));
+      let isMirrorRoot = targetInMirror;
+      if (typeof document !== 'undefined') {
+        const rb = document.querySelector('[class*="rightbarCol"]');
+        const rbHostsTarget = !!(rb && target && typeof rb.contains === 'function' && rb.contains(target));
+        isMirrorRoot = isMirrorRoot || rbHostsTarget;
+        // 只在真的会压到右栏时才往回收（右边缘不超过右栏左边缘），平时不改变原位置
+        if (rb && !isMirrorRoot && typeof rb.getBoundingClientRect === 'function') {
+          const rbRect = rb.getBoundingClientRect();
+          if (rbRect && Number(rbRect.width) > 0) {
+            leftPx = Math.min(leftPx, Math.round(rbRect.left) - NAV_ARROW_SIZE);
+          }
+        }
+      }
+      // 镜像列 root 抬到 pane 内容层(z≈10)之上、仍低于宿主菜单/弹层(z≈1000+)；主列维持 CSS 的 z-index:9
+      const wantZ = isMirrorRoot ? '40' : '';
+      if ((root.style.zIndex || '') !== wantZ) root.style.zIndex = wantZ;
+      const vw = (typeof window !== 'undefined' && Number(window.innerWidth)) || 9999;
+      leftPx = Math.max(4, Math.min(leftPx, vw - NAV_ARROW_SIZE - 4));
+      topPx = Math.max(4, topPx);
+      const left = `${leftPx}px`;
+      const top = `${topPx}px`;
+      if (root.style.left !== left) root.style.left = left;
+      if (root.style.top !== top) root.style.top = top;
+      if (root.dataset.on !== '1') root.dataset.on = '1';
+      return true;
+    }
+    // 只在「开关开」时隐藏宿主 ∨；宿主类名带哈希，只认 _toBottom 后缀。
+    // 作用域 [data-conversation-content][data-conversation-region="chat"] 把特异性提到 (0,3,1)，
+    // 稳稳压过宿主 .EvIC1a_toBottom 的 (0,1,0)。并排镜像列里宿主的导航条可能被 @container
+    // 直接藏掉（连原生 ∨ 一起），所以这里统一按「开关开」而非「导航条可见」判断。
+    function navArrowsStyleText(active) {
+      if (!active) return '';
+      return `${CONTENT_ALIGN_SCOPE} button[class*="_toBottom"]{display:none;}`;
+    }
+    // ---------- 会话历史消息（按钮弹框 + 输入框 ↑/↓ 调历史） ----------
+    // 数据源：直接读会话事件源里所有 user/message 事件（与 QueueVault.readTranscript 同链路），
+    // 不受 DOM 虚拟化/分页影响，天然按发送顺序；文本用 qvContentText 把 content blocks 拼成字符串。
+
+    /** 某元素所在会话的 sessionId：右侧宿主会话 / 本插件镜像列各读自己的属性，主区退回当前视图会话。 */
+    function navSessionIdFor(el) {
+      if (el && typeof el.closest === 'function') {
+        const hostPane = el.closest('[data-sidebar-right-session]');
+        if (hostPane) {
+          const v = hostPane.getAttribute('data-sidebar-right-session');
+          if (v) return v;
+        }
+        const mt = el.closest(`[data-${NS}-mirror-tab]`);
+        if (mt) {
+          const v = mt.getAttribute(`data-${NS}-mirror-session`);
+          if (v) return v;
+        }
+      }
+      const svc = readService(moduleCtx, 'sessions');
+      let snap = null;
+      try { snap = svc && svc.list && typeof svc.list.getSnapshot === 'function' ? svc.list.getSnapshot() : null; } catch (_) { snap = null; }
+      return viewSessionStore.value || mainViewSessionId(snap) || null;
+    }
+    /** 读本会话「我发过的全部消息」文本，按发送顺序（旧→新）。 */
+    function navReadUserMessages(sessionId) {
+      const svc = readService(moduleCtx, 'sessions');
+      if (!svc || typeof svc.binding !== 'function' || !sessionId) return [];
+      let binding = null;
+      try { binding = svc.binding(sessionId); } catch (_) { binding = null; }
+      const es = binding && binding.eventSource;
+      if (!es || typeof es.getSnapshot !== 'function') return [];
+      let snap = null;
+      try { snap = es.getSnapshot(); } catch (_) { return []; }
+      const entries = snap && Array.isArray(snap.entries) ? snap.entries : [];
+      const out = [];
+      for (const e of entries) {
+        if (!e || e.type !== 'event' || !e.event) continue;
+        const ev = e.event;
+        if (ev.type !== 'user/message' || !ev.data) continue;
+        // 只保留用户真实输入：跳过记忆注入 / 系统提示 / 运行时上下文 / 技能目录 / 时间戳等合成消息。
+        const src = ev.data.source;
+        if (src && src.kind && src.kind !== 'user') continue;
+        let text = qvContentText(ev.data.content);
+        if (!text) {
+          const blocks = Array.isArray(ev.data.content) ? ev.data.content : [];
+          const hasImage = blocks.some((b) => b && (b.type === 'image' || b.type === 'image_ref' || b.type === 'attachment' || b.type === 'file'));
+          if (hasImage) text = t('navHistory.image');
+        }
+        if (text) out.push(text);
+      }
+      return out;
+    }
+    /** 背景把更早历史页加载进事件窗口，保证「所有消息」完整；返回是否真的加载了新页。 */
+    async function navLoadAllHistory(sessionId) {
+      const svc = readService(moduleCtx, 'sessions');
+      if (!svc || typeof svc.binding !== 'function' || !sessionId) return false;
+      let binding = null;
+      try { binding = svc.binding(sessionId); } catch (_) { binding = null; }
+      const sess = binding && binding.session;
+      const es = binding && binding.eventSource;
+      if (!sess || typeof sess.loadOlder !== 'function' || !es || typeof es.getSnapshot !== 'function') return false;
+      let guard = 0;
+      let progressed = false;
+      try {
+        while (guard++ < 60) {
+          const snap = es.getSnapshot();
+          if (!snap || !snap.hasMore) break;
+          await sess.loadOlder();
+          progressed = true;
+        }
+      } catch (_) { /* 加载失败则退回当前已载入部分 */ }
+      return progressed;
+    }
+    /** 归一化文本用于「用户是否改过」比较：去掉零宽字符与全部空白（输入框回填会丢换行/空格，只比可见字符）。 */
+    function navNormText(s) {
+      return String(s == null ? '' : s).replace(/\u200B/g, '').replace(/\s+/g, '');
+    }
+    function navComposerEditable(contentEl) {
+      const scope = contentEl || activeChatContent() || (typeof document !== 'undefined' ? document : null);
+      if (!scope || typeof scope.querySelector !== 'function') return null;
+      let card = scope.querySelector(NAV_COMPOSER_SELECTOR);
+      if (!card && !contentEl && typeof document !== 'undefined') card = document.querySelector(NAV_COMPOSER_SELECTOR);
+      let ed = card ? card.querySelector('[contenteditable="true"]') : null;
+      if (!ed && card && card.isContentEditable) ed = card;
+      return ed || null;
+    }
+    /** 用一段文本「整段替换」输入框内容（保留 React 受控：走 execCommand 或回退 textContent+input 事件）。 */
+    function navReplaceComposerText(editable, text, sessionId) {
+      const value = text == null ? '' : String(text);
+      // 优先用宿主官方 InputActions.setDraft：它直接改输入框「草稿模型」，受控编辑器会正确重渲染，
+      // 比 execCommand / textContent 在「多行、替换已有内容」场景可靠得多（实测那两种会 no-op 或 append）。
+      const actions = sessionId && inputActionsMap ? inputActionsMap.get(sessionId) : null;
+      if (actions && typeof actions.setDraft === 'function') {
+        try { actions.setDraft(value); } catch (_) { /* 忽略 */ }
+        try { if (editable) editable.focus(); } catch (_) { /* 忽略 */ }
+        return;
+      }
+      // 兜底：没有 InputActions 时（boot 直开、宿主 shell 未就绪）直接写 contenteditable。
+      if (!editable) return;
+      try { editable.focus(); } catch (_) { /* 忽略 */ }
+      let done = false;
+      try {
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(editable);
+        if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+        if (value) {
+          try { done = document.execCommand('insertText', false, value); } catch (_) { done = false; }
+        } else {
+          try { document.execCommand('delete'); } catch (_) { /* 忽略 */ }
+          done = true;
+        }
+      } catch (_) { done = false; }
+      if (!done) {
+        try {
+          editable.textContent = value;
+          editable.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+        } catch (_) { /* 忽略 */ }
+      }
+      try {
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(editable);
+        range.collapse(false);
+        if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+      } catch (_) { /* 忽略 */ }
+    }
+    let navHistoryPop = null;
+    let navHistoryRootEl = null;
+    let navHistoryBtn = null;
+    let navHistoryCloseTimer = null;
+    let navHistoryPinned = false;
+    function navEnsureHistoryPop() {
+      if (navHistoryPop && navHistoryPop.isConnected) return navHistoryPop;
+      const pop = document.createElement('div');
+      pop.className = `${NS}-nav-history-pop`;
+      pop.setAttribute('role', 'dialog');
+      pop.dataset.on = '0';
+      pop.addEventListener('mouseenter', () => {
+        if (navHistoryCloseTimer) { clearTimeout(navHistoryCloseTimer); navHistoryCloseTimer = null; }
+      });
+      pop.addEventListener('mouseleave', () => scheduleNavHistoryClose());
+      document.body.appendChild(pop);
+      navHistoryPop = pop;
+      return pop;
+    }
+    function navRenderHistoryPop(contentEl) {
+      const pop = navEnsureHistoryPop();
+      const sessionId = navSessionIdFor(contentEl);
+      const messages = navReadUserMessages(sessionId);
+      pop.textContent = '';
+      const head = document.createElement('div');
+      head.className = `${NS}-nav-history-head`;
+      head.textContent = t('navHistory.title');
+      pop.appendChild(head);
+      let list = null;
+      if (!messages.length) {
+        const empty = document.createElement('div');
+        empty.className = `${NS}-nav-history-empty`;
+        empty.textContent = t('navHistory.empty');
+        pop.appendChild(empty);
+      } else {
+        list = document.createElement('div');
+        list.className = `${NS}-nav-history-list`;
+        messages.forEach((text) => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = `${NS}-nav-history-item`;
+          row.textContent = text;
+          row.title = text;
+          row.addEventListener('click', () => {
+            navReplaceComposerText(navComposerEditable(contentEl), text, navSessionIdFor(contentEl));
+            closeNavHistory(true);
+          });
+          list.appendChild(row);
+        });
+        pop.appendChild(list);
+      }
+      try { if (list) list.scrollTop = list.scrollHeight; } catch (_) { /* 忽略 */ }
+      return pop;
+    }
+    function openNavHistory(contentEl, btn) {
+      if (!readNavHistory()) return;
+      const sessionId = navSessionIdFor(contentEl);
+      const pop = navRenderHistoryPop(contentEl);
+      navHistoryRootEl = contentEl;
+      navHistoryBtn = btn;
+      pop.dataset.on = '1';
+      positionNavHistory(btn);
+      // 若还有更早历史未载入，后台补齐后重建列表，保证「所有消息」完整。
+      const svc = readService(moduleCtx, 'sessions');
+      let es = null;
+      try { const b = svc && typeof svc.binding === 'function' ? svc.binding(sessionId) : null; es = b && b.eventSource; } catch (_) { es = null; }
+      let hasMore = false;
+      try { const s = es && typeof es.getSnapshot === 'function' ? es.getSnapshot() : null; hasMore = !!(s && s.hasMore); } catch (_) { hasMore = false; }
+      if (hasMore) {
+        navLoadAllHistory(sessionId).then((changed) => {
+          if (!changed) return;
+          if (navHistoryPop !== pop || pop.dataset.on !== '1' || navHistoryRootEl !== contentEl) return;
+          navRenderHistoryPop(contentEl);
+          positionNavHistory(btn);
+        });
+      }
+    }
+    function positionNavHistory(btn) {
+      const pop = navHistoryPop;
+      if (!pop || !btn) return;
+      const r = btn.getBoundingClientRect();
+      const vw = (typeof window !== 'undefined' && Number(window.innerWidth)) || 1280;
+      const vh = (typeof window !== 'undefined' && Number(window.innerHeight)) || 800;
+      const maxH = Math.max(160, Math.min(420, Math.round(r.top) - 24));
+      pop.style.maxHeight = `${maxH}px`;
+      const pw = pop.offsetWidth || 320;
+      const ph = pop.offsetHeight || Math.min(maxH, 240);
+      let left = Math.round(r.right - pw);
+      let top = Math.round(r.top - 8 - ph);
+      if (top < 8) top = Math.round(r.bottom + 8);
+      left = Math.max(8, Math.min(left, vw - pw - 8));
+      top = Math.max(8, Math.min(top, vh - ph - 8));
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+      try { refreshNavHistoryContrast(pop); } catch (e) { /* ignore */ }
+    }
+    function scheduleNavHistoryClose() {
+      if (navHistoryPinned) return;
+      if (navHistoryCloseTimer) clearTimeout(navHistoryCloseTimer);
+      navHistoryCloseTimer = setTimeout(() => { navHistoryCloseTimer = null; closeNavHistory(false); }, 220);
+    }
+    function closeNavHistory(force) {
+      if (navHistoryCloseTimer) { clearTimeout(navHistoryCloseTimer); navHistoryCloseTimer = null; }
+      if (navHistoryPinned && !force) return;
+      navHistoryPinned = false;
+      navHistoryRootEl = null;
+      navHistoryBtn = null;
+      if (navHistoryPop) navHistoryPop.dataset.on = '0';
+    }
+    function navHistoryOnOutside(ev) {
+      if (!navHistoryPop || navHistoryPop.dataset.on !== '1') return;
+      const tgt = ev.target;
+      if (navHistoryPop.contains(tgt)) return;
+      if (tgt && tgt.closest && tgt.closest(`.${NS}-nav-history-btn`)) return;
+      closeNavHistory(true);
+    }
+    // 输入框 ↑/↓ 调历史：只在「输入框为空」或「正在浏览历史」时接管，平时不打断光标/多行编辑。
+    // 用「距最新条数」pos 记录位置（pos=0 表示最新一条，越大越旧）：异步补齐更早历史时旧消息只往数组头部加，
+    // pos 天然稳定，不会像绝对索引那样被前端插入的历史顶错位。
+    let navKeyHist = null;
+    function navKeyHistoryOnKeydown(ev) {
+      if (!readNavKeyHistory()) return;
+      if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+      if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+      // 归一化到输入框根 contenteditable（事件 target 可能是里面的 <p>/文本节点）
+      let editable = ev.target;
+      if (editable && typeof editable.closest === 'function') {
+        const root = editable.closest('[contenteditable="true"]');
+        if (root) editable = root;
+      }
+      if (!editable || !editable.isContentEditable) return;
+      if (!editable.closest || !editable.closest('[data-composer-card]')) return;
+      const contentEl = editable.closest('[data-conversation-content]') || editable;
+      const trimmed = navNormText(editable.innerText || editable.textContent || '');
+      // 用户中途改过字就退出历史态（当前指向的消息与输入框内容不一致）
+      if (navKeyHist) {
+        if (navKeyHist.contentEl !== contentEl) navKeyHist = null;
+        else {
+          const cur = navKeyHist.messages[navKeyHist.messages.length - 1 - navKeyHist.pos];
+          if (cur != null && navNormText(cur) !== trimmed) navKeyHist = null;
+        }
+      }
+      if (ev.key === 'ArrowUp') {
+        if (!navKeyHist) {
+          if (trimmed !== '') return; // 非空：让光标正常上移
+          const sid = navSessionIdFor(contentEl);
+          const messages = navReadUserMessages(sid);
+          if (!messages.length) return;
+          navKeyHist = { contentEl, messages, pos: 0, draft: '' };
+          ev.preventDefault();
+          ev.stopPropagation();
+          // 首次 ↑ 显示最新一条
+          navReplaceComposerText(editable, messages[messages.length - 1], sid);
+          // 后台补齐更早历史：旧消息只往数组头部加，pos 不变；只更新数组并夹紧 pos。
+          navLoadAllHistory(sid).then((changed) => {
+            if (!changed || !navKeyHist || navKeyHist.contentEl !== contentEl) return;
+            const filled = navReadUserMessages(sid);
+            if (filled.length > navKeyHist.messages.length) {
+              navKeyHist.messages = filled;
+              if (navKeyHist.pos > filled.length - 1) navKeyHist.pos = filled.length - 1;
+            }
+          });
+          return;
+        }
+        // 继续向更旧方向：pos+1，到最旧夹紧
+        if (navKeyHist.pos >= navKeyHist.messages.length - 1) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          return;
+        }
+        navKeyHist.pos += 1;
+        ev.preventDefault();
+        ev.stopPropagation();
+        navReplaceComposerText(editable, navKeyHist.messages[navKeyHist.messages.length - 1 - navKeyHist.pos], navSessionIdFor(contentEl));
+        return;
+      }
+      // ArrowDown：不在历史态就让光标正常下移
+      if (!navKeyHist) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (navKeyHist.pos <= 0) {
+        // 已到最新，再往下就恢复原始草稿并退出历史态
+        const draft = navKeyHist.draft || '';
+        navKeyHist = null;
+        navReplaceComposerText(editable, draft, navSessionIdFor(contentEl));
+        return;
+      }
+      navKeyHist.pos -= 1;
+      navReplaceComposerText(editable, navKeyHist.messages[navKeyHist.messages.length - 1 - navKeyHist.pos], navSessionIdFor(contentEl));
+    }
+    let navArrowsRO = null;
+    let navArrowsCardRO = null;
+    const navArrowsCardObserved = new Set();
+    let navArrowsMO = null;
+    let navArrowsTimer = null;
+    let navArrowsOn = false;
+    let navArrowsSig = '';
+    let navArrowsOnResize = null;
+    let navArrowsOnScroll = null;
+    let navArrowsRetryTimer = null;
+    let navArrowsRetryCount = 0;
+    // 平滑滚动进行中的「去抖锁」：动画没结束时再点会按动画中的位置重新算锚点，
+    // 结果一次跨两格（实机反馈「现在可能跳多格」）。锁住这一下，保证一次点击严格走一格。
+    let navArrowsJumping = false;
+    let navArrowsJumpTimer = null;
+    // 空白态判定：容器里一条「我发的消息」都没有（新建会话 / 欢迎页）就没什么可跳转的，
+    // 导航箭头不该出现。一旦发/收到内容、出现用户行，sig 里 m1 变化会把箭头唤回来。
+    function navHasMessages(contentEl) {
+      if (!contentEl || typeof contentEl.querySelector !== 'function') return false;
+      return !!contentEl.querySelector(NAV_USER_ROW_SELECTOR);
+    }
+    function navArrowsSigText() {
+      if (!readNavArrows() && !readNavHistory()) return 'off';
+      // 每个可见会话容器都要探测：主会话 + 并排镜像列各有一套输入框/正文列，
+      // 任一容器发生切会话、列宽变化、多行输入时都得重新贴。
+      const parts = navContainers().map((el) => {
+        const col = navColumnRect(el);
+        const cr = navComposerRect(el);
+        const k = col ? String(Math.round(col.right)) : 'nocol';
+        const c = cr ? `${Math.round(cr.right)}|${Math.round(cr.top)}|${Math.round(cr.height)}` : 'nocard';
+        // 把「是否有已发消息」也纳入签名：空白态→有消息时 rect 可能不变，靠 m 翻转触发重算
+        const m = navHasMessages(el) ? 'm1' : 'm0';
+        return `${k}|${c}|${m}`;
+      });
+      return parts.length ? `${parts.length}|${parts.join(';')}` : 'off';
+    }
+    function scheduleNavArrowsSync() {
+      if (navArrowsTimer) clearTimeout(navArrowsTimer);
+      navArrowsTimer = setTimeout(() => {
+        navArrowsTimer = null;
+        navArrowsSig = navArrowsSigText();
+        syncNavArrows();
+      }, CONTENT_ALIGN_DEBOUNCE_MS);
+    }
+    // 逐帧跟随：右侧栏拖拽会连续改输入框宽度，若只靠 180ms 去抖，箭头会明显滞后。
+    // 直接盯住每个会话的输入框卡片，尺寸一帧一变就零延迟重贴（ResizeObserver 在绘制前回调）。
+    function navArrowsObserveComposerCards() {
+      if (!navArrowsCardRO) return;
+      const next = new Set();
+      for (const el of navContainers()) {
+        const card = el && typeof el.querySelector === 'function' ? el.querySelector(NAV_COMPOSER_SELECTOR) : null;
+        if (card) next.add(card);
+      }
+      for (const card of navArrowsCardObserved) {
+        if (!next.has(card) || !card.isConnected) {
+          try { navArrowsCardRO.unobserve(card); } catch (_) { /* 忽略 */ }
+          navArrowsCardObserved.delete(card);
+        }
+      }
+      for (const card of next) {
+        if (navArrowsCardObserved.has(card)) continue;
+        try {
+          navArrowsCardRO.observe(card);
+          navArrowsCardObserved.add(card);
+        } catch (_) { /* 忽略 */ }
+      }
+    }
+    function startNavArrowsWatch() {
+      if (navArrowsOn || typeof document === 'undefined') return;
+      navArrowsOn = true;
+      navArrowsSig = navArrowsSigText();
+      navArrowsOnResize = () => {
+        navArrowsSig = navArrowsSigText();
+        syncNavArrows();
+        if (navHistoryPop && navHistoryPop.dataset.on === '1' && navHistoryBtn) positionNavHistory(navHistoryBtn);
+      };
+      navArrowsOnScroll = () => {
+        // 滚动只影响纵向位置，逐个容器重贴；root 数量等于可见会话数，代价可忽略
+        for (const [contentEl, root] of navArrowsRoots) {
+          if (root && root.isConnected && root.dataset.on === '1') positionNavArrows(root, contentEl);
+        }
+        if (navHistoryPop && navHistoryPop.dataset.on === '1' && navHistoryBtn) positionNavHistory(navHistoryBtn);
+      };
+      if (typeof ResizeObserver !== 'undefined' && document.documentElement) {
+        navArrowsRO = new ResizeObserver(navArrowsOnResize);
+        try { navArrowsRO.observe(document.documentElement); } catch (_) { /* 忽略 */ }
+        // 拖右侧栏边界时视口不变、窗口 resize 不触发，只有输入框卡片自己在变形；
+        // 单独盯卡片并「零延迟」重贴，避免走上面的 180ms 去抖造成箭头滞后。
+        navArrowsCardRO = new ResizeObserver(() => {
+          for (const [contentEl, root] of navArrowsRoots) {
+            if (root && root.isConnected) positionNavArrows(root, contentEl);
+          }
+          navArrowsSig = navArrowsSigText();
+        });
+      }
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('resize', navArrowsOnResize);
+        // 捕获阶段：会话滚动发生在内层 [data-conversation-scroll]，冒泡不到 window
+        window.addEventListener('scroll', navArrowsOnScroll, true);
+      }
+      if (typeof MutationObserver !== 'undefined' && document.body) {
+        // 只在「导航条出现/消失/移动」时响应；自己增删 root / 写 left-top 不改变 sig，不会自激。
+        // 连 style/class 属性一起看：宿主若用内联 display 切换导航条，childList 是抓不到的。
+        navArrowsMO = new MutationObserver(() => {
+          const sig = navArrowsSigText();
+          if (sig === navArrowsSig) return;
+          navArrowsSig = sig;
+          scheduleNavArrowsSync();
+        });
+        navArrowsMO.observe(document.body, {
+          childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'],
+        });
+      }
+      // 输入框 ↑/↓ 调历史（捕获阶段，早于宿主/编辑器处理；仅空框或历史浏览态才 preventDefault）
+      if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('keydown', navKeyHistoryOnKeydown, true);
+        document.addEventListener('mousedown', navHistoryOnOutside, true);
+      }
+      navArrowsObserveComposerCards();
+    }
+    function stopNavArrowsWatch() {
+      if (!navArrowsOn) return;
+      navArrowsOn = false;
+      cancelNavArrowsPending(); // 关开关时不能留着「等加载更早」的挂起状态与计时器
+      clearNavArrowsPins(); // 落点保卫钉也随开关一起停；降级态不清（见 syncNavArrows）
+      if (navArrowsTimer) { clearTimeout(navArrowsTimer); navArrowsTimer = null; }
+      if (navArrowsRetryTimer) { clearTimeout(navArrowsRetryTimer); navArrowsRetryTimer = null; }
+      navArrowsRetryCount = 0;
+      if (navArrowsRO) { navArrowsRO.disconnect(); navArrowsRO = null; }
+      if (navArrowsCardRO) { navArrowsCardRO.disconnect(); navArrowsCardRO = null; }
+      navArrowsCardObserved.clear();
+      if (navArrowsMO) { navArrowsMO.disconnect(); navArrowsMO = null; }
+      // 开关关掉时把每套箭头一起摘掉，宿主原生 ∨ 随样式清空自动恢复
+      for (const root of navArrowsRoots.values()) {
+        if (root && root.isConnected) root.remove();
+      }
+      navArrowsRoots.clear();
+      if (typeof window !== 'undefined' && window.removeEventListener) {
+        if (navArrowsOnResize) window.removeEventListener('resize', navArrowsOnResize);
+        if (navArrowsOnScroll) window.removeEventListener('scroll', navArrowsOnScroll, true);
+      }
+      if (typeof document !== 'undefined' && document.removeEventListener) {
+        document.removeEventListener('keydown', navKeyHistoryOnKeydown, true);
+        document.removeEventListener('mousedown', navHistoryOnOutside, true);
+      }
+      navKeyHist = null;
+      closeNavHistory(true);
+      navArrowsOnResize = null;
+      navArrowsOnScroll = null;
+    }
+    function syncNavArrows() {
+      if (typeof document === 'undefined') return;
+      const arrowsOn = readNavArrows();
+      const historyOn = readNavHistory();
+      const keyHistoryOn = readNavKeyHistory();
+      // 三个能力任一开启都需要常驻观察器（键盘调历史也要挂 keydown；浮层按各自开关决定挂不挂）
+      const enabled = arrowsOn || historyOn || keyHistoryOn;
+      // 开关开着就常驻观察器：降级态（导航条被宿主 @container 藏了 / 轮次不足）也要盯着它
+      // 什么时候回来，否则用户拉宽窗口后箭头永远不接管，宿主 ∨ 倒是一直在。
+      // 只有开关真的关掉才整体停观察器，做到「关掉零注入零监听」。
+      if (enabled) { startNavArrowsWatch(); navArrowsObserveComposerCards(); }
+      else stopNavArrowsWatch();
+      let styleEl = document.getElementById(NAV_ARROWS_STYLE_ID);
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = NAV_ARROWS_STYLE_ID;
+        document.head.appendChild(styleEl);
+      }
+      // 只有箭头开关开时才隐藏宿主原生 ∨；历史按钮不需要接管宿主 ∨
+      const css = navArrowsStyleText(arrowsOn);
+      if (styleEl.textContent !== css) styleEl.textContent = css;
+      if (!enabled) {
+        // 降级态只摘按钮、不停观察器；先摘再更新 sig，避免自己的 DOM 变更触发无意义重算。
+        // 不清挂起状态（cancelNavArrowsPending）：导航条会随「加载更早」重渲染而瞬时消失，
+        // 这里的 cancel 会把落点保卫整条链路（MO + pins）误杀（实机 trace：位置停在
+        // 纯宿主补偿位再不动）。挂起状态只随「开关关闭」（stopNavArrowsWatch）清理。
+        for (const root of navArrowsRoots.values()) {
+          if (root && root.isConnected) root.remove();
+        }
+        navArrowsRoots.clear();
+      } else {
+        // 只有箭头或历史按钮需要时才维护浮层 root；仅「键盘调历史」开启时不需要任何浮层。
+        const needRoots = arrowsOn || historyOn;
+        if (!needRoots) {
+          for (const [contentEl, root] of navArrowsRoots) {
+            if (root && root.isConnected) root.remove();
+            navArrowsRoots.delete(contentEl);
+          }
+        } else {
+        // 逐容器挂载：并排镜像列即使窄到触发宿主 @container 把导航条藏了，也要有自己的箭头，
+        // 否则右侧会话永远没有 ↑↓（实机截图反馈的 bug）。
+        const containers = navContainers();
+        const alive = new Set(containers);
+        for (const [contentEl, root] of navArrowsRoots) {
+          if (alive.has(contentEl) && contentEl.isConnected) continue;
+          if (root && root.isConnected) root.remove();
+          navArrowsRoots.delete(contentEl);
+        }
+        let needRetry = false;
+        for (const contentEl of containers) {
+          // 没有输入框也没有正文列 = 还没挂载完，等下一轮 sig 变化再挂
+          if (!navComposerRect(contentEl) && !navColumnRect(contentEl)) { needRetry = true; continue; }
+          // 空白态（新建会话 / 一条消息都没发）不挂箭头：没有可跳转的目标，纯属多余。
+          // 已存在的残留 root 一并摘掉，等出现用户行后由 sig 变化重新挂上。
+          if (!navHasMessages(contentEl)) {
+            const stale = navArrowsRoots.get(contentEl);
+            if (stale && stale.isConnected) stale.remove();
+            navArrowsRoots.delete(contentEl);
+            continue;
+          }
+          const root = navArrowsRoot(contentEl);
+          // 两个按钮各自独立开关：箭头按 arrowsOn、历史按钮按 historyOn，隐藏的按钮用 display:none，
+          // 组高在 positionNavArrows 里按可见按钮数重算，保证纵向始终贴着输入框。
+          for (const btn of Array.prototype.slice.call(root.children)) {
+            if (!btn) continue;
+            if (btn.dataset && btn.dataset.role === 'history') btn.style.display = historyOn ? '' : 'none';
+            else btn.style.display = arrowsOn ? '' : 'none';
+          }
+          if (!positionNavArrows(root, contentEl, navArrowsRetryCount >= 8)) needRetry = true;
+        }
+        if (needRetry && !navArrowsRetryTimer && navArrowsRetryCount < 20) {
+          // 切会话那一瞬容器可能还没量出坐标：50ms 后补一次定位，避免箭头永远藏着。
+          navArrowsRetryTimer = setTimeout(() => {
+            navArrowsRetryTimer = null;
+            navArrowsRetryCount += 1;
+            syncNavArrows();
+          }, 50);
+        } else if (!needRetry) {
+          navArrowsRetryCount = 0;
+        }
+        }
+      }
+      if (navArrowsOn) navArrowsSig = navArrowsSigText();
+      // 定位完成后立即按当前壁纸给三枚按钮上/更新图标墨色（首帧即正确，不等 800ms 轮询）。
+      try { refreshNavArrowContrast(); } catch (e) { /* ignore */ }
+    }
+    subPref(syncNavArrows);
+    function mirrorBadgeLabel(count) {
+      return t('mirror.badge.title').replace('{n}', String(count));
+    }
+    function mirrorBadgeH(count) {
+      const label = mirrorBadgeLabel(count);
+      return h('span', {
+        className: `${NS}-row-mirror-badge`,
+        title: label,
+        'aria-label': label,
+        'data-count': String(count),
+      },
+      h('svg', {
+        width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        'stroke-width': 2, 'stroke-linecap': 'round', 'aria-hidden': 'true',
+      },
+      h('rect', { x: 3, y: 4, width: 7, height: 16, rx: 1.5 }),
+      h('rect', { x: 14, y: 4, width: 7, height: 16, rx: 1.5 })),
+      h('span', { className: `${NS}-row-mirror-badge-count` }, String(count)));
+    }
+    function mirrorBadgeDom(doc, count) {
+      const label = mirrorBadgeLabel(count);
+      const span = doc.createElement('span');
+      span.className = `${NS}-row-mirror-badge`;
+      span.title = label;
+      span.setAttribute('aria-label', label);
+      span.setAttribute('data-count', String(count));
+      span.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1.5"></rect><rect x="14" y="4" width="7" height="16" rx="1.5"></rect></svg>`;
+      const c = doc.createElement('span');
+      c.className = `${NS}-row-mirror-badge-count`;
+      c.textContent = String(count);
+      span.appendChild(c);
+      return span;
+    }
+    function mirrorLayoutIndex() {
+      const hidden = new Set();
+      const counts = new Map();
+      const sr = sidebarRightSvc;
+      if (!sr) return { hidden, counts };
+      let tabs = [];
+      try {
+        const inv = sr.openTabs;
+        tabs = inv && typeof inv.getSnapshot === 'function' ? inv.getSnapshot() : [];
+      } catch { return { hidden, counts }; }
+      for (const tab of tabs || []) {
+        if (!tab || tab.kind !== MIRROR_KIND) continue;
+        const parsed = parseMirrorAddress(tab.contentId);
+        const mid = parsed && parsed.sessionId;
+        if (!mid) continue;
+        hidden.add(mid);
+        const owner = tab.sessionId;
+        if (owner) {
+          let set = counts.get(owner);
+          if (!set) { set = new Set(); counts.set(owner, set); }
+          set.add(mid);
+        }
+      }
+      return { hidden, counts };
+    }
+    function SidebarMirrorBadge({ sessionId, sidebarRight }) {
+      const live = useSourceSnapshot(sidebarRight && sidebarRight.openTabs);
+      if (!sessionId || !Array.isArray(live)) return null;
+      const seen = new Set();
+      for (const tab of live) {
+        if (!tab || tab.sessionId !== sessionId || tab.kind !== MIRROR_KIND) continue;
+        const parsed = parseMirrorAddress(tab.contentId);
+        if (parsed && parsed.sessionId) seen.add(parsed.sessionId);
+      }
+      if (!seen.size) return null;
+      // 主会话本身也计入：徽标 = 1 + 镜像会话数
+      return mirrorBadgeH(seen.size + 1);
+    }
+    function SidebarGroupRunning({ sessionId, sidebarRight, uiSession }) {
+      const live = useSourceSnapshot(sidebarRight && sidebarRight.openTabs);
+      const statusMap = useSourceSnapshot((() => { try { return uiSession && uiSession.sessionStatus; } catch (_) { return undefined; } })());
+      if (!sessionId || !Array.isArray(live)) return null;
+      const members = [];
+      for (const tab of live) {
+        if (!tab || tab.sessionId !== sessionId || tab.kind !== MIRROR_KIND) continue;
+        const parsed = parseMirrorAddress(tab.contentId);
+        if (parsed && parsed.sessionId) members.push(parsed.sessionId);
+      }
+      if (!members.length) return null;
+      const statusOfId = (id) => (statusMap && typeof statusMap.get === 'function' ? statusMap.get(id) : null);
+      const selfSt = statusOfId(sessionId);
+      const selfKind = selfSt && selfSt.pendingInteraction && selfSt.pendingInteraction.kind;
+      const selfBusy = !!(selfSt && (selfSt.running === true || selfSt.completionUnread === true
+        || selfKind === 'approval' || selfKind === 'plan-review' || selfKind === 'question'));
+      if (selfBusy) return null; // 宿主已自行渲染自身状态，避免叠加
+      const anyRun = members.some((mid) => { const s = statusOfId(mid); return !!(s && s.running === true); });
+      if (!anyRun) return null;
+      return h('span', { className: `${NS}-row-status` }, h(IconSpinner, { size: 14, className: `${NS}-row-spin` }));
+    }
     // ---------- 会话并排展示（右侧 dockkit 列 + 宿主 embedded 会话视图） ----------
     // 原理：宿主 dsh-client-ui-subagent 的「侧栏聊天」就是「在右侧栏渲染另一个会话的完整
     // 消息流」的官方实现——注册一种 tab 类型，body 用
@@ -1676,97 +2835,1391 @@ window.__ModuleLoader__.load({
         () => slots.inject(MIRROR_SLOT, () => slots.register(
           { name: MIRROR_SLOT }, MirrorConversationPanel)));
     }
-    function mirrorBadgeLabel(count) {
-      return t('mirror.badge.title').replace('{n}', String(count));
+    // ---------- 1. 工作区切换（conversation.header.leading） ----------
+
+    // 宿主 workspaceDisplayTitle：默认工作区在 UI 上显示本地化名，不显示 default-workspace
+    function workspaceTitle(w) {
+      const raw = (w.title && w.title.trim()) || basename(w.path) || '';
+      return raw === 'default-workspace' ? t('workspace.default') : raw || t('workspace.default');
     }
-    function mirrorBadgeH(count) {
-      const label = mirrorBadgeLabel(count);
-      return h('span', {
-        className: `${NS}-row-mirror-badge`,
-        title: label,
-        'aria-label': label,
-        'data-count': String(count),
-      },
-      h('svg', {
-        width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-        'stroke-width': 2, 'stroke-linecap': 'round', 'aria-hidden': 'true',
-      },
-      h('rect', { x: 3, y: 4, width: 7, height: 16, rx: 1.5 }),
-      h('rect', { x: 14, y: 4, width: 7, height: 16, rx: 1.5 })),
-      h('span', { className: `${NS}-row-mirror-badge-count` }, String(count)));
+    // 统一读取宿主会话状态 Map<id,{running,pendingInteraction,completionUnread}>。
+    // 宿主经 slots.provideRoot 把 sessionStatus 暴露成 root hook，slot 组件 props 里就是 useSessionStatus。
+    // 用 noop 兜底，保证 hook 调用次数在「拿不到/拿得到」两种情况下都稳定（不在测试环境崩）。
+    const noopStatusReader = () => null;
+    function useSessionStatusMap(readHook) {
+      const read = readHook || noopStatusReader;
+      return read((s) => s);
     }
-    function mirrorBadgeDom(doc, count) {
-      const label = mirrorBadgeLabel(count);
-      const span = doc.createElement('span');
-      span.className = `${NS}-row-mirror-badge`;
-      span.title = label;
-      span.setAttribute('aria-label', label);
-      span.setAttribute('data-count', String(count));
-      span.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1.5"></rect><rect x="14" y="4" width="7" height="16" rx="1.5"></rect></svg>`;
-      const c = doc.createElement('span');
-      c.className = `${NS}-row-mirror-badge-count`;
-      c.textContent = String(count);
-      span.appendChild(c);
-      return span;
+    function WorkspaceMenu({ ctx, face, sources, sessionId, useSessionStatus }) {
+      const navEnabled = usePref(PREF_KEYS.navEnabled, true);
+      // 悬浮自动展开已随「标题栏导航」常开（独立开关已移除）
+      // 订阅色号表/总开关：设色后即时重渲染，重跑 buildSessionRows 拿到新的行内色。
+      usePref(PREF_KEYS.tintMap, {});
+      usePref(PREF_KEYS.sessionTint, true);
+      usePref(PREF_KEYS.navTint, true);
+      const hoverOpen = navEnabled;
+      const pop = usePopover('left', hoverOpen);
+      // 空白态的会话名下拉（宿主不画标题时，标题栏里的会话名就是可操作区域）
+      const sessPop = usePopover('left', hoverOpen);
+      const data = useStoreData();
+      const wsSnap = useSourceSnapshot(sources && sources.workspaces);
+      const sessSnap = useSourceSnapshot(sources && sources.sessions);
+      const statusMap = useSessionStatusMap(useSessionStatus);
+      // 当前视图的会话 id（由会话作用域的 SessionMenu 发布）：leading 槽是 root scope，拿不到 sessionId，
+      // 用全局 mainView 猜会和它右边那条宿主会话标题对不上。
+      const [viewSessionId, setViewSessionId] = useState(viewSessionStore.value);
+      useEffect(() => viewSessionStore.subscribe(() => setViewSessionId(viewSessionStore.value)), []);
+
+      // 关掉标题栏导航也要保留全局色板（左侧栏菜单项仍会打开它）。
+      // 搜索浮层不受 nav 开关管（独立开关），早退分支也得挂宿主。
+      if (!navEnabled)
+        return h('span', null, [
+          h(TintPicker, { key: 'tint' }),
+          h(SearchOverlayHost, { key: 'search', ctx, face, wsSnap, sessSnap, data }),
+        ]);
+
+      const official = wsSnap && wsSnap.phase === 'ready';
+      const onToggle = () => {
+        if (!official) store.load(face); // 官方 store 不可用才走 host 半
+        pop.toggle(); // 悬浮自动展开/点击固定，读 ref 最新状态
+      };
+      const currentSessionId = viewSessionId ?? mainViewSessionId(sessSnap);
+      // 空白态（宿主 headerBlank）不画会话标题，这里补一个会话名，让标题栏始终是「工作区 / 会话」。
+      // 命名规则与「切换会话」菜单一致：空白会话=新会话，否则用标题（无标题=未命名）；
+      // 完全没有会话（hero/待新建）时也显示「新会话」——与宿主侧栏的「新会话」入口一致。
+      const sessionTitle = (() => {
+        const row = currentSessionId && sessSnap && sessSnap.byId ? sessSnap.byId[currentSessionId] : null;
+        if (!row) return t('session.new');
+        if (row.blank) return t('session.new');
+        const title = (row.displayTitle || row.title || '').trim();
+        return title || t('session.untitled');
+      })();
+      const currentWsId = official
+        ? owningWorkspaceId(wsSnap.items, currentSessionId) ??
+          recentWorkspaceIdOf(wsSnap.items, sessSnap && sessSnap.byId)
+        : findWorkspaceIdOfSession(data, currentSessionId ?? sessionId);
+      // 空白态的会话下拉数据：与 ⌄ 的会话下拉同一套语义（buildSessionRows）
+      const sessMenu = buildSessionRows({
+        ctx,
+        wsSnap,
+        sessSnap,
+        data,
+        wsId: currentWsId,
+        currentId: currentSessionId,
+        official,
+        statuses: statusMap,
+      });
+
+      let rows;
+      let loading;
+      if (official) {
+        // 官方 workspaces.list：items 顺序 = 侧栏工作区顺序（用户要求②）；单行+官方文件夹图标对齐侧栏观感
+        rows = (wsSnap.items ?? []).map((w) => ({
+          key: w.workspaceId,
+          icon: w.workspaceId === currentWsId ? IconFolderOpen : IconFolder,
+          main: workspaceTitle(w),
+          sub: '',
+          current: w.workspaceId === currentWsId,
+          onSelect: () => openWorkspace(ctx, w.workspaceId),
+        }));
+        loading = false;
+      } else {
+        rows = (data?.workspaces ?? []).map((w) => ({
+          key: w.id,
+          icon: w.id === currentWsId ? IconFolderOpen : IconFolder,
+          main: w.title || basename(w.path) || w.id,
+          sub: '',
+          current: w.id === currentWsId,
+          onSelect: () => openWorkspace(ctx, w.id),
+        }));
+        loading = !data && store.loading;
+      }
+
+      // 菜单底部操作项：「添加工作区」→ 原生目录选择器建新工作区并开新会话
+      const actions = [
+        { key: '__ws_add', icon: IconPlus, main: t('workspace.add'), sub: '', onSelect: () => void addWorkspace(ctx) },
+      ];
+
+      // 标题栏上显示的工作区名 = 菜单里当前项的文案（侧栏同一来源）
+      const currentRow = rows.find((r) => r.current);
+      const wsName = currentRow ? String(currentRow.main || '') : '';
+
+      return h(
+        'span',
+        { className: `${NS}-titlebar ${NS}-titlebar-main${wsName ? '' : ` ${NS}-no-ws`}` },
+        // 工作区：📁 图标 + 名称是一个整体、一个按钮（hover 变手型，弹层锚点就是它）
+        wsName
+          ? h(
+              'button',
+              {
+                ref: pop.anchorRef,
+                className: `${NS}-titlebar-ws`,
+                'aria-label': `${wsName} · ${t('menu.workspace.title')}`,
+                'aria-haspopup': 'menu',
+                'aria-expanded': pop.open,
+                onClick: onToggle,
+              },
+              h(IconFolderOpen, { className: `${NS}-titlebar-ws-icon` }),
+              h('span', { className: `${NS}-titlebar-ws-text` }, wsName),
+            )
+          : h(
+              'button',
+              {
+                ref: pop.anchorRef,
+                className: `${NS}-titlebar-icon`,
+                'aria-label': t('menu.workspace.title'),
+                'aria-haspopup': 'menu',
+                'aria-expanded': pop.open,
+                onClick: onToggle,
+              },
+              h(IconFolder),
+            ),
+        // 宿主有会话标题时：只补一个分隔符（标题由宿主画）
+        h('span', { className: `${NS}-titlebar-sep-host`, 'aria-hidden': 'true' }, '/'),
+        // 空白态（宿主不画标题）：补「/ 会话名」，会话名可点 → 打开会话下拉
+        h(
+          'span',
+          { className: `${NS}-titlebar-sess-wrap` },
+          h('span', { className: `${NS}-titlebar-sep`, 'aria-hidden': 'true' }, '/'),
+          h(
+            'button',
+            {
+              ref: sessPop.anchorRef,
+              className: `${NS}-titlebar-sess ${NS}-titlebar-sess-btn`,
+              'aria-label': `${sessionTitle} · ${t('menu.session.title')}`,
+              'aria-haspopup': 'menu',
+              'aria-expanded': sessPop.open,
+              onClick: () => {
+                if (!official) store.load(face);
+                sessPop.toggle();
+              },
+            },
+            h('span', { className: `${NS}-titlebar-sess-text` }, sessionTitle),
+            // 会话名右侧的下拉图标（与宿主会话标题旁的 ⌄ 同义）：菜单打开时旋转 180°
+            h(IconChevronDown, { size: 14, className: `${NS}-titlebar-sess-caret` }),
+          ),
+        ),
+        h(Menu, {
+          pop: sessPop,
+          title: t('menu.session.title'),
+          rows: sessMenu.rows,
+          actions: [
+            {
+              key: '__sess_new',
+              icon: IconPlus,
+              main: t('session.new'),
+              sub: '',
+              onSelect: () => void startSessionIn(ctx, null),
+            },
+          ],
+          emptyText: t('menu.empty'),
+          loading: sessMenu.loading,
+          variant: 'session',
+        }),
+        h(Menu, {
+          pop,
+          title: t('menu.workspace.title'),
+          rows,
+          actions,
+          emptyText: t('menu.empty'),
+          loading: !data && store.loading,
+        }),
+        h(TintPicker),
+        // 工作区搜索 + 引用浮层宿主（Ctrl+H 内容搜索 / 双击 Shift 文件名搜索）
+        h(SearchOverlayHost, { ctx, face, wsSnap, sessSnap, data }),
+      );
     }
-    function mirrorLayoutIndex() {
-      const hidden = new Set();
-      const counts = new Map();
-      const sr = sidebarRightSvc;
-      if (!sr) return { hidden, counts };
-      let tabs = [];
-      try {
-        const inv = sr.openTabs;
-        tabs = inv && typeof inv.getSnapshot === 'function' ? inv.getSnapshot() : [];
-      } catch { return { hidden, counts }; }
-      for (const tab of tabs || []) {
-        if (!tab || tab.kind !== MIRROR_KIND) continue;
-        const parsed = parseMirrorAddress(tab.contentId);
-        const mid = parsed && parsed.sessionId;
-        if (!mid) continue;
-        hidden.add(mid);
-        const owner = tab.sessionId;
-        if (owner) {
-          let set = counts.get(owner);
-          if (!set) { set = new Set(); counts.set(owner, set); }
-          set.add(mid);
+    // ---------- 2. 会话切换（conversation.session.header.actions） ----------
+    function SessionMenu({ ctx, face, sessionId, sources, useSessionStatus, inputActions }) {
+      const navEnabled = usePref(PREF_KEYS.navEnabled, true);
+      // 悬浮自动展开已随「标题栏导航」常开（独立开关已移除）
+      // 同 WorkspaceMenu：设色后即时重渲染本会话作用域的会话下拉。
+      usePref(PREF_KEYS.tintMap, {});
+      usePref(PREF_KEYS.sessionTint, true);
+      usePref(PREF_KEYS.navTint, true);
+      const hoverOpen = navEnabled;
+      // 会话菜单：左缘对齐会话标题开头（标题不够长时自动退回右缘对齐 ⌄）
+      const pop = usePopover('right', hoverOpen);
+      const data = useStoreData();
+      const wsSnap = useSourceSnapshot(sources && sources.workspaces);
+      const sessSnap = useSourceSnapshot(sources && sources.sessions);
+      const statusMap = useSessionStatusMap(useSessionStatus);
+      const official = wsSnap && wsSnap.phase === 'ready';
+      // effect 只跑一次，闭包里的值会过期 → 用 ref 读最新值
+      const officialRef = useRef(official);
+      officialRef.current = official;
+      // 把当前视图的会话 id 发布给 root 作用域的 WorkspaceMenu（leading 槽拿不到 sessionId）。
+      // 只发布主视图的会话：leading 槽全局只有一个，多视图并存时不能让别的视图覆盖它。
+      const isMainView = ((sessSnap && sessSnap.byId && sessSnap.byId[sessionId]?.retainedBy?.mainView) ?? 0) > 0;
+      useEffect(() => {
+        if (!isMainView) return undefined;
+        viewSessionStore.set(sessionId ?? null);
+        return () => {
+          if (viewSessionStore.value === sessionId) viewSessionStore.set(null);
+        };
+      }, [sessionId, isMainView]);
+
+      // 右键引用/划选引用要往本会话输入框插内容：session-scope slot 的 props 里
+      // 自动带 inputActions（SessionStandardProps），stash 进全局 map 备用。
+      useEffect(() => stashInputActions(sessionId, inputActions), [sessionId, inputActions]);
+
+      // 宿主画的会话标题（nav.crumbs 里的当前会话 crumb）是纯文本、不可点：
+      // 给它挂标记类（hover 反馈与 ⌄ 一致）+ 补 button 语义与 tabindex（键盘可达），
+      // 再用捕获阶段的事件委托把点击/回车转成同一个下拉。
+      // 注意：本 effect 必须排在早退之前，否则 hooks 顺序会随开关变化。
+      useEffect(() => {
+        if (!navEnabled) return undefined;
+        const CRUMB = '[class*="crumbCurrent"]';
+        const tagged = new Set();
+        const ownHeader = () => pop.anchorRef.current?.closest('header[data-window-drag]') || null;
+        // 只给「本实例所在 header」里的当前会话 crumb 打标记（多个会话视图并存时互不串）
+        const tag = () => {
+          const header = ownHeader();
+          if (!header) return null;
+          for (const el of header.querySelectorAll(CRUMB)) {
+            if (!el.classList.contains(`${NS}-crumb`)) el.classList.add(`${NS}-crumb`);
+            if (!el.hasAttribute('role')) el.setAttribute('role', 'button');
+            if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+            if (!el.hasAttribute('aria-haspopup')) el.setAttribute('aria-haspopup', 'menu');
+            tagged.add(el);
+          }
+          return header;
+        };
+        const header = tag();
+        // crumb 也要登记成弹层的额外锚点：否则 pointerdown 先判成外部点击（关），
+        // 随后的 click 再打开 → 闪一下，而且永远关不掉。
+        const syncExtra = () => {
+          const h = ownHeader();
+          pop.extraAnchors.current = h ? [...h.querySelectorAll(CRUMB)] : [];
+        };
+        syncExtra();
+        // React 重渲染会覆盖 className，所以要盯着 class 变化补标记（顺带同步锚点）
+        const mo = new MutationObserver(() => {
+          tag();
+          syncExtra();
+        });
+        if (header) mo.observe(header, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        const handleCrumb = (e) => {
+          const el = e.target;
+          if (!el || typeof el.closest !== 'function') return;
+          const crumb = el.closest(CRUMB);
+          if (!crumb) return;
+          const h = crumb.closest('header[data-window-drag]');
+          const anchor = pop.anchorRef.current;
+          // 只处理本实例所在 header 里的 crumb（多视图并存时不会弹出别个视图的菜单）
+          if (!h || !anchor || !h.contains(anchor)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (!officialRef.current) store.load(face);
+          pop.toggle(); // 读 ref 最新状态（pointerdown 可能刚把菜单关过）
+        };
+        const onCrumbClick = (e) => {
+          if (e.type !== 'click') return;
+          handleCrumb(e);
+        };
+        const onCrumbKey = (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          handleCrumb(e);
+        };
+        document.addEventListener('click', onCrumbClick, true);
+        document.addEventListener('keydown', onCrumbKey, true);
+        return () => {
+          mo.disconnect();
+          document.removeEventListener('click', onCrumbClick, true);
+          document.removeEventListener('keydown', onCrumbKey, true);
+          pop.extraAnchors.current = [];
+          // 只清理自己打过的标记，别把别的实例的样式也抹掉
+          for (const el of tagged) {
+            el.classList.remove(`${NS}-crumb`);
+            el.removeAttribute('role');
+            el.removeAttribute('tabindex');
+            el.removeAttribute('aria-haspopup');
+          }
+          tagged.clear();
+        };
+      }, [navEnabled]);
+
+      const onToggle = () => {
+        if (!official) store.load(face); // 官方 store 不可用才走 host 半
+        pop.toggle(); // 悬浮自动展开/点击固定，读 ref 最新状态
+      };
+
+      // 会话列表：与空白态标题栏共用 buildSessionRows（同一套侧栏语义）
+      const { rows, loading, wsId: newWsId } = buildSessionRows({
+        ctx,
+        wsSnap,
+        sessSnap,
+        data,
+        wsId: null,
+        currentId: sessionId,
+        official,
+        statuses: statusMap,
+      });
+
+      // 菜单底部操作项：「新会话」在当前工作区新建会话（无工作区则退化为空操作，交官方 startSession 空 target 处理）
+      const actions = [
+        { key: '__sess_new', icon: IconPlus, main: t('session.new'), sub: '', onSelect: () => void startSessionIn(ctx, newWsId) },
+      ];
+
+      // 当前会话是否在运行：官方 store 优先（row.running），否则回落 host 半（row.live）。
+      // 「运行中」用与下拉里「进行中」同一个 IconSpinner 动效，显示在会话标题右侧。
+      const liveRow = sessionId && sessSnap && sessSnap.byId ? sessSnap.byId[sessionId] : null;
+      const fallbackRow =
+        !liveRow && sessionId && data && Array.isArray(data.sessions)
+          ? data.sessions.find((s) => s && s.id === sessionId)
+          : null;
+      const running = liveRow ? liveRow.running === true : !!(fallbackRow && fallbackRow.live === true);
+
+      // 关闭「标题栏导航」后仍保留运行中动效（它与导航开关无关）；两者都没有才整体不渲染。
+      if (!navEnabled && !running) return null;
+
+      return h(
+        'span',
+        { className: `${NS}-titlebar` },
+        // 会话名右侧的展开图标 ⌄：恒在最左、紧贴宿主标题（继承原「进行中」位置的 -10px 贴紧间距）
+        navEnabled
+          ? h(
+              'button',
+              {
+                ref: pop.anchorRef,
+                className: `${NS}-iconbtn ${NS}-caret`,
+                'aria-label': t('menu.session.title'),
+                'aria-haspopup': 'menu',
+                'aria-expanded': pop.open,
+                onClick: onToggle,
+              },
+              h(IconChevronDown, { size: 16 }),
+            )
+          : null,
+        // 运行中动效：与下拉里「进行中」同一动画。导航开启时排在 ⌄ 右侧、自然紧挨；
+        // 导航关闭时无 ⌄ 可依靠，单独占原位置（贴标题，用 -solo 的 -10px 间距）。
+        running
+          ? h(
+              'span',
+              {
+                className: `${NS}-titlebar-running${navEnabled ? '' : ` ${NS}-titlebar-running-solo`}`,
+                role: 'img',
+                'aria-label': t('state.live'),
+              },
+              h(IconSpinner, { size: 14, className: `${NS}-titlebar-spin` }),
+            )
+          : null,
+        navEnabled
+          ? h(Menu, {
+              pop,
+              title: t('menu.session.title'),
+              rows,
+              actions,
+              emptyText: t('menu.empty'),
+              loading: !data && store.loading,
+              // 会话名可能很长：给一个最小宽度，窄屏也不至于把标题挤没
+              variant: 'session',
+            })
+          : null,
+      );
+    }
+    // ---------- 5. 标题栏次要项收起（智能体团队 / 标准模式） ----------
+
+    // 标题行窄于这个宽度就算「空间不够」：宿主自己在 ≤540px / ≤480px 会用容器查询
+    // 把两个标签的文字藏掉，我们在它之前就整个收进一个下拉按钮。
+    const EXTRAS_NARROW_PX = 640;
+    function HeaderExtras({ ctx }) {
+      const alwaysCollapse = usePref(PREF_KEYS.extrasAlways, true);
+      const autoCollapse = usePref(PREF_KEYS.extrasAuto, false);
+      // 单行开关（原「压缩成一行」）：tabBar 开 + 本开关开 → 标题行与视图行压成一行，
+      // ⚙ 条目全部展开平铺；空间不足时自动收进 ⚙ 菜单。
+      const tabBarOn = usePref(PREF_KEYS.tabBar, false);
+      // 单行展示与「标签页导航」绑定：打开标签页导航即固定单行，不再单独提供开关。
+      const compactOn = tabBarOn;
+      const [narrow, setNarrow] = useState(false);
+      const [overflow, setOverflow] = useState(false);
+      // override：null = 跟随开关；'expanded' / 'collapsed' = 用户手动改过一次
+      const [override, setOverride] = useState(null);
+      // 给几何判定读最新 override（effect 只依赖 compactOn，闭包会拿到旧值）
+      const overrideRef = useRef(null);
+      overrideRef.current = override;
+      const pop = usePopover('left');
+
+      // 「智能体团队」要转发真实点击才能打开宿主面板；宿主面板锚在按钮上，
+      // 按钮一旦 display:none（收纳态）面板就会失位 —— 所以点开时先临时展开，
+      // 等宿主面板关闭后再把收纳状态还回来（这才是「收纳效果不消失」）。
+      const restoreTimer = useRef(null);
+      const panelObserver = useRef(null);
+      const clearTeamRestore = () => {
+        if (restoreTimer.current) {
+          clearTimeout(restoreTimer.current);
+          restoreTimer.current = null;
+        }
+        if (panelObserver.current) {
+          panelObserver.current.disconnect();
+          panelObserver.current = null;
+        }
+      };
+      useEffect(() => () => clearTeamRestore(), []);
+
+      const featureOn = alwaysCollapse || autoCollapse || compactOn;
+      const collapsed =
+        override === 'expanded'
+          ? false
+          : override === 'collapsed'
+            ? true
+            : compactOn
+              ? !!overflow
+              : alwaysCollapse || (autoCollapse && narrow);
+
+      const headerOf = () => pop.anchorRef.current?.closest('header[data-window-drag]') || null;
+
+      // 空间判定：观察标题行宽度（第一行是 inline-size 容器，宽度即可用空间）
+      useEffect(() => {
+        if (!featureOn) return undefined;
+        const el = headerOf();
+        const row = el?.querySelector('div[class*="_titleRow"]') ?? el;
+        if (!row || typeof ResizeObserver === 'undefined') return undefined;
+        const measure = () => setNarrow(row.clientWidth <= EXTRAS_NARROW_PX);
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(row);
+        return () => ro.disconnect();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [featureOn]);
+
+      // 单行压平：header 打 .NS-onerow（展开压平）/ .NS-onerow-collapsed（空间不足收回 ⚙ 菜单）。
+      // 量「展开所需宽度」= 各段自然宽之和 + 间距 + 内距；可用宽 < 所需宽就收起。
+      // 收起后不再重量所需宽（否则 _tabs 被隐藏 → 宽度变小 → 又展开，来回抖），
+      // 用 needed 冻结值 + 8px 回滞判断何时恢复展开。
+      useEffect(() => {
+        if (!compactOn) {
+          const el = document.querySelector('header[data-window-drag]');
+          if (el) {
+            el.classList.remove(`${NS}-onerow`, `${NS}-onerow-collapsed`);
+            const t = el.querySelector('div[class*="_tabs"]');
+            if (t && t.style.marginRight) t.style.marginRight = '';
+            if (t && t.style.minWidth) t.style.minWidth = '';
+          }
+          setOverflow(false);
+          return undefined;
+        }
+        const headerEl = () => document.querySelector('header[data-window-drag]');
+        let el = headerEl();
+        if (!el) return undefined;
+        // 用真实几何判定：展开时最右侧项的右边缘相对 header 左边缘的偏移，就是「内容所需宽度」。
+        // 展开态下若该偏移超过可用宽 → 溢出 → 收起；收起后冻结该值，可用宽恢复到它之上才展开。
+        const needed = { v: 0 };
+        // 视图标签行宽度自适应：0=待探测 / -1=探测中 / >0=按视图数算出的容量(px)
+        let viewCap = 0;
+        let viewProbeAt = 0;
+        let raf = 0;
+        const compute = () => {
+          el = headerEl();
+          if (!el) return;
+          const surfaceOk = !!(
+            document.querySelector('[data-conversation-content]')
+            || document.querySelector('[data-slot="conversation.composer.bar"]')
+          );
+          if (!surfaceOk) {
+            el.classList.remove(`${NS}-onerow`, `${NS}-onerow-collapsed`);
+            setOverflow(false);
+            return;
+          }
+          if (!el.classList.contains(`${NS}-onerow`)) el.classList.add(`${NS}-onerow`);
+          const collapsedNow = el.classList.contains(`${NS}-onerow-collapsed`);
+          const hr = el.getBoundingClientRect();
+          const avail = el.clientWidth;
+          if (!collapsedNow) {
+            const sel = [
+              'div[class*="_headerActions"]',
+              'div[class*="_viewTabs"]',
+              'span[class*="_viewsMoreAnchor"]',
+              'div[class*="_headerUtilities"]',
+              'div[class*="_headerCorner"]',
+              'div[class*="capsule-box"]',
+            ];
+            let maxRight = 0;
+            for (const s of sel) {
+              const p = el.querySelector(s);
+              if (!p) continue;
+              const r = p.getBoundingClientRect();
+              if (r.width > 0) maxRight = Math.max(maxRight, r.right);
+            }
+            if (maxRight > 0) needed.v = maxRight - hr.left;
+          }
+          const ov = overrideRef.current;
+          const next =
+            ov === 'expanded'
+              ? false
+              : ov === 'collapsed'
+                ? true
+                : collapsedNow
+                  ? avail < needed.v + 4
+                  : (needed.v > 0 ? needed.v > avail - 2 : false);
+          if (next !== el.classList.contains(`${NS}-onerow-collapsed`)) {
+            el.classList.toggle(`${NS}-onerow-collapsed`, next);
+          }
+          setOverflow(next);
+          // 视图标签行宽度：宿主按 floor((标签行 clientWidth - 48) / 120) 决定显示几个视图标签，
+          // 写死宽度会把多出来的视图顺位收进「⋯」（旧 CSS min-width:288 只够 2 个，第 3 个就没了）。
+          // 改为按实际注册的视图数放开：容量 = 视图数 × 120 + 48；可用宽不够时钳到可用宽，
+          // 由宿主自然把放不下的视图收进「⋯」。视图是运行时注册的，所以周期性复探一次。
+          try {
+            const tabs = el.querySelector('div[class*="_tabs"]');
+            if (tabs) {
+              if (el.classList.contains(`${NS}-onerow-collapsed`)) {
+                if (tabs.style.marginRight) tabs.style.marginRight = '';
+                if (tabs.style.minWidth) tabs.style.minWidth = '';
+                viewCap = 0;
+                viewProbeAt = 0;
+              } else {
+                // 可用宽 = header 内容宽 - 右侧各段实测宽 - 间距余量（不写死，避免顶出 header）
+                let rightW = 0;
+                for (const s of [
+                  'div[class*="_headerActions"]',
+                  'div[class*="_headerUtilities"]',
+                  'div[class*="_headerCorner"]',
+                  'div[class*="capsule-box"]',
+                ]) {
+                  const p = el.querySelector(s);
+                  if (p) rightW += p.getBoundingClientRect().width;
+                }
+                const availTabs = Math.max(288, Math.floor(el.clientWidth - rightW - 28));
+                const countViews = () => {
+                  const box = tabs.querySelector('div[class*="_viewTabs"]') || tabs;
+                  return [...box.querySelectorAll('[role="tab"]')]
+                    .filter((b) => b.getBoundingClientRect().width > 0).length;
+                };
+                if (viewCap === 0) {
+                  // 探测：先把标签行放到可用宽，让宿主把全部视图标签都渲染出来，下一帧再按真实视图数收窄
+                  tabs.style.minWidth = `${availTabs}px`;
+                  viewCap = -1;
+                  setTimeout(schedule, 60);
+                } else if (viewCap === -1) {
+                  const n = Math.max(1, countViews());
+                  viewCap = n * 120 + 48;
+                  viewProbeAt = Date.now();
+                  tabs.style.minWidth = `${Math.min(viewCap, availTabs)}px`;
+                } else if (Date.now() - viewProbeAt >= 15000) {
+                  // 运行中新注册的视图：每 15s 复探一次把容量补上（宽度探测阶段无视觉变化，
+                  // 宿主 limit 变大但视图已全显示时不会多渲染任何标签）
+                  viewProbeAt = Date.now();
+                  viewCap = -1;
+                  tabs.style.minWidth = `${availTabs}px`;
+                  setTimeout(schedule, 60);
+                } else {
+                  const want = Math.min(viewCap, availTabs);
+                  if (Math.abs((parseFloat(tabs.style.minWidth) || 0) - want) > 1) {
+                    tabs.style.minWidth = `${want}px`;
+                  }
+                }
+                // 收掉标签行预留的空白：把多余宽度用负 margin-right 抵掉，让后面的 headerActions
+                // （创造模式+⚙+后台任务）紧贴「⋯」而不是被一大段空白顶到很右边。
+                const tr = tabs.getBoundingClientRect();
+                let contentEnd = 0;
+                for (const k of tabs.children) {
+                  if (getComputedStyle(k).display === 'none') continue;
+                  const kr = k.getBoundingClientRect();
+                  if (kr.width > 0) contentEnd = Math.max(contentEnd, kr.right - tr.left);
+                }
+                const slack = tabs.clientWidth - contentEnd;
+                // 不要贴死：给「⋯」后面留出与「标签↔标签」一致的视觉间距（约 32px）。
+                // 头部 column-gap 本身已有 8px，再额外补 GAP_AFTER 约 20px，视觉≈32px。
+                const GAP_AFTER = 20;
+                const pull = slack - GAP_AFTER;
+                if (contentEnd > 0 && pull > 0.5) {
+                  const v = (-pull) + 'px';
+                  if (tabs.style.marginRight !== v) tabs.style.marginRight = v;
+                } else if (tabs.style.marginRight) {
+                  tabs.style.marginRight = '';
+                }
+              }
+            }
+          } catch (_) { /* ignore */ }
+        };
+        el.classList.add(`${NS}-onerow`);
+        const schedule = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; compute(); try { scheduleTabbarColors(); } catch (e) { /* ignore */ } }); };
+        schedule();
+        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+        if (ro) ro.observe(el);
+        const mo = new MutationObserver(schedule);
+        // 侧栏胶囊、预览 tab 等由别的插件异步挂进来，childList/subtree 变化也要重量
+        mo.observe(el, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
+        // 宿主 header 本身宽度常不变（ResizeObserver 不触发），补：窗口 resize + 兜底轮询
+        const onResize = () => schedule();
+        window.addEventListener('resize', onResize);
+        const iv = setInterval(schedule, 800);
+        [120, 400, 900, 1600].forEach((t) => setTimeout(schedule, t));
+        return () => {
+          if (raf) cancelAnimationFrame(raf);
+          if (ro) ro.disconnect();
+          mo.disconnect();
+          window.removeEventListener('resize', onResize);
+          clearInterval(iv);
+          const cur = headerEl();
+          if (cur) {
+            cur.classList.remove(`${NS}-onerow`, `${NS}-onerow-collapsed`);
+            const t = cur.querySelector('div[class*="_tabs"]');
+            if (t && t.style.marginRight) t.style.marginRight = '';
+            if (t && t.style.minWidth) t.style.minWidth = '';
+          }
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [compactOn, override]);
+
+      // 收起态：给宿主 header 打标记类，由 CSS 隐藏「智能体团队」「标准模式」
+      // （这两个控件归宿主 React 管，不能搬动，只能用 CSS 藏）。
+      // 宿主重写 className（例如 blank 态切换）会把我们的标记类冲掉 → 盯着 class 变化补回去。
+      useEffect(() => {
+        const el = headerOf();
+        if (!el) return undefined;
+        const apply = () => {
+          const want = collapsed && featureOn;
+          if (el.classList.contains(`${NS}-extras-collapsed`) !== want) {
+            el.classList.toggle(`${NS}-extras-collapsed`, want);
+          }
+          // 会话页 header 去掉底部分隔线：本 effect 本就在每次 header class 变化时跑，
+          // 顺手幂等维护标记类即可，不新增 MutationObserver（多 observer 监听同一 header
+          // 的 class 会互相触发、与其它 class observer 竞争成微任务死循环，切换导航时卡死浏览器）。
+          // HeaderExtras 挂在会话级 slot，只在会话页 mount → 天然排除空白页/设置等全页路由。
+          if (!el.classList.contains(`${NS}-hdr`)) el.classList.add(`${NS}-hdr`);
+        };
+        apply();
+        const mo = new MutationObserver(apply);
+        mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+        return () => {
+          mo.disconnect();
+          el.classList.remove(`${NS}-extras-collapsed`);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [collapsed, featureOn]);
+
+      // 所有导航模式（标题栏/侧边栏/默认/标签页）的会话页 header 去掉底部分隔线。
+      // HeaderExtras 挂在会话级 slot，只在会话页 mount → 天然排除空白页/设置等全页路由。
+      // 宿主重写 className（blank 态切换等）会把标记类冲掉 → 盯着 class 变化补回去（同 extras-collapsed 套路）。
+      // 不依赖 featureOn/collapsed，任何开关组合都生效；add 幂等不会触发 MutationObserver 死循环。
+
+      if (!featureOn) return null;
+
+      const teamRoot = () => headerOf()?.querySelector('[data-team-action]') || null;
+      const teamButton = () => teamRoot()?.querySelector('button') || null;
+      const presetLabel = () =>
+        headerOf()?.querySelector('div[class*="_headerActions"] span[class*="_label"]') || null;
+      const textOf = (el) => (el?.textContent || '').trim();
+
+      // 通用收纳「第二行导航」：直接遍历第二行真实注入的导航节点（[role=tab] 与其中的
+      // 按钮/链接），不针对任何具体插件，也不去读宿主私有槽——别的插件往第二行插的
+      // 导航会自动出现在菜单里。只列「第二行真实显示的导航」：被宿主收进「⋯ 更多视图」
+      // 的隐藏视图不算，避免平白多出未收起时看不到的条目。
+      const secondRowViews = () => {
+        const scope = headerOf()?.querySelector('div[class*="_tabs"]');
+        if (!scope) return [];
+        const out = [];
+        const seen = new Set();
+        for (const b of scope.querySelectorAll('[role="tab"], button, a')) {
+          if (b.closest(`.${NS}-extras`)) continue;
+          // 跳过宿主自己的「更多视图 ⋯」入口
+          if (b.closest('[class*="_viewsMoreAnchor"]') || /_viewsMore/.test(b.className)) continue;
+          const label = textOf(b) || b.getAttribute('aria-label') || '';
+          if (!label || seen.has(label)) continue;
+          seen.add(label);
+          out.push({
+            label,
+            active:
+              b.getAttribute('aria-selected') === 'true'
+              || /tabActive/.test(b.className)
+              || b.getAttribute('aria-current') === 'page',
+            el: b,
+          });
+        }
+        return out;
+      };
+      const activateSecondRowView = (v) => {
+        const el = v && v.el;
+        if (!el || !el.isConnected) return;
+        // 收起态下第二行是 display:none，但 .click() 仍会触发宿主 React 的 onClick
+        el.click();
+      };
+
+      // 后台任务胶囊是宿主 job-list 插件渲染的（同一个 header.actions 槽，无 data 属性可认，
+      // 靠 trigger 类名定位）。收起态我们藏掉它、把入口并进本下拉：
+      // 点这一项 → 临时展开（摘掉收纳标记）→ 点它自己的 trigger 打开宿主任务菜单 → 菜单关闭后还原收纳。
+      // 不用 :has()（jsdom/旧引擎可能不支持），改为遍历槽内直接子 div、看它的首个子元素是不是 trigger 按钮。
+      const jobsRoot = () => {
+        const slot = headerOf()?.querySelector('[data-slot="conversation.session.header.actions"]');
+        if (!slot) return null;
+        for (const child of slot.children) {
+          if (child.tagName !== 'DIV') continue;
+          const btn = child.firstElementChild;
+          // 只认真正的 jobs 胶囊：按钮里带宿主数量标签 [class*="_count"]。
+          // 团队胶囊（[data-team-action]）也是 _trigger 按钮，但没有数量标签，借此排除误命中。
+          if (
+            btn &&
+            btn.tagName === 'BUTTON' &&
+            /_trigger/.test(btn.className) &&
+            btn.querySelector('[class*="_count"]')
+          ) return child;
+        }
+        return null;
+      };
+      const jobsButton = () => jobsRoot()?.querySelector('button') || null;
+      const jobsCountLabel = () => textOf(jobsButton());
+      // 宿主数量标签必带数字（"N 个后台任务运行中" / "N background jobs"），
+      // 解析不到或 N=0 都当没任务：胶囊只在真有任务时才渲染，这里再兜一层。
+      const jobsCount = () => {
+        const m = jobsCountLabel().match(/\d+/);
+        return m ? Number(m[0]) : 0;
+      };
+      // 下拉里只给「数量摘要」，不带宿主那句“N 个后台任务运行中”的长句
+      const jobsSummary = () => {
+        const n = jobsCount();
+        if (n <= 0) return '';
+        const trigger = jobsButton();
+        const live = !!trigger?.querySelector('[class*="_triggerDot"]') || /运行中|running/i.test(jobsCountLabel());
+        if (live) return t('extras.jobsLive').replace('{count}', String(n));
+        return t('extras.jobsIdle').replace('{count}', String(n));
+      };
+      const openJobsPanel = () => {
+        clearTeamRestore();
+        setOverride('expanded');
+        setTimeout(() => {
+          const btn = jobsButton();
+          if (!btn) {
+            clearTeamRestore();
+            setOverride(null);
+            return;
+          }
+          clickWhenVisible(btn);
+          let tries = 0;
+          const waitPanel = () => {
+            const panel = document.querySelector('[data-menu-material="translucent"]');
+            if (panel) {
+              const mo = new MutationObserver(() => {
+                if (!panel.isConnected) {
+                  clearTeamRestore();
+                  setOverride(null); // 宿主任务菜单关掉 → 恢复到「收纳」
+                }
+              });
+              mo.observe(document.body, { childList: true });
+              panelObserver.current = mo;
+              return;
+            }
+            if (tries++ > 40) {
+              clearTeamRestore();
+              setOverride(null);
+              return;
+            }
+            restoreTimer.current = setTimeout(waitPanel, 50);
+          };
+          waitPanel();
+        }, 0);
+      };
+
+      // 等宿主按钮重新可见（收起态是 display:none）再点：它的面板才会锚在正确位置
+      const clickWhenVisible = (el, tries = 0) => {
+        if (!el) return;
+        if (el.offsetParent === null && tries < 20) {
+          setTimeout(() => clickWhenVisible(el, tries + 1), 50);
+          return;
+        }
+        el.click();
+      };
+      // 点「智能体团队」：临时展开 → 等宿主按钮可见 → 转发真实点击打开面板 →
+      // 面板关闭（或始终没出现）后把「收纳」还回来，避免收纳效果永久消失。
+      const openTeamPanel = () => {
+        clearTeamRestore();
+        setOverride('expanded');
+        setTimeout(() => {
+          const btn = teamButton();
+          if (!btn) {
+            clearTeamRestore();
+            setOverride(null);
+            return;
+          }
+          clickWhenVisible(btn);
+          let tries = 0;
+          const waitPanel = () => {
+            const panel = document.querySelector('[data-team-panel]');
+            if (panel) {
+              const mo = new MutationObserver(() => {
+                if (!panel.isConnected) {
+                  clearTeamRestore();
+                  setOverride(null); // 面板关掉 → 恢复到「收纳」
+                }
+              });
+              mo.observe(document.body, { childList: true });
+              panelObserver.current = mo;
+              return;
+            }
+            // 面板没打开（宿主版本无面板等）：兜底 ~2s 后还回收纳
+            if (tries++ > 40) {
+              clearTeamRestore();
+              setOverride(null);
+              return;
+            }
+            restoreTimer.current = setTimeout(waitPanel, 50);
+          };
+          waitPanel();
+        }, 0);
+      };
+
+      const rows = [];
+      // 只在「该入口确实被收纳/藏在标题栏外」时才进下拉：
+      // 用户 2026-11-19 反馈「创造模式、后台任务已经在左侧显示了，右侧标题栏选项下拉就不要显示了」——
+      // 同一入口在标题行和下拉里各出现一次是重复。收纳态（extras-collapsed 把它们 display:none）
+      // 时这些元素量不到尺寸，才会补进下拉，保证收起后仍能点开。
+      const shownInHeader = (el) => {
+        if (!el || !el.isConnected) return false;
+        let r; try { r = el.getBoundingClientRect(); } catch (e) { return false; }
+        if (r.width < 1 || r.height < 1) return false;
+        const cs = getComputedStyle(el);
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+      };
+      if (teamRoot() && !shownInHeader(teamRoot())) {
+        rows.push({
+          key: 'team',
+          icon: IconUsers,
+          iconProps: { size: 16 },
+          main: textOf(teamRoot().querySelector('span[class*="_triggerLabel"]')) || t('extras.team'),
+          sub: '',
+          onSelect: () => openTeamPanel(),
+        });
+      }
+      if (presetLabel() && !shownInHeader(presetLabel())) {
+        rows.push({
+          key: 'preset',
+          icon: IconLock,
+          iconProps: { size: 16 },
+          main: textOf(presetLabel()) || t('extras.preset'),
+          sub: '',
+          // 「标准模式」是只读文本，展开宿主控件没有任何作用 → 不再破坏收纳，点击仅关闭菜单
+          onSelect: () => {},
+        });
+      }
+      if (jobsRoot() && jobsCount() > 0 && !shownInHeader(jobsRoot())) {
+        rows.push({
+          key: 'jobs',
+          icon: IconActivity,
+          iconProps: { size: 16 },
+          main: t('extras.jobs'),
+          sub: jobsSummary(),
+          onSelect: () => openJobsPanel(),
+        });
+      }
+
+      // 压缩单行时：把第二行真实显示的导航项通用地补进菜单（不针对具体插件）
+      if (compactOn && collapsed) {
+        const views = secondRowViews();
+        if (views.length) {
+          rows.push({ key: 'view-sep', divider: true });
+          views.forEach((v, i) => {
+            rows.push({
+              key: 'view-' + i,
+              icon: IconListChecks,
+              iconProps: { size: 16 },
+              main: v.label,
+              sub: '',
+              current: v.active,
+              onSelect: () => { activateSecondRowView(v); pop.setOpen(false); },
+            });
+          });
         }
       }
-      return { hidden, counts };
+
+      // 摊开时给「收起」入口；手动收起后给「展开」入口，否则没法还原
+      const actions = !collapsed
+        ? [
+            {
+              key: 'collapse',
+              icon: IconSliders,
+              iconProps: { size: 16 },
+              main: t('extras.collapse'),
+              sub: '',
+              onSelect: () => setOverride('collapsed'),
+            },
+          ]
+        : override === 'collapsed'
+          ? [
+              {
+                key: 'expand',
+                icon: IconSliders,
+                iconProps: { size: 16 },
+                main: t('extras.expand'),
+                sub: '',
+                onSelect: () => setOverride('expanded'),
+              },
+            ]
+          : [];
+
+      return h(
+        'span',
+        { className: `${NS}-extras` },
+        h(
+          'button',
+          {
+            ref: pop.anchorRef,
+            type: 'button',
+            className: `${NS}-extras-btn`,
+            'aria-label': t('extras.more'),
+            'aria-haspopup': 'menu',
+            'aria-expanded': pop.open,
+            onClick: () => pop.setOpen((prev) => !prev),
+          },
+          h(IconSliders, { size: 16 }),
+        ),
+        h(Menu, {
+          pop,
+          title: t('extras.more'),
+          rows,
+          actions,
+          emptyText: t('menu.empty'),
+          loading: false,
+          variant: 'extras',
+        }),
+      );
     }
-    function SidebarMirrorBadge({ sessionId, sidebarRight }) {
-      const live = useSourceSnapshot(sidebarRight && sidebarRight.openTabs);
-      if (!sessionId || !Array.isArray(live)) return null;
-      const seen = new Set();
-      for (const tab of live) {
-        if (!tab || tab.sessionId !== sessionId || tab.kind !== MIRROR_KIND) continue;
-        const parsed = parseMirrorAddress(tab.contentId);
-        if (parsed && parsed.sessionId) seen.add(parsed.sessionId);
-      }
-      if (!seen.size) return null;
-      // 主会话本身也计入：徽标 = 1 + 镜像会话数
-      return mirrorBadgeH(seen.size + 1);
+    // ---------- 会话页签右键菜单：归档 / 删除(移入回收站) ----------
+    function IconArchiveBox({ size = 16 }) {
+      return h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+        h('rect', { x: '2.2', y: '3', width: '11.6', height: '2.6', rx: '0.8', stroke: 'currentColor', 'stroke-width': '1.3' }),
+        h('path', { d: 'M3.2 5.6h9.6v6.2c0 .8-.6 1.4-1.4 1.4H4.6c-.8 0-1.4-.6-1.4-1.4V5.6Z', stroke: 'currentColor', 'stroke-width': '1.3', 'stroke-linejoin': 'round' }),
+        h('path', { d: 'M6.2 8.4h3.6', stroke: 'currentColor', 'stroke-width': '1.3', 'stroke-linecap': 'round' }));
     }
-    function SidebarGroupRunning({ sessionId, sidebarRight, uiSession }) {
-      const live = useSourceSnapshot(sidebarRight && sidebarRight.openTabs);
-      const statusMap = useSourceSnapshot((() => { try { return uiSession && uiSession.sessionStatus; } catch (_) { return undefined; } })());
-      if (!sessionId || !Array.isArray(live)) return null;
-      const members = [];
-      for (const tab of live) {
-        if (!tab || tab.sessionId !== sessionId || tab.kind !== MIRROR_KIND) continue;
-        const parsed = parseMirrorAddress(tab.contentId);
-        if (parsed && parsed.sessionId) members.push(parsed.sessionId);
-      }
-      if (!members.length) return null;
-      const statusOfId = (id) => (statusMap && typeof statusMap.get === 'function' ? statusMap.get(id) : null);
-      const selfSt = statusOfId(sessionId);
-      const selfKind = selfSt && selfSt.pendingInteraction && selfSt.pendingInteraction.kind;
-      const selfBusy = !!(selfSt && (selfSt.running === true || selfSt.completionUnread === true
-        || selfKind === 'approval' || selfKind === 'plan-review' || selfKind === 'question'));
-      if (selfBusy) return null; // 宿主已自行渲染自身状态，避免叠加
-      const anyRun = members.some((mid) => { const s = statusOfId(mid); return !!(s && s.running === true); });
-      if (!anyRun) return null;
-      return h('span', { className: `${NS}-row-status` }, h(IconSpinner, { size: 14, className: `${NS}-row-spin` }));
+    function IconTrash({ size = 16 }) {
+      return h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+        h('path', { d: 'M2.6 4h10.8', stroke: 'currentColor', 'stroke-width': '1.3', 'stroke-linecap': 'round' }),
+        h('path', { d: 'M6 4V2.9c0-.5.4-.9.9-.9h2.2c.5 0 .9.4.9.9V4', stroke: 'currentColor', 'stroke-width': '1.3', 'stroke-linecap': 'round' }),
+        h('path', { d: 'M4.1 4l.55 8.2c.05.9.8 1.6 1.7 1.6h3.3c.9 0 1.65-.7 1.7-1.6L12 4', stroke: 'currentColor', 'stroke-width': '1.3', 'stroke-linejoin': 'round' }),
+        h('path', { d: 'M6.6 7v4M9.4 7v4', stroke: 'currentColor', 'stroke-width': '1.3', 'stroke-linecap': 'round' }));
+    }
+    function showTabToast(message) {
+      try {
+        const el = document.createElement('div');
+        el.className = `${NS}-tab-toast`;
+        el.textContent = String(message || '');
+        document.body.appendChild(el);
+        setTimeout(() => { try { el.remove(); } catch (e) { /* ignore */ } }, 2400);
+      } catch (e) { /* ignore */ }
+    }
+    function showTabConfirm(options) {
+      const opts = options || {};
+      const layer = document.createElement('div');
+      layer.className = `${NS}-archive-layer`;
+      const card = document.createElement('div');
+      card.className = `${NS}-archive-card`;
+      card.setAttribute('role', 'alertdialog');
+      card.setAttribute('aria-modal', 'true');
+      if (opts.title) card.setAttribute('aria-label', String(opts.title));
+      const heading = document.createElement('div');
+      heading.className = `${NS}-archive-title`;
+      heading.textContent = String(opts.title || '');
+      const desc = document.createElement('p');
+      desc.className = `${NS}-archive-desc`;
+      desc.textContent = String(opts.desc || '');
+      const actions = document.createElement('div');
+      actions.className = `${NS}-archive-actions`;
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = `${NS}-archive-btn`;
+      cancel.textContent = t('tabMenu.cancel');
+      const confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.className = `${NS}-archive-btn ${NS}-archive-btn-primary`;
+      if (opts.danger) confirm.style.background = 'var(--dsw-alias-state-danger-primary,#e5534b)';
+      confirm.textContent = String(opts.confirmText || '');
+      actions.appendChild(cancel);
+      actions.appendChild(confirm);
+      card.appendChild(heading);
+      card.appendChild(desc);
+      card.appendChild(actions);
+      layer.appendChild(card);
+      document.body.appendChild(layer);
+      let cleanup = null;
+      const close = () => { if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; } if (layer.parentNode) layer.parentNode.removeChild(layer); };
+      const onKey = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); } };
+      cancel.addEventListener('click', close);
+      confirm.addEventListener('click', () => { close(); try { opts.onConfirm && opts.onConfirm(); } catch (e) { /* ignore */ } });
+      layer.addEventListener('click', (ev) => { if (ev.target === layer) close(); });
+      document.addEventListener('keydown', onKey, true);
+      cleanup = () => document.removeEventListener('keydown', onKey, true);
+      try { confirm.focus(); } catch (e) { /* ignore */ }
+    }
+    // 未启用「移入回收站」时，点菜单项 → 打开设置页 Cockpit→会话 分区并高亮该开关。
+    const settingsJumpStore = (() => {
+      const subs = new Set();
+      return {
+        cur: null,
+        subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+        emit() { for (const fn of Array.from(subs)) { try { fn(); } catch (e) { /* ignore */ } } },
+        request(tab, row) { this.cur = { tab: tab, row: row, at: Date.now() }; this.emit(); },
+      };
+    })();
+    function openCockpitSettingsTo(tab, row) {
+      settingsJumpStore.request(tab, row);
+      const q = (sel) => { try { return document.querySelector(sel); } catch (e) { return null; } };
+      const clickEl = (el) => { try { el.click(); return true; } catch (e) { return false; } };
+      const findBtn = (pred) => Array.from(document.querySelectorAll('button,[role="menuitem"],a')).find(pred);
+      const gotoSection = () => {
+        const navLabel = t('settings.nav');
+        const nav = findBtn((e) => (e.textContent || '').trim() === navLabel);
+        if (nav) clickEl(nav);
+        settingsJumpStore.emit();
+      };
+      if (q(`[class*="${NS}-set"]`)) { gotoSection(); return; }
+      const acct = q('button[aria-label="Account menu"]');
+      if (acct) clickEl(acct);
+      setTimeout(() => {
+        const item = findBtn((e) => /^(Settings|设置|Preferences|首选项)$/.test((e.textContent || '').trim()));
+        if (item) clickEl(item);
+        setTimeout(gotoSection, 420);
+      }, 260);
+    }
+    let __dskTabMenuCloseMirror = null;
+    function trashTabSession(sessionId, title) {
+      try {
+        const body = JSON.stringify({ op: 'trash', sessionId: sessionId, title: title || '' });
+        return fetch('/api/session-trash', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body })
+          .then((r) => r.json().catch(() => null))
+          .then((res) => {
+            const failed = !!(res && (res.ok === false || res.success === false || res.error));
+            if (!failed) { try { if (__dskTabMenuCloseMirror) __dskTabMenuCloseMirror(sessionId); } catch (e) { /* ignore */ } }
+            else showTabToast(t('tabMenu.failed'));
+            return !failed;
+          })
+          .catch(() => { showTabToast(t('tabMenu.failed')); return false; });
+      } catch (e) { showTabToast(t('tabMenu.failed')); return Promise.resolve(false); }
+    }
+    function registerTabMenuActions(ctx) {
+      ctx.inject(['sidebarRight'], (scope) => {
+        const sidebarRight = scope && scope.sidebarRight;
+        const closeMirrorTabs = (sessionId) => {
+          try {
+            const list = sidebarRight && typeof sidebarRight.tabsIn === 'function' ? sidebarRight.tabsIn(sessionId) : [];
+            for (const tab of (Array.isArray(list) ? list : [])) {
+              if (!tab || tab.kind !== MIRROR_KIND) continue;
+              try { sidebarRight.closeIn(sessionId, tab.id); } catch (e) { /* ignore */ }
+            }
+          } catch (e) { /* ignore */ }
+        };
+        try { __dskTabMenuCloseMirror = closeMirrorTabs; } catch (e) { /* ignore */ }
+        const archiveSession = (sessionId) => {
+          try {
+            const workspaces = readService(ctx, 'workspaces');
+            if (workspaces && typeof workspaces.archiveSession === 'function') {
+              Promise.resolve(workspaces.archiveSession(sessionId, { stopActivity: true })).catch((e) => { console.warn(LOG, 'archive failed:', e && e.message ? e.message : e); });
+            }
+          } catch (e) { /* ignore */ }
+          // 只归档「被点的那一个会话」：不再在这里批量关闭它的并排 mirror 页签。
+          // 关闭动作交给 installMirrorArchive 的 workspaces.list 订阅——它按
+          // tab.contentId 精确匹配被归档会话，只关该会话自己的那一列，不会把整组拆散。
+        };
+        const trashSession = (sessionId, title) => {
+          try {
+            const body = JSON.stringify({ op: 'trash', sessionId: sessionId, title: title || '' });
+            return fetch('/api/session-trash', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body })
+              .then((r) => r.json().catch(() => null))
+              .then((res) => {
+                const failed = !!(res && (res.ok === false || res.success === false || res.error));
+                if (!failed) closeMirrorTabs(sessionId);
+                else showTabToast(t('tabMenu.failed'));
+                return !failed;
+              })
+              .catch(() => { showTabToast(t('tabMenu.failed')); return false; });
+          } catch (e) { showTabToast(t('tabMenu.failed')); return Promise.resolve(false); }
+        };
+        const makeItem = (kind) => (props) => {
+          const archiveOn = usePref(PREF_KEYS.tabMenuArchive, true);
+          const deleteOn = usePref(PREF_KEYS.tabMenuDelete, false);
+          // 目标会话：默认是「本右栏所属会话 (owner)」。但如果右键的是「并列列页签」
+          // (MIRROR_KIND)，真正要归档/删除的是「这一列里被并排显示的那个会话」，而不是
+          // owner 会话——否则会出现「归档会话2的列，却把会话1(主人)归档了、两列一起消失」
+          // 的错位（用户 2026-11-17 反馈）。真实会话 id 藏在 tab.contentId 里。
+          let sessionId = props && props.sessionId;
+          let mirrorSessionId = null;
+          try {
+            const tab = props && props.tab;
+            if (tab && tab.kind === MIRROR_KIND) {
+              const parsed = parseMirrorAddress(tab.contentId);
+              if (parsed && parsed.sessionId) { mirrorSessionId = parsed.sessionId; sessionId = mirrorSessionId; }
+            }
+          } catch (e) { /* ignore */ }
+          if (!sessionId) return null;
+          if (kind === 'archive' && !archiveOn) return null;
+          // 删除项始终显示：未启用时点击会跳转到设置页对应开关（见 onClick）。
+          let title = '';
+          if (mirrorSessionId) {
+            try {
+              const sess = readService(ctx, 'sessions');
+              const list = sess && sess.list && typeof sess.list.getSnapshot === 'function' ? sess.list.getSnapshot() : null;
+              const row = list && list.byId ? list.byId[mirrorSessionId] : null;
+              if (row) title = String(row.displayTitle || row.title || '').trim();
+            } catch (e) { /* ignore */ }
+          }
+          if (!title) {
+            try {
+              const snap = props && typeof props.useSession === 'function' ? props.useSession((st) => st) : null;
+              if (snap) title = String(snap.displayTitle || snap.title || '').trim();
+            } catch (e) { /* ignore */ }
+          }
+          const dismiss = () => { try { props && props.dismiss && props.dismiss(); } catch (e) { /* ignore */ } };
+          if (kind === 'archive') {
+            return h('button', {
+              type: 'button', role: 'menuitem', className: `${NS}-tabmenu-item ${NS}-is-sep`,
+              onClick: () => { dismiss(); showTabConfirm({ title: t('tabMenu.archiveTitle'), desc: t('tabMenu.archiveDesc'), confirmText: t('tabMenu.confirmArchive'), danger: false, onConfirm: () => archiveSession(sessionId) }); },
+            }, h(IconArchiveBox, { size: 16 }), h('span', null, t('tabBar.archive')));
+          }
+          return h('button', {
+            type: 'button', role: 'menuitem', className: `${NS}-tabmenu-item is-danger`,
+            onClick: () => { dismiss(); if (!deleteOn) { openCockpitSettingsTo('plugins', 'tabMenuDelete'); showTabToast(t('tabMenu.deleteNeedEnable')); return; } showTabConfirm({ title: t('tabMenu.deleteTitle'), desc: t('tabMenu.deleteDesc'), confirmText: t('tabMenu.confirmDelete'), danger: true, onConfirm: () => { trashSession(sessionId, title); } }); },
+          }, h(IconTrash, { size: 16 }), h('span', null, t('tabMenu.deleteSession')));
+        };
+        const disposeArchive = ctx.slots.inject('sidebar.right.tab.menu.item', () =>
+          ctx.slots.register({ name: 'sidebar.right.tab.menu.item', id: `${NS}-tab-archive`, order: 600 }, makeItem('archive')));
+        ctx.effect(() => disposeArchive, 'dsh-cockpit: tab archive menu item');
+        const disposeDelete = ctx.slots.inject('sidebar.right.tab.menu.item', () =>
+          ctx.slots.register({ name: 'sidebar.right.tab.menu.item', id: `${NS}-tab-delete`, order: 610 }, makeItem('delete')));
+        ctx.effect(() => disposeDelete, 'dsh-cockpit: tab delete menu item');
+      });
+    }
+    function IconSearch(props) {
+      return h(StrokeIcon, props, h('circle', { cx: 11, cy: 11, r: 7 }), h('path', { d: 'm20 20-3.5-3.5' }));
+    }
+    /** 浮层宿主：订阅开合状态，打开时把 SearchOverlay portal 到 body。 */
+    function SearchOverlayHost({ ctx, face, wsSnap, sessSnap, data }) {
+      const [state, setState] = useState(() => searchOverlayStore.state);
+      useEffect(() => searchOverlayStore.subscribe(() => setState(searchOverlayStore.state)), []);
+      if (!state) return null;
+      return portal(
+        h(SearchOverlay, {
+          key: state.seq, // 每次打开重挂载：query/结果/选中项全部归零
+          ctx,
+          face,
+          mode: state.mode,
+          wsSnap,
+          sessSnap,
+          data,
+          onClose: () => searchOverlayStore.close(),
+        }),
+        document.body,
+      );
+    }
+    function SearchOverlay({ ctx, face, mode, wsSnap, sessSnap, data, onClose }) {
+      const [viewSessionId, setViewSessionId] = useState(viewSessionStore.value);
+      useEffect(() => viewSessionStore.subscribe(() => setViewSessionId(viewSessionStore.value)), []);
+      const sessionId = viewSessionId;
+      const root = resolveSearchRoot(wsSnap, sessSnap, data, sessionId);
+      const isContent = mode === 'content';
+      // 内容搜索预填上次查询（IDEA 同款）；文件名搜索从空开始（空查询 = 最近修改文件）
+      const [query, setQuery] = useState(() => {
+        if (!isContent) return '';
+        const last = readPref(PREF_KEYS.searchLastQuery, '');
+        return typeof last === 'string' ? last : '';
+      });
+      const [caseSensitive, setCaseSensitive] = useState(() => readBoolPref(PREF_KEYS.searchCaseSensitive, false));
+      const [loading, setLoading] = useState(false);
+      const [err, setErr] = useState(null);
+      const [results, setResults] = useState([]);
+      const [truncated, setTruncated] = useState(false);
+      const [selected, setSelected] = useState(0);
+      const inputRef = useRef(null);
+      const fetchSeq = useRef(0);
+
+      // 预填时全选，直接输入即可覆盖
+      useEffect(() => {
+        const el = inputRef.current;
+        if (el && isContent && query) {
+          try {
+            el.focus();
+            el.select();
+          } catch {
+            // focus 失败就算了
+          }
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+
+      // 防抖 200ms 查询；过期响应丢弃（fetchSeq 守卫）
+      useEffect(() => {
+        fetchSeq.current += 1;
+        const mySeq = fetchSeq.current;
+        if (isContent && typeof query === 'string' && query !== readPref(PREF_KEYS.searchLastQuery, '')) {
+          writePref(PREF_KEYS.searchLastQuery, query);
+        }
+        const timer = setTimeout(async () => {
+          try {
+            if (!root) {
+              setResults([]);
+              setTruncated(false);
+              setErr(null);
+              setLoading(false);
+              return;
+            }
+            if (isContent && query.trim() === '') {
+              setResults([]);
+              setTruncated(false);
+              setErr(null);
+              setLoading(false);
+              return;
+            }
+            const fn = isContent
+              ? face && typeof face.searchContent === 'function'
+                ? face.searchContent
+                : null
+              : face && typeof face.searchNames === 'function'
+                ? face.searchNames
+                : null;
+            if (!fn) throw new Error('RPC unavailable');
+            const res = isContent
+              ? await fn(root, query, caseSensitive, 50)
+              : await fn(root, query, 50);
+            if (fetchSeq.current !== mySeq) return; // 过期
+            const inner = res && typeof res === 'object' && 'ok' in res && 'value' in res ? res.value : res;
+            if (inner && inner.ok) {
+              const rows = (inner.results ?? []).map((r, i) =>
+                isContent
+                  ? { key: `${r.path}:${r.line}:${i}`, path: r.path, line: r.line, text: r.text }
+                  : { key: `${r}:${i}`, path: r, line: null, text: null },
+              );
+              setResults(rows);
+              setTruncated(inner.truncated === true);
+              setErr(null);
+            } else {
+              setResults([]);
+              setTruncated(false);
+              setErr(inner && inner.reason ? String(inner.reason) : 'unknown');
+            }
+          } catch (e) {
+            if (fetchSeq.current !== mySeq) return;
+            setResults([]);
+            setTruncated(false);
+            setErr(e?.message ?? String(e));
+          } finally {
+            if (fetchSeq.current === mySeq) setLoading(false);
+          }
+        }, 200);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [query, caseSensitive, root, sessionId, isContent]);
+
+      const clamped = Math.min(selected, Math.max(0, results.length - 1));
+      const openItem = (item) => {
+        if (!item || !sessionId || typeof item.path !== 'string' || item.path === '') return;
+        // 搜索结果路径相对 root；若 host 返回绝对路径则剥掉 root 前缀
+        let rel = item.path;
+        if (root && rel.startsWith(`${root}/`)) rel = rel.slice(root.length + 1);
+        if (openInPreview(ctx, sessionId, rel, isContent ? item.line : null)) onClose();
+      };
+      const onInputKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onClose();
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSelected((s) => Math.min(s + 1, Math.max(0, results.length - 1)));
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSelected((s) => Math.max(s - 1, 0));
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          openItem(results[clamped]);
+        }
+      };
+
+      const hintRows = [];
+      if (!root) hintRows.push(h('div', { key: 'no-session', className: `${NS}-search-hint` }, t('search.noSession')));
+      else if (loading && results.length === 0) hintRows.push(h('div', { key: 'loading', className: `${NS}-search-hint` }, t('menu.loading')));
+      else if (err) hintRows.push(h('div', { key: 'err', className: `${NS}-search-hint` }, t('search.error').replace('{reason}', err)));
+      else if (results.length === 0 && (!isContent || query.trim() !== ''))
+        hintRows.push(h('div', { key: 'empty', className: `${NS}-search-hint` }, t('search.empty')));
+
+      return portal(
+        h(
+          'div',
+          {
+            className: `${NS}-search-scrim`,
+            onPointerDown: (e) => {
+              if (e.target === e.currentTarget) onClose();
+            },
+            onKeyDown: (e) => {
+              if (e.key === 'Escape') onClose();
+            },
+          },
+          h(
+            'div',
+            {
+              className: `${NS}-search-panel`,
+              role: 'dialog',
+              'aria-label': t(isContent ? 'search.cmd.content' : 'search.cmd.names'),
+              onPointerDown: (e) => e.stopPropagation(),
+            },
+            h(
+              'div',
+              { className: `${NS}-search-head` },
+              h(IconSearch, { size: 16, className: `${NS}-search-glass` }),
+              h('input', {
+                ref: inputRef,
+                className: `${NS}-search-input`,
+                autoFocus: true,
+                value: query,
+                placeholder: t(isContent ? 'search.placeholder.content' : 'search.placeholder.names'),
+                onChange: (e) => {
+                  setQuery(e.target.value);
+                  setSelected(0);
+                },
+                onKeyDown: onInputKeyDown,
+                spellCheck: false,
+              }),
+              isContent
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: `${NS}-search-aa`,
+                      'aria-pressed': caseSensitive ? 'true' : 'false',
+                      title: 'Aa',
+                      onClick: () => {
+                        setCaseSensitive((v) => {
+                          writePref(PREF_KEYS.searchCaseSensitive, !v);
+                          return !v;
+                        });
+                        setSelected(0);
+                      },
+                    },
+                    'Aa',
+                  )
+                : null,
+              h('kbd', { className: `${NS}-search-esc` }, 'Esc'),
+            ),
+            h('div', { className: `${NS}-search-list`, role: 'listbox' }, [
+              ...hintRows,
+              ...results.map((item, i) =>
+                h(
+                  'div',
+                  {
+                    key: item.key,
+                    role: 'option',
+                    'aria-selected': i === clamped ? 'true' : 'false',
+                    className: `${NS}-search-item${i === clamped ? ` ${NS}-search-item-sel` : ''}`,
+                    onMouseEnter: () => setSelected(i),
+                    onClick: () => openItem(item),
+                  },
+                  h('div', { className: `${NS}-search-item-path` }, item.path + (item.line ? `:${item.line}` : '')),
+                  item.text ? h('div', { className: `${NS}-search-item-text` }, item.text) : null,
+                ),
+              ),
+            ]),
+            h('div', { className: `${NS}-search-foot` }, [
+              h('span', { key: 'foot' }, t('search.foot')),
+              truncated
+                ? h('span', { key: 'trunc', className: `${NS}-search-truncated` }, t('search.truncated'))
+                : null,
+            ]),
+          ),
+        ),
+        document.body,
+      );
     }
     // ============ 设置页：导航开关（可独立安装时显示） ============
     function pageTitle() {
