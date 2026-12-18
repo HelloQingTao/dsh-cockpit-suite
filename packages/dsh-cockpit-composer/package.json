@@ -2,7 +2,7 @@
   "name": "dsh-cockpit-composer",
   "version": "0.1.1",
   "private": false,
-  "description": "DSH Cockpit 任务胶囊/输入框材质/草稿保留/队列保险箱（可独立安装）：依赖 dsh-cockpit-core 提供的公共数据与运行时",
+  "description": "DSH Cockpit 任务胶囊/草稿保留/队列保险箱（可独立安装）：依赖 dsh-cockpit-core 提供的公共数据与运行时",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {

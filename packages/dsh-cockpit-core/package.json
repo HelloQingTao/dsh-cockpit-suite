@@ -2,7 +2,7 @@
   "name": "dsh-cockpit-core",
   "version": "0.1.1",
   "private": false,
-  "description": "DSH Cockpit 核心：宿主 RPC/自动继续/搜索服务 + client 共享基础设施片段",
+  "description": "DSH Cockpit 核心：宿主后台服务（自动继续/搜索 RPC，供子包调用）+ client 共享基础设施；可见功能在对应子包，单独安装本包不提供功能界面",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
