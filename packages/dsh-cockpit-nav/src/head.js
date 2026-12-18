@@ -1,8 +1,8 @@
 /**
  * dsh-cockpit-nav — client 半（可独立安装）
  * 依赖 dsh-cockpit-core 公共运行时（window.__dshCockpitCore / __dshCockpitCoreFace）。
- * 会话底色（预设/整行铺色/激活玻璃/水滴标记）+ 内容对齐 + 标题栏导航开关。
- * 并排展示（mirror，1296 行）深嵌宿主机制，留 core，不在此包。
+ * 会话底色（预设/整行铺色/激活玻璃/水滴标记）+ 内容对齐 + 标题栏导航开关
+ * + 会话并排展示（mirror，右侧 dockkit 列 + 宿主 embedded 会话视图）。
  */
 window.__ModuleLoader__.load({
   id: 'dsh-cockpit-nav',

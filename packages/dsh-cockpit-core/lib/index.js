@@ -26,9 +26,6 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-import { searchContent, searchNames } from './search.js';
-import { createAutoResume } from './auto-resume.js';
-
 const require_ = createRequire(import.meta.url);
 
 /** zod 供 typert 参数 codec；解析不到就降级成空 create（运行时跳过校验）。 */
@@ -182,8 +179,30 @@ function safeResolveService(ctx, key) {
 /** 由 apply 设置的供数器；Service 方法只读这个闭包。 */
 let providers = null;
 
-/** 自动继续模块（重启自动继续 + 限流自动继续 + 异常中断自动继续）；apply 时创建。 */
-let autoResume = null;
+/**
+ * 子包实现注册表：core 保留 RPC 门面（方法签名/face 契约不变），实际能力由子包注入。
+ *
+ * - dsh-cockpit-search 注册 searchContent / searchNames（全工作区搜索）。
+ * - dsh-cockpit-autoresume 注册 autoResume 实例（重启/限流/异常中断自动继续）。
+ *
+ * 加载顺序：cordis.patch 先插 core 再插子包，core.apply 只建门面；子包 apply 后注入实现。
+ * 门面在 RPC 真正被调用时（用户点 UI）才读注册表，此时子包已注入完成。
+ * 子包缺席时返回 ok:false + reason（降级，不抛异常，不影响其余 RPC）。
+ */
+const hostImpls = {
+  searchContent: null,
+  searchNames: null,
+  autoResume: null,
+};
+
+/** 由子包调用，注入宿主实现（幂等：后注册覆盖前者）。 */
+export function registerHostImpls(patch) {
+  if (patch && typeof patch === 'object') {
+    for (const key of Object.keys(hostImpls)) {
+      if (patch[key] != null) hostImpls[key] = patch[key];
+    }
+  }
+}
 
 /**
  * 组装宿主半供数器：把 workspaceRegistry / sessionQuery 的宿主数据归一化成
@@ -315,11 +334,14 @@ class CockpitService extends RemoteServiceBase {
     if (typeof root !== 'string' || !root) {
       return { ok: false, results: [], truncated: false, reason: 'root required' };
     }
+    if (typeof hostImpls.searchContent !== 'function') {
+      return { ok: false, results: [], truncated: false, reason: 'dsh-cockpit-search 未安装或未注入实现' };
+    }
     const capped = Math.min(Math.max(Number(limit) || 50, 1), 100);
     try {
       return {
         ok: true,
-        ...(await searchContent(root, String(query ?? ''), caseSensitive === true, capped)),
+        ...(await hostImpls.searchContent(root, String(query ?? ''), caseSensitive === true, capped)),
       };
     } catch (error) {
       return {
@@ -343,11 +365,14 @@ class CockpitService extends RemoteServiceBase {
     if (typeof root !== 'string' || !root) {
       return { ok: false, results: [], truncated: false, reason: 'root required' };
     }
+    if (typeof hostImpls.searchNames !== 'function') {
+      return { ok: false, results: [], truncated: false, reason: 'dsh-cockpit-search 未安装或未注入实现' };
+    }
     const capped = Math.min(Math.max(Number(limit) || 50, 1), 100);
     try {
       return {
         ok: true,
-        ...(await searchNames(root, String(query ?? ''), capped)),
+        ...(await hostImpls.searchNames(root, String(query ?? ''), capped)),
       };
     } catch (error) {
       return {
@@ -366,15 +391,17 @@ class CockpitService extends RemoteServiceBase {
    */
   async getAutoResumeConfig() {
     try {
+      const ar = hostImpls.autoResume;
+      if (!ar) return { ok: false, reason: 'dsh-cockpit-autoresume 未安装或未注入实现' };
       // rebuilt=true 表示本次进程启动时配置文件缺失、被自动补成了默认模板，
       // 客户端据此把本机 UI 上次保存的设置回灌，避免用户设置被默认值覆盖。
       // totalBytes/capacity/initial 是本机内存画像 + 恢复计划，设置页据此显示
       // 「将根据系统负载自动拉起会话，最多 N 个」这类动态说明。
-      const profile = autoResume.memoryProfile?.() ?? {};
+      const profile = ar.memoryProfile?.() ?? {};
       return {
         ok: true,
-        config: await autoResume.config(),
-        rebuilt: autoResume.wasAutoCreated?.() === true,
+        config: await ar.config(),
+        rebuilt: ar.wasAutoCreated?.() === true,
         totalBytes: profile.totalBytes,
         capacity: profile.capacity,
         initial: profile.initial,
@@ -398,7 +425,9 @@ class CockpitService extends RemoteServiceBase {
     } catch (error) {
       return { ok: false, reason: `patch 不是合法 JSON: ${error instanceof Error ? error.message : String(error)}` };
     }
-    return autoResume.saveConfig(patch);
+    const ar = hostImpls.autoResume;
+    if (!ar) return { ok: false, reason: 'dsh-cockpit-autoresume 未安装或未注入实现' };
+    return ar.saveConfig(patch);
   }
 
   /**
@@ -784,33 +813,9 @@ export async function apply(ctx) {
     if (ag) agentsServiceRef = () => ag;
   });
 
-  // 自动继续模块：配置读 / RPC 写 + 启动扫描 + 限流监听。失败只降级不影响主功能。
-  try {
-    autoResume = createAutoResume(ctx, undefined, { dataDir: DATA_DIR });
-    await autoResume.start();
-    ctx.effect(() => autoResume.dispose(), 'dsh-cockpit auto-resume');
-    // sessionQuery / agents 跨 scope 拿不到（实测 ctx.resolve 30s 后仍 undefined，
-    // ctx.agents 属性访问直接 throw）——用 cordis inject 等服务装配后回调注入。
-    ctx.inject?.(['sessionQuery', 'agents', 'agentDefaultModel'], (subCtx) => {
-      const query = subCtx?.sessionQuery;
-      const agents = subCtx?.agents;
-      const model = subCtx?.agentDefaultModel;
-      if (query) autoResume?.setQueryProvider?.(() => query);
-      if (agents) autoResume?.setAgentsProvider?.(() => agents);
-      if (model) autoResume?.setDefaultModelProvider?.(() => model);
-    });
-    // agentPresets 单独 inject：缺它 resume 只能裸恢复，preset 里的 bash/文件读写等工具全丢。
-    // 单独一路（不与上面合并）——老宿主没有 preset registry 时，合并会让整组回调永不触发。
-    ctx.inject?.(['agentPresets'], (subCtx) => {
-      const presets = subCtx?.agentPresets;
-      if (presets) autoResume?.setPresetsProvider?.(() => presets);
-    });
-  } catch (error) {
-    autoResume = null;
-    ctx?.logger?.warn?.(
-      `[dsh-cockpit] 自动继续模块初始化失败（两功能不可用，主功能不受影响）: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  // 自动继续模块已归位到 dsh-cockpit-autoresume 子包：它 apply 时创建 autoResume 实例、
+  // 启动扫描/限流监听，并经 registerHostImpls({ autoResume }) 注入本 core 门面。
+  // core 这里不再直接创建，避免「单独装 core 也后台跑自动继续」（core 无功能界面的契约）。
 
   // RPC 服务只在协议包真的解析到时才注册（教训见文件头注释）。
   if (TypertRemoteService === undefined) {
