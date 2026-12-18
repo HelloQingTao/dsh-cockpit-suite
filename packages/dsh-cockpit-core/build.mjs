@@ -46,6 +46,8 @@ const footer = `
       readPref, writePref, readBoolPref, usePref, lsGetItem, lsSetItem, lsRemoveItem, lsScopedKey,
       portal, relativeTime, timeLabel, readService, unwrapRemote, jsonCodec,
       installStyles,
+      // 数据 store（原 features/11.js，已并入 core/10.js）：nav/search/rail/suite 共用同一实例。
+      store, useStoreData, useSourceSnapshot, mainViewSessionId, owningWorkspaceId, recentWorkspaceIdOf,
       cockpitExtensions, openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
       subscribePref(fn) { prefListeners.add(fn); return () => prefListeners.delete(fn); },
       TYPERT_REMOTE, typertSpec,

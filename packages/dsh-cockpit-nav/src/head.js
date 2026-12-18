@@ -16,6 +16,8 @@ window.__ModuleLoader__.load({
     let h = null, useState = null, useEffect = null;
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let installStyles = null, face = null, usePref = null;
+    let store = null, useStoreData = null, useSourceSnapshot = null, mainViewSessionId = null;
+    let owningWorkspaceId = null, recentWorkspaceIdOf = null;
     const _pendingSubs = [];
     function subPref(fn) { if (typeof subscribePref === 'function') subscribePref(fn); else _pendingSubs.push(fn); }
     const bindCore = (core) => {
@@ -29,6 +31,11 @@ window.__ModuleLoader__.load({
       subscribePref = core.subscribePref || subscribePref;
       installStyles = core.installStyles || installStyles;
       usePref = core.usePref || usePref;
+      store = core.store || store; useStoreData = core.useStoreData || useStoreData;
+      useSourceSnapshot = core.useSourceSnapshot || useSourceSnapshot;
+      mainViewSessionId = core.mainViewSessionId || mainViewSessionId;
+      owningWorkspaceId = core.owningWorkspaceId || owningWorkspaceId;
+      recentWorkspaceIdOf = core.recentWorkspaceIdOf || recentWorkspaceIdOf;
       if (_pendingSubs.length) { const list = _pendingSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} }); }
       return true;
     };
