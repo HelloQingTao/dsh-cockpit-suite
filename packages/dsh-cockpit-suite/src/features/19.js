@@ -23,7 +23,10 @@
         if (!node || typeof node !== 'object' || !node.nodeType) return false;
         if (anchorRef.current && anchorRef.current.contains(node)) return true;
         if (popRef.current && popRef.current.contains(node)) return true;
-        if (tintPanelNode.current && tintPanelNode.current.contains(node)) return true; // 色板浮层同理
+        // 色板浮层同理：色板可能由别的包（rail/nav）提供，统一从 window 钩子读浮层节点。
+        const tintPanelEl = (typeof window !== 'undefined' && window.__dshCockpitTintPanel)
+          ? window.__dshCockpitTintPanel.current : null;
+        if (tintPanelEl && tintPanelEl.contains(node)) return true;
         return extraAnchors.current.some((el) => el && el.contains(node));
       };
       // 「悬停开区」= 只认真正的触发器（锚点/额外触发器/菜单本体），**不含色板浮层**。
@@ -70,7 +73,10 @@
           if (a && a.contains(e.target)) return; // 点主锚点交给 toggle
           if (extraAnchors.current.some((el) => el && el.contains(e.target))) return; // 点其它触发器同理
           if (p && p.contains(e.target)) return; // 点菜单内部不关
-          if (tintPanelNode.current && tintPanelNode.current.contains(e.target)) return; // 色板浮层同理
+          // 色板浮层同理（跨包：从 window 钩子读浮层节点）
+          const tintPanelEl2 = (typeof window !== 'undefined' && window.__dshCockpitTintPanel)
+            ? window.__dshCockpitTintPanel.current : null;
+          if (tintPanelEl2 && tintPanelEl2.contains(e.target)) return;
           setOpen(false);
         };
         const onKey = (e) => {
@@ -141,7 +147,9 @@
         const onOver = (e) => {
           if (inHoverOpenRef.current(e.target)) { enterSafe(); return; }
           // 滑进色板浮层：只「取消待关闭」把菜单撑住，绝不据此新开菜单。
-          if (s.enabled && tintPanelNode.current && tintPanelNode.current.contains(e.target)) keepSafe();
+          const tintPanelEl3 = (typeof window !== 'undefined' && window.__dshCockpitTintPanel)
+            ? window.__dshCockpitTintPanel.current : null;
+          if (s.enabled && tintPanelEl3 && tintPanelEl3.contains(e.target)) keepSafe();
         };
         const onOut = (e) => {
           if (!inSafeZoneRef.current(e.target)) return;
@@ -281,14 +289,13 @@
                   className: `${NS}-row-tint-btn`,
                   'aria-label': t('tint.set'),
                   title: t('tint.set'),
-                  onMouseEnter: (e) => scheduleTintHoverOpen(row.tintSessionId, e.currentTarget),
-                  onMouseLeave: scheduleTintHoverClose,
+                  // 色板交互统一走 window 钩子（方案 C：色板实现属 rail/nav，本菜单可能独立安装）
+                  onMouseEnter: (e) => { try { window.__dshCockpitTintHover?.open(row.tintSessionId, e.currentTarget); } catch (_) { /* 无色板 */ } },
+                  onMouseLeave: () => { try { window.__dshCockpitTintHover?.close(); } catch (_) { /* 无色板 */ } },
                   onClick: (e) => {
-                    cancelTintHoverTimers();
-                    tintHoverMode = false;
+                    try { window.__dshCockpitTintHover?.openNow(row.tintSessionId, e.currentTarget); } catch (_) { /* 无色板 */ }
                     e.preventDefault();
                     e.stopPropagation();
-                    openTintPicker(row.tintSessionId, e.currentTarget);
                   },
                 },
                 h(IconTint, { size: 14 }),

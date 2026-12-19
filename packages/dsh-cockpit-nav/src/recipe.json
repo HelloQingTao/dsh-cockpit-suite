@@ -1,1062 +1,1046 @@
 {
- "pkg": "dsh-cockpit-nav",
- "parts": [
-  {
-   "shard": "feat/01.js",
-   "index": 0,
-   "name": null
-  },
-  {
-   "shard": "feat/01.js",
-   "index": 1,
-   "name": "HEX_RE"
-  },
-  {
-   "shard": "feat/01.js",
-   "index": 2,
-   "name": "normalizeHex"
-  },
-  {
-   "shard": "feat/01.js",
-   "index": 4,
-   "name": "tintCss"
-  },
-  {
-   "shard": "feat/01.js",
-   "index": 5,
-   "name": "tintHex"
-  },
-  {
-   "shard": "feat/01.js",
-   "index": 6,
-   "name": "readTintMap"
-  },
-  {
-   "shard": "feat/01.js",
-   "index": 8,
-   "name": "setSessionTint"
-  },
-  {
-   "shard": "feat/01.js",
-   "index": 9,
-   "name": "readTintSwatches"
-  },
-  {
-   "shard": "feat/01.js",
-   "index": 10,
-   "name": "addTintSwatch"
-  },
-  {
-   "shard": "feat/01.js",
-   "index": 11,
-   "name": "removeTintSwatch"
-  },
-  {
-   "shard": "feat/02.js",
-   "index": 0,
-   "name": null
-  },
-  {
-   "shard": "feat/03.js",
-   "index": 0,
-   "name": null
-  },
-  {
-   "shard": "feat/03.js",
-   "index": 1,
-   "name": "syncTintRows"
-  },
-  {
-   "shard": "feat/03.js",
-   "index": 2,
-   "name": null
-  },
-  {
-   "shard": "feat/04.js",
-   "index": 0,
-   "name": null
-  },
-  {
-   "shard": "feat/04.js",
-   "index": 1,
-   "name": "GLASS_ROW_CLS"
-  },
-  {
-   "shard": "feat/04.js",
-   "index": 2,
-   "name": "GLASS_ON_CLS"
-  },
-  {
-   "shard": "feat/04.js",
-   "index": 3,
-   "name": "readTintStrength"
-  },
-  {
-   "shard": "feat/04.js",
-   "index": 4,
-   "name": "syncSidebarTint"
-  },
-  {
-   "shard": "feat/04.js",
-   "index": 5,
-   "name": null
-  },
-  {
-   "shard": "feat/04.js",
-   "index": 7,
-   "name": "installSidebarTintSync"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 0,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 1,
-   "name": "CONTENT_ALIGN_SCOPE"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 2,
-   "name": "CONTENT_ALIGN_SIDE_INSET"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 3,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 4,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 5,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 6,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 7,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 8,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 9,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 10,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 11,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 12,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 13,
-   "name": "contentAlignSeq"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 14,
-   "name": "contentAlignIds"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 15,
-   "name": "contentAlignTargets"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 16,
-   "name": "contentAlignSelector"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 17,
-   "name": "contentAlignClearAttrs"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 18,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 19,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 20,
-   "name": "contentAlignFallbackRules"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 21,
-   "name": "contentAlignRulesFor"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 22,
-   "name": "contentAlignRuleText"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 23,
-   "name": "contentAlignRuleText"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 24,
-   "name": "alignWatchRO"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 25,
-   "name": "alignWatchMO"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 26,
-   "name": "alignWatchTimer"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 27,
-   "name": "alignWatchOn"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 28,
-   "name": "alignWatchSig"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 29,
-   "name": "alignWatchImmediate"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 30,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 31,
-   "name": "alignScopeEls"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 32,
-   "name": "contentAlignTargetsChanged"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 33,
-   "name": "contentAlignSig"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 34,
-   "name": null
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 35,
-   "name": "scheduleContentAlignSync"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 36,
-   "name": "startContentAlignWatch"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 37,
-   "name": "stopContentAlignWatch"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 38,
-   "name": "syncContentAlign"
-  },
-  {
-   "shard": "feat/05.js",
-   "index": 39,
-   "name": null
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 0
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 1
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 2
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 3
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 4
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 5
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 6
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 7
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 8
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 9
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 10
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 11
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 12
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 13
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 14
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 15
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 16
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 17
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 18
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 19
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 20
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 21
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 22
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 23
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 24
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 25
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 26
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 27
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 28
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 29
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 30
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 31
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 32
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 33
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 34
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 35
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 36
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 37
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 38
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 39
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 40
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 41
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 42
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 43
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 44
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 45
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 46
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 47
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 48
-  },
-  {
-   "shard": "feat/07.js",
-   "index": 49
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 0
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 1
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 2
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 3
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 4
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 5
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 6
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 7
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 8
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 9
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 10
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 11
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 12
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 13
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 14
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 15
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 16
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 17
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 18
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 19
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 20
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 21
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 22
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 23
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 24
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 25
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 26
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 27
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 28
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 29
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 30
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 31
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 32
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 33
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 34
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 35
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 36
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 37
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 38
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 39
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 40
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 41
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 42
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 43
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 44
-  },
-  {
-   "shard": "feat/08.js",
-   "index": 45
-  },
-  {
-   "shard": "feat/09.js",
-   "index": 59
-  },
-  {
-   "shard": "feat/09.js",
-   "index": 61
-  },
-  {
-   "shard": "feat/09.js",
-   "index": 63
-  },
-  {
-   "shard": "feat/09.js",
-   "index": 65
-  },
-  {
-   "shard": "feat/09.js",
-   "index": 67
-  },
-  {
-   "shard": "feat/09.js",
-   "index": 69
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 0
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 1
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 2
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 3
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 4
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 5
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 6
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 7
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 8
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 9
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 10
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 11
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 12
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 13
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 14
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 15
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 16
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 17
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 18
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 19
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 20
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 21
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 22
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 23
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 24
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 25
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 26
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 27
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 28
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 29
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 30
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 31
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 32
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 33
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 34
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 35
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 36
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 37
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 38
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 39
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 40
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 41
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 42
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 43
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 44
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 45
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 46
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 47
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 48
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 49
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 50
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 51
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 52
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 53
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 54
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 55
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 56
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 57
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 58
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 59
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 60
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 61
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 62
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 63
-  },
-  {
-   "shard": "feat/10.js",
-   "index": 64
-  },
-  {
-   "shard": "feat/20.js",
-   "index": 0
-  },
-  {
-   "shard": "feat/20.js",
-   "index": 1
-  },
-  {
-   "shard": "feat/20.js",
-   "index": 2
-  },
-  {
-   "shard": "feat/20.js",
-   "index": 3
-  },
-  {
-   "shard": "feat/21.js",
-   "index": 0
-  },
-  {
-   "shard": "feat/21.js",
-   "index": 1
-  },
-  {
-   "shard": "feat/23.js",
-   "index": 0
-  },
-  {
-   "shard": "feat/23.js",
-   "index": 1
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 0
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 1
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 2
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 3
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 4
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 5
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 6
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 7
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 8
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 9
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 10
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 11
-  },
-  {
-   "shard": "feat/34.js",
-   "index": 12
-  }
- ]
+  "pkg": "dsh-cockpit-nav",
+  "parts": [
+    {
+      "shard": "feat/01.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "shard": "feat/01.js",
+      "index": 1,
+      "name": "HEX_RE"
+    },
+    {
+      "shard": "feat/01.js",
+      "index": 2,
+      "name": "normalizeHex"
+    },
+    {
+      "shard": "feat/01.js",
+      "index": 4,
+      "name": "tintCss"
+    },
+    {
+      "shard": "feat/01.js",
+      "index": 5,
+      "name": "tintHex"
+    },
+    {
+      "shard": "feat/01.js",
+      "index": 6,
+      "name": "readTintMap"
+    },
+    {
+      "shard": "feat/01.js",
+      "index": 8,
+      "name": "setSessionTint"
+    },
+    {
+      "shard": "feat/01.js",
+      "index": 9,
+      "name": "readTintSwatches"
+    },
+    {
+      "shard": "feat/01.js",
+      "index": 10,
+      "name": "addTintSwatch"
+    },
+    {
+      "shard": "feat/01.js",
+      "index": 11,
+      "name": "removeTintSwatch"
+    },
+    {
+      "shard": "feat/02.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "shard": "feat/03.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "shard": "feat/03.js",
+      "index": 1,
+      "name": "syncTintRows"
+    },
+    {
+      "shard": "feat/03.js",
+      "index": 2,
+      "name": null
+    },
+    {
+      "shard": "feat/04.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "shard": "feat/04.js",
+      "index": 1,
+      "name": "GLASS_ROW_CLS"
+    },
+    {
+      "shard": "feat/04.js",
+      "index": 2,
+      "name": "GLASS_ON_CLS"
+    },
+    {
+      "shard": "feat/04.js",
+      "index": 3,
+      "name": "readTintStrength"
+    },
+    {
+      "shard": "feat/04.js",
+      "index": 4,
+      "name": "syncSidebarTint"
+    },
+    {
+      "shard": "feat/04.js",
+      "index": 5,
+      "name": null
+    },
+    {
+      "shard": "feat/04.js",
+      "index": 7,
+      "name": "installSidebarTintSync"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 0,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 1,
+      "name": "CONTENT_ALIGN_SCOPE"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 2,
+      "name": "CONTENT_ALIGN_SIDE_INSET"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 3,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 4,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 5,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 6,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 7,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 8,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 9,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 10,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 11,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 12,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 13,
+      "name": "contentAlignSeq"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 14,
+      "name": "contentAlignIds"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 15,
+      "name": "contentAlignTargets"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 16,
+      "name": "contentAlignSelector"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 17,
+      "name": "contentAlignClearAttrs"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 18,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 19,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 20,
+      "name": "contentAlignFallbackRules"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 21,
+      "name": "contentAlignRulesFor"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 22,
+      "name": "contentAlignRuleText"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 23,
+      "name": "contentAlignRuleText"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 24,
+      "name": "alignWatchRO"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 25,
+      "name": "alignWatchMO"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 26,
+      "name": "alignWatchTimer"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 27,
+      "name": "alignWatchOn"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 28,
+      "name": "alignWatchSig"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 29,
+      "name": "alignWatchImmediate"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 30,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 31,
+      "name": "alignScopeEls"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 32,
+      "name": "contentAlignTargetsChanged"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 33,
+      "name": "contentAlignSig"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 34,
+      "name": null
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 35,
+      "name": "scheduleContentAlignSync"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 36,
+      "name": "startContentAlignWatch"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 37,
+      "name": "stopContentAlignWatch"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 38,
+      "name": "syncContentAlign"
+    },
+    {
+      "shard": "feat/05.js",
+      "index": 39,
+      "name": null
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 0
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 1
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 2
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 3
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 4
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 5
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 6
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 7
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 8
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 9
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 10
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 11
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 12
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 13
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 14
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 15
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 16
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 17
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 18
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 19
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 20
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 21
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 22
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 23
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 24
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 25
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 26
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 27
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 28
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 29
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 30
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 31
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 32
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 33
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 34
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 35
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 36
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 37
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 38
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 39
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 40
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 41
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 42
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 43
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 44
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 45
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 46
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 47
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 48
+    },
+    {
+      "shard": "feat/07.js",
+      "index": 49
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 0
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 1
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 2
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 3
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 4
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 5
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 6
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 7
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 8
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 9
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 10
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 11
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 12
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 13
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 14
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 15
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 16
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 17
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 18
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 19
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 20
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 21
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 22
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 23
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 24
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 25
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 26
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 27
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 28
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 29
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 30
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 31
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 32
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 33
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 34
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 35
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 36
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 37
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 38
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 39
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 40
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 41
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 42
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 43
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 44
+    },
+    {
+      "shard": "feat/08.js",
+      "index": 45
+    },
+    {
+      "shard": "feat/09.js",
+      "index": 59
+    },
+    {
+      "shard": "feat/09.js",
+      "index": 61
+    },
+    {
+      "shard": "feat/09.js",
+      "index": 63
+    },
+    {
+      "shard": "feat/09.js",
+      "index": 65
+    },
+    {
+      "shard": "feat/09.js",
+      "index": 67
+    },
+    {
+      "shard": "feat/09.js",
+      "index": 69
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 0
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 1
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 2
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 3
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 4
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 5
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 6
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 7
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 8
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 9
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 10
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 11
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 12
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 13
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 14
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 15
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 16
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 17
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 18
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 19
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 20
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 21
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 22
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 23
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 24
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 25
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 26
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 27
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 28
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 29
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 30
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 31
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 32
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 33
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 34
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 35
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 36
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 37
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 38
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 39
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 40
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 41
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 42
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 43
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 44
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 45
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 46
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 47
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 48
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 49
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 50
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 51
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 52
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 53
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 54
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 55
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 56
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 57
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 58
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 59
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 60
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 61
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 62
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 63
+    },
+    {
+      "shard": "feat/10.js",
+      "index": 64
+    },
+    {
+      "shard": "feat/20.js",
+      "index": 0
+    },
+    {
+      "shard": "feat/20.js",
+      "index": 1
+    },
+    {
+      "shard": "feat/20.js",
+      "index": 2
+    },
+    {
+      "shard": "feat/20.js",
+      "index": 3
+    },
+    {
+      "shard": "feat/21.js",
+      "index": 0
+    },
+    {
+      "shard": "feat/21.js",
+      "index": 1
+    },
+    {
+      "shard": "feat/23.js",
+      "index": 0
+    },
+    {
+      "shard": "feat/23.js",
+      "index": 1
+    },
+    {
+      "shard": "feat/34.js",
+      "index": 0
+    },
+    {
+      "shard": "feat/34.js",
+      "index": 1
+    },
+    {
+      "shard": "feat/34.js",
+      "index": 2
+    },
+    {
+      "shard": "feat/34.js",
+      "index": 3
+    },
+    {
+      "shard": "feat/34.js",
+      "index": 4
+    },
+    {
+      "shard": "feat/34.js",
+      "index": 5
+    },
+    {
+      "shard": "feat/34.js",
+      "index": 6
+    },
+    {
+      "shard": "feat/34.js",
+      "index": 7
+    },
+    {
+      "shard": "feat/34.js",
+      "index": 8
+    }
+  ]
 }

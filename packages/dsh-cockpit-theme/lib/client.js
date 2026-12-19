@@ -3667,7 +3667,12 @@ window.__ModuleLoader__.load({
      *  → data-cx-nav=light(深底浅墨)/dark(浅底深墨)；只换图标墨色、不动玻璃底色（可读性铁律）。无壁纸时清标记回落主题 token。 */
     function refreshNavArrowContrast() {
       if (typeof document === 'undefined') return;
-      for (const root of navArrowsRoots.values()) {
+      // 跨包（方案 C）：箭头容器归 nav 包。本包独立安装时本地 Map 为空，
+      // 改按渲染出来的 class 查 DOM（容器由 navArrowsRoot 创建，class 固定）。
+      const roots = navArrowsRoots.size
+        ? Array.from(navArrowsRoots.values())
+        : Array.prototype.slice.call(document.querySelectorAll(`.${NS}-nav-arrows`));
+      for (const root of roots) {
         if (!root || !root.isConnected) continue;
         if (root.dataset.on !== '1' || !isBackgroundVisible()) { root.removeAttribute('data-cx-nav'); continue; }
         let btn = null;
@@ -3686,7 +3691,8 @@ window.__ModuleLoader__.load({
      *  选墨 → data-cx-nhist=light(深底浅墨)/dark(浅底深墨)；只换文字墨色、不动玻璃底。无壁纸时清标记回落主题 token。 */
     function refreshNavHistoryContrast(popEl) {
       if (typeof document === 'undefined') return;
-      const el = popEl || navHistoryPop;
+      // 跨包（方案 C）：历史浮层归 nav 包，独立安装时本地变量为空 → 按 class 查 DOM。
+      const el = popEl || navHistoryPop || document.querySelector(`.${NS}-nav-history-pop`);
       if (!el || !el.isConnected || el.dataset.on !== '1') return;
       if (!isBackgroundVisible()) { el.removeAttribute('data-cx-nhist'); return; }
       let ink = null;

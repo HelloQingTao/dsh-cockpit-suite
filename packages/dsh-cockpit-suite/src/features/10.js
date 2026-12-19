@@ -1194,7 +1194,20 @@
       safeEffect('dsh-cockpit: side-by-side opener', () => {
         mirrorOpener = opener;
         sidebarRightSvc = sidebarRight;
-        return () => { if (mirrorOpener === opener) mirrorOpener = null; };
+        // 跨包显式钩子（方案 C）：composer 包要在分叉后开右栏、search 包要在 openInPreview 里拿
+        // sidebarRight，但它们各自 factory 里没有本包的这两个变量。统一从这个 window 钩子读，
+        // 不再靠「碰巧同作用域」的隐式共享。元包（suite）同一 factory，本地变量照旧生效。
+        try {
+          window.__dshCockpitMirrorOpener = opener;
+          window.__dshCockpitSidebarRight = sidebarRight;
+        } catch (_) { /* 非浏览器环境 */ }
+        return () => {
+          if (mirrorOpener === opener) mirrorOpener = null;
+          try {
+            if (window.__dshCockpitMirrorOpener === opener) window.__dshCockpitMirrorOpener = null;
+            if (window.__dshCockpitSidebarRight === sidebarRight) window.__dshCockpitSidebarRight = null;
+          } catch (_) { /* ignore */ }
+        };
       });
       safeEffect('dsh-cockpit: side-by-side drag', () => installMirrorDrag(layout, sidebarRight));
       // 静止态挂在 row.trailing（和时间并排），悬停态 rowResting 被隐藏、切换成 rowActions，

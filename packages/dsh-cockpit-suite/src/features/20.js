@@ -35,12 +35,31 @@
       const [viewSessionId, setViewSessionId] = useState(viewSessionStore.value);
       useEffect(() => viewSessionStore.subscribe(() => setViewSessionId(viewSessionStore.value)), []);
 
+      // 跨包（方案 C）：色板（rail 提供）与搜索浮层（search 提供）各自在自己的包里注册到 window，
+      // 这里只当「挂载容器」——谁注册就渲染谁，都没注册就渲染 null（单独装本包也不崩）。
+      // 用订阅 + 0ms 兜底，兼容「provider 在本包之后 apply」的加载顺序。
+      const [provComp, setProvComp] = useState(() => ({
+        tint: (typeof window !== 'undefined' && window.__dshCockpitTintPickerComp) || null,
+        search: (typeof window !== 'undefined' && window.__dshCockpitSearchOverlayComp) || null,
+      }));
+      useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const sync = () => setProvComp({
+          tint: window.__dshCockpitTintPickerComp || null,
+          search: window.__dshCockpitSearchOverlayComp || null,
+        });
+        sync();
+        const t0 = setTimeout(sync, 0);
+        window.addEventListener('dsh-cockpit:providers', sync);
+        return () => { clearTimeout(t0); window.removeEventListener('dsh-cockpit:providers', sync); };
+      }, []);
+
       // 关掉标题栏导航也要保留全局色板（左侧栏菜单项仍会打开它）。
       // 搜索浮层不受 nav 开关管（独立开关），早退分支也得挂宿主。
       if (!navEnabled)
         return h('span', null, [
-          h(TintPicker, { key: 'tint' }),
-          h(SearchOverlayHost, { key: 'search', ctx, face, wsSnap, sessSnap, data }),
+          provComp.tint ? h(provComp.tint, { key: 'tint' }) : null,
+          provComp.search ? h(provComp.search, { key: 'search', ctx, face, wsSnap, sessSnap, data }) : null,
         ]);
 
       const official = wsSnap && wsSnap.phase === 'ready';
@@ -189,8 +208,8 @@
           emptyText: t('menu.empty'),
           loading: !data && store.loading,
         }),
-        h(TintPicker),
-        // 工作区搜索 + 引用浮层宿主（Ctrl+H 内容搜索 / 双击 Shift 文件名搜索）
-        h(SearchOverlayHost, { ctx, face, wsSnap, sessSnap, data }),
+        // 色板 / 工作区搜索浮层：由各自提供者包注册到 window，本包只挂载（方案 C）。
+        provComp.tint ? h(provComp.tint) : null,
+        provComp.search ? h(provComp.search, { ctx, face, wsSnap, sessSnap, data }) : null,
       );
     }

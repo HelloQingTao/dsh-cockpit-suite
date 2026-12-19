@@ -94,7 +94,9 @@
       const value = text == null ? '' : String(text);
       // 优先用宿主官方 InputActions.setDraft：它直接改输入框「草稿模型」，受控编辑器会正确重渲染，
       // 比 execCommand / textContent 在「多行、替换已有内容」场景可靠得多（实测那两种会 no-op 或 append）。
-      const actions = sessionId && inputActionsMap ? inputActionsMap.get(sessionId) : null;
+      // 跨包显式钩子（方案 C）：inputActionsMap 归 search 包，nav 独立安装时从 window 读同一张表。
+      const actionMap = (typeof window !== 'undefined' && window.__dshCockpitInputActions) || inputActionsMap;
+      const actions = sessionId && actionMap ? actionMap.get(sessionId) : null;
       if (actions && typeof actions.setDraft === 'function') {
         try { actions.setDraft(value); } catch (_) { /* 忽略 */ }
         try { if (editable) editable.focus(); } catch (_) { /* 忽略 */ }

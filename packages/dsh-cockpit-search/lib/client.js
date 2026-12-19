@@ -650,7 +650,10 @@ window.__ModuleLoader__.load({
         if (!node || typeof node !== 'object' || !node.nodeType) return false;
         if (anchorRef.current && anchorRef.current.contains(node)) return true;
         if (popRef.current && popRef.current.contains(node)) return true;
-        if (tintPanelNode.current && tintPanelNode.current.contains(node)) return true; // 色板浮层同理
+        // 色板浮层同理：色板可能由别的包（rail/nav）提供，统一从 window 钩子读浮层节点。
+        const tintPanelEl = (typeof window !== 'undefined' && window.__dshCockpitTintPanel)
+          ? window.__dshCockpitTintPanel.current : null;
+        if (tintPanelEl && tintPanelEl.contains(node)) return true;
         return extraAnchors.current.some((el) => el && el.contains(node));
       };
       // 「悬停开区」= 只认真正的触发器（锚点/额外触发器/菜单本体），**不含色板浮层**。
@@ -697,7 +700,10 @@ window.__ModuleLoader__.load({
           if (a && a.contains(e.target)) return; // 点主锚点交给 toggle
           if (extraAnchors.current.some((el) => el && el.contains(e.target))) return; // 点其它触发器同理
           if (p && p.contains(e.target)) return; // 点菜单内部不关
-          if (tintPanelNode.current && tintPanelNode.current.contains(e.target)) return; // 色板浮层同理
+          // 色板浮层同理（跨包：从 window 钩子读浮层节点）
+          const tintPanelEl2 = (typeof window !== 'undefined' && window.__dshCockpitTintPanel)
+            ? window.__dshCockpitTintPanel.current : null;
+          if (tintPanelEl2 && tintPanelEl2.contains(e.target)) return;
           setOpen(false);
         };
         const onKey = (e) => {
@@ -768,7 +774,9 @@ window.__ModuleLoader__.load({
         const onOver = (e) => {
           if (inHoverOpenRef.current(e.target)) { enterSafe(); return; }
           // 滑进色板浮层：只「取消待关闭」把菜单撑住，绝不据此新开菜单。
-          if (s.enabled && tintPanelNode.current && tintPanelNode.current.contains(e.target)) keepSafe();
+          const tintPanelEl3 = (typeof window !== 'undefined' && window.__dshCockpitTintPanel)
+            ? window.__dshCockpitTintPanel.current : null;
+          if (s.enabled && tintPanelEl3 && tintPanelEl3.contains(e.target)) keepSafe();
         };
         const onOut = (e) => {
           if (!inSafeZoneRef.current(e.target)) return;
@@ -906,14 +914,13 @@ window.__ModuleLoader__.load({
                   className: `${NS}-row-tint-btn`,
                   'aria-label': t('tint.set'),
                   title: t('tint.set'),
-                  onMouseEnter: (e) => scheduleTintHoverOpen(row.tintSessionId, e.currentTarget),
-                  onMouseLeave: scheduleTintHoverClose,
+                  // 色板交互统一走 window 钩子（方案 C：色板实现属 rail/nav，本菜单可能独立安装）
+                  onMouseEnter: (e) => { try { window.__dshCockpitTintHover?.open(row.tintSessionId, e.currentTarget); } catch (_) { /* 无色板 */ } },
+                  onMouseLeave: () => { try { window.__dshCockpitTintHover?.close(); } catch (_) { /* 无色板 */ } },
                   onClick: (e) => {
-                    cancelTintHoverTimers();
-                    tintHoverMode = false;
+                    try { window.__dshCockpitTintHover?.openNow(row.tintSessionId, e.currentTarget); } catch (_) { /* 无色板 */ }
                     e.preventDefault();
                     e.stopPropagation();
-                    openTintPicker(row.tintSessionId, e.currentTarget);
                   },
                 },
                 h(IconTint, { size: 14 }),
@@ -1126,7 +1133,10 @@ window.__ModuleLoader__.load({
     };
     /** sessionId → InputActions：session-scope slot 组件（SessionMenu/Capsule）stash 进来，
      *  右键引用与划选引用共用。拿不到时插入失败并只 warn（不崩）。 */
-    const inputActionsMap = new Map();
+    const inputActionsMap = new Map(),
+      // 跨包显式钩子（方案 C）：nav 包的 navReplaceComposerText 要读这个表，
+      // 但它归 search 包，各包 factory 不共享作用域 —— 统一挂到 window。
+      _inputActionsHookReady = (() => { try { window.__dshCockpitInputActions = inputActionsMap; } catch (_) { /* 非浏览器环境 */ } })();
     function stashInputActions(sessionId, inputActions) {
       if (!sessionId || !inputActions || typeof inputActions.insertText !== 'function') return undefined;
       inputActionsMap.set(sessionId, inputActions);
@@ -1237,7 +1247,9 @@ window.__ModuleLoader__.load({
     /** 右侧预览打开文件；line 为 1-based 命中行（WorkspaceFileParams.line 官方支持滚动到位）。 */
     function openInPreview(ctx, sessionId, path, line) {
       try {
-        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc;
+        // 跨包显式钩子（方案 C）：sidebarRightSvc 归 nav 包（feat/10 注册），本包独立安装时从 window 读。
+        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc
+          || (typeof window !== 'undefined' ? window.__dshCockpitSidebarRight : null);
         if (!sb || typeof sb.openResource !== 'function') {
           console.warn(LOG, 'sidebarRight unavailable — cannot open preview');
           return false;
@@ -1253,7 +1265,8 @@ window.__ModuleLoader__.load({
     /** 当前预览的文件路径：sidebarRight.tabsIn(sessionId) 里找 file 地址反解（划选引用要带 @路径）。 */
     function currentPreviewPath(ctx, sessionId) {
       try {
-        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc;
+        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc
+          || (typeof window !== 'undefined' ? window.__dshCockpitSidebarRight : null);
         if (sb && typeof sb.tabsIn === 'function') {
           const tabs = sb.tabsIn(sessionId) ?? [];
           const prefix = `dsh-resource://file/session/${sessionId}/`;

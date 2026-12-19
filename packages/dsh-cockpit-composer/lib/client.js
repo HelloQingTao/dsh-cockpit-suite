@@ -2096,8 +2096,13 @@ window.__ModuleLoader__.load({
                 removed = false;
               }
             } catch (_) { removed = false; }
-            if (readBoolPref(PREF_KEYS.forkAutoAside, true) && typeof mirrorOpener === 'function') {
-              try { mirrorOpener(childId); } catch (_) { /* 右栏不可用不影响分叉本身 */ }
+            // 跨包显式钩子（方案 C）：并排 opener 由 nav 包（feat/10）注册到 window，
+            // composer 独立安装时本包没有 mirrorOpener 变量，从这里读。
+            const openAside = (typeof mirrorOpener === 'function')
+              ? mirrorOpener
+              : (typeof window !== 'undefined' ? window.__dshCockpitMirrorOpener : null);
+            if (readBoolPref(PREF_KEYS.forkAutoAside, true) && typeof openAside === 'function') {
+              try { openAside(childId); } catch (_) { /* 右栏不可用不影响分叉本身 */ }
             }
             if (!removed) flashTip(btn, t('queueVault.fork.dupRisk'), 'warn');
           } catch (err) {

@@ -3557,7 +3557,9 @@ window.__ModuleLoader__.load({
       const value = text == null ? '' : String(text);
       // 优先用宿主官方 InputActions.setDraft：它直接改输入框「草稿模型」，受控编辑器会正确重渲染，
       // 比 execCommand / textContent 在「多行、替换已有内容」场景可靠得多（实测那两种会 no-op 或 append）。
-      const actions = sessionId && inputActionsMap ? inputActionsMap.get(sessionId) : null;
+      // 跨包显式钩子（方案 C）：inputActionsMap 归 search 包，nav 独立安装时从 window 读同一张表。
+      const actionMap = (typeof window !== 'undefined' && window.__dshCockpitInputActions) || inputActionsMap;
+      const actions = sessionId && actionMap ? actionMap.get(sessionId) : null;
       if (actions && typeof actions.setDraft === 'function') {
         try { actions.setDraft(value); } catch (_) { /* 忽略 */ }
         try { if (editable) editable.focus(); } catch (_) { /* 忽略 */ }
@@ -4544,7 +4546,26 @@ window.__ModuleLoader__.load({
       open(v) { this.value = v; for (const fn of this.listeners) fn(); },
       close() { if (!this.value) return; this.value = null; for (const fn of this.listeners) fn(); },
       subscribe(fn) { this.listeners.add(fn); fn(); return () => { this.listeners.delete(fn); }; },
-    };
+    },
+      // 跨包显式钩子（方案 C）：色板 store 与触发点（rail 悬浮水滴 / nav 右键菜单项 / 下拉菜单行内按钮）
+      // 可能分属不同包。挂到 window 让任何包都能开/关同一块色板、判同一个浮层节点，
+      // 不再各自持有一份互不相通的 tintHoverMode / tintPanelNode。
+      // 函数声明会提升，这里引用后面才定义的 schedule*/cancel*/openTintPicker 是安全的（调用时才求值）。
+      _tintPickerHookReady = (() => {
+        try {
+          window.__dshCockpitTintPicker = tintPickerStore;
+          window.__dshCockpitTintPanel = tintPanelNode;
+          // 组件本体也登记：色板可能由别的包「挂载」（WorkspaceMenu 只当容器），
+          // 必须与 store 同源，否则触发点写 A 的 store、B 的组件在等 B 的 store。
+          window.__dshCockpitTintPickerComp = TintPicker;
+          window.__dshCockpitTintHover = {
+            open: (sessionId, el) => scheduleTintHoverOpen(sessionId, el),
+            close: () => scheduleTintHoverClose(),
+            cancel: () => cancelTintHoverTimers(),
+            openNow: (sessionId, el) => { cancelTintHoverTimers(); tintHoverMode = false; openTintPicker(sessionId, el); },
+          };
+        } catch (_) { /* 非浏览器环境 */ }
+      })();
     function openTintPicker(sessionId, anchorEl) {
       let rect = null;
       try {
@@ -4781,7 +4802,8 @@ window.__ModuleLoader__.load({
     function mirrorLayoutIndex() {
       const hidden = new Set();
       const counts = new Map();
-      const sr = sidebarRightSvc;
+      // 跨包显式钩子（方案 C）：sidebarRightSvc 归 nav 包（feat/10 注册），本包独立安装时从 window 读。
+      const sr = sidebarRightSvc || (typeof window !== 'undefined' ? window.__dshCockpitSidebarRight : null);
       if (!sr) return { hidden, counts };
       let tabs = [];
       try {
@@ -6006,7 +6028,20 @@ window.__ModuleLoader__.load({
       safeEffect('dsh-cockpit: side-by-side opener', () => {
         mirrorOpener = opener;
         sidebarRightSvc = sidebarRight;
-        return () => { if (mirrorOpener === opener) mirrorOpener = null; };
+        // 跨包显式钩子（方案 C）：composer 包要在分叉后开右栏、search 包要在 openInPreview 里拿
+        // sidebarRight，但它们各自 factory 里没有本包的这两个变量。统一从这个 window 钩子读，
+        // 不再靠「碰巧同作用域」的隐式共享。元包（suite）同一 factory，本地变量照旧生效。
+        try {
+          window.__dshCockpitMirrorOpener = opener;
+          window.__dshCockpitSidebarRight = sidebarRight;
+        } catch (_) { /* 非浏览器环境 */ }
+        return () => {
+          if (mirrorOpener === opener) mirrorOpener = null;
+          try {
+            if (window.__dshCockpitMirrorOpener === opener) window.__dshCockpitMirrorOpener = null;
+            if (window.__dshCockpitSidebarRight === sidebarRight) window.__dshCockpitSidebarRight = null;
+          } catch (_) { /* ignore */ }
+        };
       });
       safeEffect('dsh-cockpit: side-by-side drag', () => installMirrorDrag(layout, sidebarRight));
       // 静止态挂在 row.trailing（和时间并排），悬停态 rowResting 被隐藏、切换成 rowActions，
@@ -8362,7 +8397,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         if (!node || typeof node !== 'object' || !node.nodeType) return false;
         if (anchorRef.current && anchorRef.current.contains(node)) return true;
         if (popRef.current && popRef.current.contains(node)) return true;
-        if (tintPanelNode.current && tintPanelNode.current.contains(node)) return true; // 色板浮层同理
+        // 色板浮层同理：色板可能由别的包（rail/nav）提供，统一从 window 钩子读浮层节点。
+        const tintPanelEl = (typeof window !== 'undefined' && window.__dshCockpitTintPanel)
+          ? window.__dshCockpitTintPanel.current : null;
+        if (tintPanelEl && tintPanelEl.contains(node)) return true;
         return extraAnchors.current.some((el) => el && el.contains(node));
       };
       // 「悬停开区」= 只认真正的触发器（锚点/额外触发器/菜单本体），**不含色板浮层**。
@@ -8409,7 +8447,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           if (a && a.contains(e.target)) return; // 点主锚点交给 toggle
           if (extraAnchors.current.some((el) => el && el.contains(e.target))) return; // 点其它触发器同理
           if (p && p.contains(e.target)) return; // 点菜单内部不关
-          if (tintPanelNode.current && tintPanelNode.current.contains(e.target)) return; // 色板浮层同理
+          // 色板浮层同理（跨包：从 window 钩子读浮层节点）
+          const tintPanelEl2 = (typeof window !== 'undefined' && window.__dshCockpitTintPanel)
+            ? window.__dshCockpitTintPanel.current : null;
+          if (tintPanelEl2 && tintPanelEl2.contains(e.target)) return;
           setOpen(false);
         };
         const onKey = (e) => {
@@ -8480,7 +8521,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         const onOver = (e) => {
           if (inHoverOpenRef.current(e.target)) { enterSafe(); return; }
           // 滑进色板浮层：只「取消待关闭」把菜单撑住，绝不据此新开菜单。
-          if (s.enabled && tintPanelNode.current && tintPanelNode.current.contains(e.target)) keepSafe();
+          const tintPanelEl3 = (typeof window !== 'undefined' && window.__dshCockpitTintPanel)
+            ? window.__dshCockpitTintPanel.current : null;
+          if (s.enabled && tintPanelEl3 && tintPanelEl3.contains(e.target)) keepSafe();
         };
         const onOut = (e) => {
           if (!inSafeZoneRef.current(e.target)) return;
@@ -8618,14 +8661,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                   className: `${NS}-row-tint-btn`,
                   'aria-label': t('tint.set'),
                   title: t('tint.set'),
-                  onMouseEnter: (e) => scheduleTintHoverOpen(row.tintSessionId, e.currentTarget),
-                  onMouseLeave: scheduleTintHoverClose,
+                  // 色板交互统一走 window 钩子（方案 C：色板实现属 rail/nav，本菜单可能独立安装）
+                  onMouseEnter: (e) => { try { window.__dshCockpitTintHover?.open(row.tintSessionId, e.currentTarget); } catch (_) { /* 无色板 */ } },
+                  onMouseLeave: () => { try { window.__dshCockpitTintHover?.close(); } catch (_) { /* 无色板 */ } },
                   onClick: (e) => {
-                    cancelTintHoverTimers();
-                    tintHoverMode = false;
+                    try { window.__dshCockpitTintHover?.openNow(row.tintSessionId, e.currentTarget); } catch (_) { /* 无色板 */ }
                     e.preventDefault();
                     e.stopPropagation();
-                    openTintPicker(row.tintSessionId, e.currentTarget);
                   },
                 },
                 h(IconTint, { size: 14 }),
@@ -8828,12 +8870,31 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const [viewSessionId, setViewSessionId] = useState(viewSessionStore.value);
       useEffect(() => viewSessionStore.subscribe(() => setViewSessionId(viewSessionStore.value)), []);
 
+      // 跨包（方案 C）：色板（rail 提供）与搜索浮层（search 提供）各自在自己的包里注册到 window，
+      // 这里只当「挂载容器」——谁注册就渲染谁，都没注册就渲染 null（单独装本包也不崩）。
+      // 用订阅 + 0ms 兜底，兼容「provider 在本包之后 apply」的加载顺序。
+      const [provComp, setProvComp] = useState(() => ({
+        tint: (typeof window !== 'undefined' && window.__dshCockpitTintPickerComp) || null,
+        search: (typeof window !== 'undefined' && window.__dshCockpitSearchOverlayComp) || null,
+      }));
+      useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const sync = () => setProvComp({
+          tint: window.__dshCockpitTintPickerComp || null,
+          search: window.__dshCockpitSearchOverlayComp || null,
+        });
+        sync();
+        const t0 = setTimeout(sync, 0);
+        window.addEventListener('dsh-cockpit:providers', sync);
+        return () => { clearTimeout(t0); window.removeEventListener('dsh-cockpit:providers', sync); };
+      }, []);
+
       // 关掉标题栏导航也要保留全局色板（左侧栏菜单项仍会打开它）。
       // 搜索浮层不受 nav 开关管（独立开关），早退分支也得挂宿主。
       if (!navEnabled)
         return h('span', null, [
-          h(TintPicker, { key: 'tint' }),
-          h(SearchOverlayHost, { key: 'search', ctx, face, wsSnap, sessSnap, data }),
+          provComp.tint ? h(provComp.tint, { key: 'tint' }) : null,
+          provComp.search ? h(provComp.search, { key: 'search', ctx, face, wsSnap, sessSnap, data }) : null,
         ]);
 
       const official = wsSnap && wsSnap.phase === 'ready';
@@ -8982,9 +9043,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           emptyText: t('menu.empty'),
           loading: !data && store.loading,
         }),
-        h(TintPicker),
-        // 工作区搜索 + 引用浮层宿主（Ctrl+H 内容搜索 / 双击 Shift 文件名搜索）
-        h(SearchOverlayHost, { ctx, face, wsSnap, sessSnap, data }),
+        // 色板 / 工作区搜索浮层：由各自提供者包注册到 window，本包只挂载（方案 C）。
+        provComp.tint ? h(provComp.tint) : null,
+        provComp.search ? h(provComp.search, { ctx, face, wsSnap, sessSnap, data }) : null,
       );
     }
     function SessionMenu({ ctx, face, sessionId, sources, useSessionStatus, inputActions }) {
@@ -11329,8 +11390,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                 removed = false;
               }
             } catch (_) { removed = false; }
-            if (readBoolPref(PREF_KEYS.forkAutoAside, true) && typeof mirrorOpener === 'function') {
-              try { mirrorOpener(childId); } catch (_) { /* 右栏不可用不影响分叉本身 */ }
+            // 跨包显式钩子（方案 C）：并排 opener 由 nav 包（feat/10）注册到 window，
+            // composer 独立安装时本包没有 mirrorOpener 变量，从这里读。
+            const openAside = (typeof mirrorOpener === 'function')
+              ? mirrorOpener
+              : (typeof window !== 'undefined' ? window.__dshCockpitMirrorOpener : null);
+            if (readBoolPref(PREF_KEYS.forkAutoAside, true) && typeof openAside === 'function') {
+              try { openAside(childId); } catch (_) { /* 右栏不可用不影响分叉本身 */ }
             }
             if (!removed) flashTip(btn, t('queueVault.fork.dupRisk'), 'warn');
           } catch (err) {
@@ -15484,7 +15550,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     }
     function refreshNavArrowContrast() {
       if (typeof document === 'undefined') return;
-      for (const root of navArrowsRoots.values()) {
+      // 跨包（方案 C）：箭头容器归 nav 包。本包独立安装时本地 Map 为空，
+      // 改按渲染出来的 class 查 DOM（容器由 navArrowsRoot 创建，class 固定）。
+      const roots = navArrowsRoots.size
+        ? Array.from(navArrowsRoots.values())
+        : Array.prototype.slice.call(document.querySelectorAll(`.${NS}-nav-arrows`));
+      for (const root of roots) {
         if (!root || !root.isConnected) continue;
         if (root.dataset.on !== '1' || !isBackgroundVisible()) { root.removeAttribute('data-cx-nav'); continue; }
         let btn = null;
@@ -15500,7 +15571,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     }
     function refreshNavHistoryContrast(popEl) {
       if (typeof document === 'undefined') return;
-      const el = popEl || navHistoryPop;
+      // 跨包（方案 C）：历史浮层归 nav 包，独立安装时本地变量为空 → 按 class 查 DOM。
+      const el = popEl || navHistoryPop || document.querySelector(`.${NS}-nav-history-pop`);
       if (!el || !el.isConnected || el.dataset.on !== '1') return;
       if (!isBackgroundVisible()) { el.removeAttribute('data-cx-nhist'); return; }
       let ink = null;
@@ -18847,7 +18919,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         };
       },
     };
-    const inputActionsMap = new Map();
+    const inputActionsMap = new Map(),
+      // 跨包显式钩子（方案 C）：nav 包的 navReplaceComposerText 要读这个表，
+      // 但它归 search 包，各包 factory 不共享作用域 —— 统一挂到 window。
+      _inputActionsHookReady = (() => { try { window.__dshCockpitInputActions = inputActionsMap; } catch (_) { /* 非浏览器环境 */ } })();
     function stashInputActions(sessionId, inputActions) {
       if (!sessionId || !inputActions || typeof inputActions.insertText !== 'function') return undefined;
       inputActionsMap.set(sessionId, inputActions);
@@ -18952,7 +19027,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     }
     function openInPreview(ctx, sessionId, path, line) {
       try {
-        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc;
+        // 跨包显式钩子（方案 C）：sidebarRightSvc 归 nav 包（feat/10 注册），本包独立安装时从 window 读。
+        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc
+          || (typeof window !== 'undefined' ? window.__dshCockpitSidebarRight : null);
         if (!sb || typeof sb.openResource !== 'function') {
           console.warn(LOG, 'sidebarRight unavailable — cannot open preview');
           return false;
@@ -18967,7 +19044,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     }
     function currentPreviewPath(ctx, sessionId) {
       try {
-        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc;
+        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc
+          || (typeof window !== 'undefined' ? window.__dshCockpitSidebarRight : null);
         if (sb && typeof sb.tabsIn === 'function') {
           const tabs = sb.tabsIn(sessionId) ?? [];
           const prefix = `dsh-resource://file/session/${sessionId}/`;
@@ -19201,6 +19279,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     function IconSearch(props) {
       return h(StrokeIcon, props, h('circle', { cx: 11, cy: 11, r: 7 }), h('path', { d: 'm20 20-3.5-3.5' }));
     }
+    /** 浮层宿主：订阅开合状态，打开时把 SearchOverlay portal 到 body。 */
     function SearchOverlayHost({ ctx, face, wsSnap, sessSnap, data }) {
       const [state, setState] = useState(() => searchOverlayStore.state);
       useEffect(() => searchOverlayStore.subscribe(() => setState(searchOverlayStore.state)), []);
@@ -22259,5 +22338,16 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
         });
       },
     };
+    // ============ 跨包 provider 注册（方案 C）============
+    // WorkspaceMenu（nav 提供）只当「挂载容器」，从 window 读色板 / 搜索浮层组件。
+    // 聚合包自带这两块实现，这里注册自己的版本，保证 suite 单装时行为与改造前一致。
+    try {
+      if (typeof window !== 'undefined') {
+        if (typeof TintPicker === 'function') window.__dshCockpitTintPickerComp = TintPicker;
+        if (typeof SearchOverlayHost === 'function') window.__dshCockpitSearchOverlayComp = SearchOverlayHost;
+        window.dispatchEvent(new Event('dsh-cockpit:providers'));
+      }
+    } catch (e) { /* 非浏览器 / 未定义时忽略 */ }
+
   },
 });

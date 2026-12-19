@@ -38,7 +38,10 @@
 
     /** sessionId → InputActions：session-scope slot 组件（SessionMenu/Capsule）stash 进来，
      *  右键引用与划选引用共用。拿不到时插入失败并只 warn（不崩）。 */
-    const inputActionsMap = new Map();
+    const inputActionsMap = new Map(),
+      // 跨包显式钩子（方案 C）：nav 包的 navReplaceComposerText 要读这个表，
+      // 但它归 search 包，各包 factory 不共享作用域 —— 统一挂到 window。
+      _inputActionsHookReady = (() => { try { window.__dshCockpitInputActions = inputActionsMap; } catch (_) { /* 非浏览器环境 */ } })();
 
     function stashInputActions(sessionId, inputActions) {
       if (!sessionId || !inputActions || typeof inputActions.insertText !== 'function') return undefined;
@@ -156,7 +159,9 @@
     /** 右侧预览打开文件；line 为 1-based 命中行（WorkspaceFileParams.line 官方支持滚动到位）。 */
     function openInPreview(ctx, sessionId, path, line) {
       try {
-        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc;
+        // 跨包显式钩子（方案 C）：sidebarRightSvc 归 nav 包（feat/10 注册），本包独立安装时从 window 读。
+        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc
+          || (typeof window !== 'undefined' ? window.__dshCockpitSidebarRight : null);
         if (!sb || typeof sb.openResource !== 'function') {
           console.warn(LOG, 'sidebarRight unavailable — cannot open preview');
           return false;
@@ -173,7 +178,8 @@
     /** 当前预览的文件路径：sidebarRight.tabsIn(sessionId) 里找 file 地址反解（划选引用要带 @路径）。 */
     function currentPreviewPath(ctx, sessionId) {
       try {
-        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc;
+        const sb = readService(ctx, 'sidebarRight') || sidebarRightSvc
+          || (typeof window !== 'undefined' ? window.__dshCockpitSidebarRight : null);
         if (sb && typeof sb.tabsIn === 'function') {
           const tabs = sb.tabsIn(sessionId) ?? [];
           const prefix = `dsh-resource://file/session/${sessionId}/`;

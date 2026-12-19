@@ -554,7 +554,26 @@
       open(v) { this.value = v; for (const fn of this.listeners) fn(); },
       close() { if (!this.value) return; this.value = null; for (const fn of this.listeners) fn(); },
       subscribe(fn) { this.listeners.add(fn); fn(); return () => { this.listeners.delete(fn); }; },
-    };
+    },
+      // 跨包显式钩子（方案 C）：色板 store 与触发点（rail 悬浮水滴 / nav 右键菜单项 / 下拉菜单行内按钮）
+      // 可能分属不同包。挂到 window 让任何包都能开/关同一块色板、判同一个浮层节点，
+      // 不再各自持有一份互不相通的 tintHoverMode / tintPanelNode。
+      // 函数声明会提升，这里引用后面才定义的 schedule*/cancel*/openTintPicker 是安全的（调用时才求值）。
+      _tintPickerHookReady = (() => {
+        try {
+          window.__dshCockpitTintPicker = tintPickerStore;
+          window.__dshCockpitTintPanel = tintPanelNode;
+          // 组件本体也登记：色板可能由别的包「挂载」（WorkspaceMenu 只当容器），
+          // 必须与 store 同源，否则触发点写 A 的 store、B 的组件在等 B 的 store。
+          window.__dshCockpitTintPickerComp = TintPicker;
+          window.__dshCockpitTintHover = {
+            open: (sessionId, el) => scheduleTintHoverOpen(sessionId, el),
+            close: () => scheduleTintHoverClose(),
+            cancel: () => cancelTintHoverTimers(),
+            openNow: (sessionId, el) => { cancelTintHoverTimers(); tintHoverMode = false; openTintPicker(sessionId, el); },
+          };
+        } catch (_) { /* 非浏览器环境 */ }
+      })();
     function openTintPicker(sessionId, anchorEl) {
       let rect = null;
       try {
@@ -799,7 +818,8 @@
     function mirrorLayoutIndex() {
       const hidden = new Set();
       const counts = new Map();
-      const sr = sidebarRightSvc;
+      // 跨包显式钩子（方案 C）：sidebarRightSvc 归 nav 包（feat/10 注册），本包独立安装时从 window 读。
+      const sr = sidebarRightSvc || (typeof window !== 'undefined' ? window.__dshCockpitSidebarRight : null);
       if (!sr) return { hidden, counts };
       let tabs = [];
       try {

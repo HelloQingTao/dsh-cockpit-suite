@@ -1063,7 +1063,9 @@ window.__ModuleLoader__.load({
       const value = text == null ? '' : String(text);
       // 优先用宿主官方 InputActions.setDraft：它直接改输入框「草稿模型」，受控编辑器会正确重渲染，
       // 比 execCommand / textContent 在「多行、替换已有内容」场景可靠得多（实测那两种会 no-op 或 append）。
-      const actions = sessionId && inputActionsMap ? inputActionsMap.get(sessionId) : null;
+      // 跨包显式钩子（方案 C）：inputActionsMap 归 search 包，nav 独立安装时从 window 读同一张表。
+      const actionMap = (typeof window !== 'undefined' && window.__dshCockpitInputActions) || inputActionsMap;
+      const actions = sessionId && actionMap ? actionMap.get(sessionId) : null;
       if (actions && typeof actions.setDraft === 'function') {
         try { actions.setDraft(value); } catch (_) { /* 忽略 */ }
         try { if (editable) editable.focus(); } catch (_) { /* 忽略 */ }
@@ -1562,7 +1564,8 @@ window.__ModuleLoader__.load({
     function mirrorLayoutIndex() {
       const hidden = new Set();
       const counts = new Map();
-      const sr = sidebarRightSvc;
+      // 跨包显式钩子（方案 C）：sidebarRightSvc 归 nav 包（feat/10 注册），本包独立安装时从 window 读。
+      const sr = sidebarRightSvc || (typeof window !== 'undefined' ? window.__dshCockpitSidebarRight : null);
       if (!sr) return { hidden, counts };
       let tabs = [];
       try {
@@ -2780,7 +2783,20 @@ window.__ModuleLoader__.load({
       safeEffect('dsh-cockpit: side-by-side opener', () => {
         mirrorOpener = opener;
         sidebarRightSvc = sidebarRight;
-        return () => { if (mirrorOpener === opener) mirrorOpener = null; };
+        // 跨包显式钩子（方案 C）：composer 包要在分叉后开右栏、search 包要在 openInPreview 里拿
+        // sidebarRight，但它们各自 factory 里没有本包的这两个变量。统一从这个 window 钩子读，
+        // 不再靠「碰巧同作用域」的隐式共享。元包（suite）同一 factory，本地变量照旧生效。
+        try {
+          window.__dshCockpitMirrorOpener = opener;
+          window.__dshCockpitSidebarRight = sidebarRight;
+        } catch (_) { /* 非浏览器环境 */ }
+        return () => {
+          if (mirrorOpener === opener) mirrorOpener = null;
+          try {
+            if (window.__dshCockpitMirrorOpener === opener) window.__dshCockpitMirrorOpener = null;
+            if (window.__dshCockpitSidebarRight === sidebarRight) window.__dshCockpitSidebarRight = null;
+          } catch (_) { /* ignore */ }
+        };
       });
       safeEffect('dsh-cockpit: side-by-side drag', () => installMirrorDrag(layout, sidebarRight));
       // 静止态挂在 row.trailing（和时间并排），悬停态 rowResting 被隐藏、切换成 rowActions，
@@ -2870,12 +2886,31 @@ window.__ModuleLoader__.load({
       const [viewSessionId, setViewSessionId] = useState(viewSessionStore.value);
       useEffect(() => viewSessionStore.subscribe(() => setViewSessionId(viewSessionStore.value)), []);
 
+      // 跨包（方案 C）：色板（rail 提供）与搜索浮层（search 提供）各自在自己的包里注册到 window，
+      // 这里只当「挂载容器」——谁注册就渲染谁，都没注册就渲染 null（单独装本包也不崩）。
+      // 用订阅 + 0ms 兜底，兼容「provider 在本包之后 apply」的加载顺序。
+      const [provComp, setProvComp] = useState(() => ({
+        tint: (typeof window !== 'undefined' && window.__dshCockpitTintPickerComp) || null,
+        search: (typeof window !== 'undefined' && window.__dshCockpitSearchOverlayComp) || null,
+      }));
+      useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const sync = () => setProvComp({
+          tint: window.__dshCockpitTintPickerComp || null,
+          search: window.__dshCockpitSearchOverlayComp || null,
+        });
+        sync();
+        const t0 = setTimeout(sync, 0);
+        window.addEventListener('dsh-cockpit:providers', sync);
+        return () => { clearTimeout(t0); window.removeEventListener('dsh-cockpit:providers', sync); };
+      }, []);
+
       // 关掉标题栏导航也要保留全局色板（左侧栏菜单项仍会打开它）。
       // 搜索浮层不受 nav 开关管（独立开关），早退分支也得挂宿主。
       if (!navEnabled)
         return h('span', null, [
-          h(TintPicker, { key: 'tint' }),
-          h(SearchOverlayHost, { key: 'search', ctx, face, wsSnap, sessSnap, data }),
+          provComp.tint ? h(provComp.tint, { key: 'tint' }) : null,
+          provComp.search ? h(provComp.search, { key: 'search', ctx, face, wsSnap, sessSnap, data }) : null,
         ]);
 
       const official = wsSnap && wsSnap.phase === 'ready';
@@ -3024,9 +3059,9 @@ window.__ModuleLoader__.load({
           emptyText: t('menu.empty'),
           loading: !data && store.loading,
         }),
-        h(TintPicker),
-        // 工作区搜索 + 引用浮层宿主（Ctrl+H 内容搜索 / 双击 Shift 文件名搜索）
-        h(SearchOverlayHost, { ctx, face, wsSnap, sessSnap, data }),
+        // 色板 / 工作区搜索浮层：由各自提供者包注册到 window，本包只挂载（方案 C）。
+        provComp.tint ? h(provComp.tint) : null,
+        provComp.search ? h(provComp.search, { ctx, face, wsSnap, sessSnap, data }) : null,
       );
     }
     // ---------- 2. 会话切换（conversation.session.header.actions） ----------
@@ -3976,250 +4011,6 @@ window.__ModuleLoader__.load({
           ctx.slots.register({ name: 'sidebar.right.tab.menu.item', id: `${NS}-tab-delete`, order: 610 }, makeItem('delete')));
         ctx.effect(() => disposeDelete, 'dsh-cockpit: tab delete menu item');
       });
-    }
-    function IconSearch(props) {
-      return h(StrokeIcon, props, h('circle', { cx: 11, cy: 11, r: 7 }), h('path', { d: 'm20 20-3.5-3.5' }));
-    }
-    /** 浮层宿主：订阅开合状态，打开时把 SearchOverlay portal 到 body。 */
-    function SearchOverlayHost({ ctx, face, wsSnap, sessSnap, data }) {
-      const [state, setState] = useState(() => searchOverlayStore.state);
-      useEffect(() => searchOverlayStore.subscribe(() => setState(searchOverlayStore.state)), []);
-      if (!state) return null;
-      return portal(
-        h(SearchOverlay, {
-          key: state.seq, // 每次打开重挂载：query/结果/选中项全部归零
-          ctx,
-          face,
-          mode: state.mode,
-          wsSnap,
-          sessSnap,
-          data,
-          onClose: () => searchOverlayStore.close(),
-        }),
-        document.body,
-      );
-    }
-    function SearchOverlay({ ctx, face, mode, wsSnap, sessSnap, data, onClose }) {
-      const [viewSessionId, setViewSessionId] = useState(viewSessionStore.value);
-      useEffect(() => viewSessionStore.subscribe(() => setViewSessionId(viewSessionStore.value)), []);
-      const sessionId = viewSessionId;
-      const root = resolveSearchRoot(wsSnap, sessSnap, data, sessionId);
-      const isContent = mode === 'content';
-      // 内容搜索预填上次查询（IDEA 同款）；文件名搜索从空开始（空查询 = 最近修改文件）
-      const [query, setQuery] = useState(() => {
-        if (!isContent) return '';
-        const last = readPref(PREF_KEYS.searchLastQuery, '');
-        return typeof last === 'string' ? last : '';
-      });
-      const [caseSensitive, setCaseSensitive] = useState(() => readBoolPref(PREF_KEYS.searchCaseSensitive, false));
-      const [loading, setLoading] = useState(false);
-      const [err, setErr] = useState(null);
-      const [results, setResults] = useState([]);
-      const [truncated, setTruncated] = useState(false);
-      const [selected, setSelected] = useState(0);
-      const inputRef = useRef(null);
-      const fetchSeq = useRef(0);
-
-      // 预填时全选，直接输入即可覆盖
-      useEffect(() => {
-        const el = inputRef.current;
-        if (el && isContent && query) {
-          try {
-            el.focus();
-            el.select();
-          } catch {
-            // focus 失败就算了
-          }
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, []);
-
-      // 防抖 200ms 查询；过期响应丢弃（fetchSeq 守卫）
-      useEffect(() => {
-        fetchSeq.current += 1;
-        const mySeq = fetchSeq.current;
-        if (isContent && typeof query === 'string' && query !== readPref(PREF_KEYS.searchLastQuery, '')) {
-          writePref(PREF_KEYS.searchLastQuery, query);
-        }
-        const timer = setTimeout(async () => {
-          try {
-            if (!root) {
-              setResults([]);
-              setTruncated(false);
-              setErr(null);
-              setLoading(false);
-              return;
-            }
-            if (isContent && query.trim() === '') {
-              setResults([]);
-              setTruncated(false);
-              setErr(null);
-              setLoading(false);
-              return;
-            }
-            const fn = isContent
-              ? face && typeof face.searchContent === 'function'
-                ? face.searchContent
-                : null
-              : face && typeof face.searchNames === 'function'
-                ? face.searchNames
-                : null;
-            if (!fn) throw new Error('RPC unavailable');
-            const res = isContent
-              ? await fn(root, query, caseSensitive, 50)
-              : await fn(root, query, 50);
-            if (fetchSeq.current !== mySeq) return; // 过期
-            const inner = res && typeof res === 'object' && 'ok' in res && 'value' in res ? res.value : res;
-            if (inner && inner.ok) {
-              const rows = (inner.results ?? []).map((r, i) =>
-                isContent
-                  ? { key: `${r.path}:${r.line}:${i}`, path: r.path, line: r.line, text: r.text }
-                  : { key: `${r}:${i}`, path: r, line: null, text: null },
-              );
-              setResults(rows);
-              setTruncated(inner.truncated === true);
-              setErr(null);
-            } else {
-              setResults([]);
-              setTruncated(false);
-              setErr(inner && inner.reason ? String(inner.reason) : 'unknown');
-            }
-          } catch (e) {
-            if (fetchSeq.current !== mySeq) return;
-            setResults([]);
-            setTruncated(false);
-            setErr(e?.message ?? String(e));
-          } finally {
-            if (fetchSeq.current === mySeq) setLoading(false);
-          }
-        }, 200);
-        return () => clearTimeout(timer);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [query, caseSensitive, root, sessionId, isContent]);
-
-      const clamped = Math.min(selected, Math.max(0, results.length - 1));
-      const openItem = (item) => {
-        if (!item || !sessionId || typeof item.path !== 'string' || item.path === '') return;
-        // 搜索结果路径相对 root；若 host 返回绝对路径则剥掉 root 前缀
-        let rel = item.path;
-        if (root && rel.startsWith(`${root}/`)) rel = rel.slice(root.length + 1);
-        if (openInPreview(ctx, sessionId, rel, isContent ? item.line : null)) onClose();
-      };
-      const onInputKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          onClose();
-          return;
-        }
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          setSelected((s) => Math.min(s + 1, Math.max(0, results.length - 1)));
-          return;
-        }
-        if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          setSelected((s) => Math.max(s - 1, 0));
-          return;
-        }
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          openItem(results[clamped]);
-        }
-      };
-
-      const hintRows = [];
-      if (!root) hintRows.push(h('div', { key: 'no-session', className: `${NS}-search-hint` }, t('search.noSession')));
-      else if (loading && results.length === 0) hintRows.push(h('div', { key: 'loading', className: `${NS}-search-hint` }, t('menu.loading')));
-      else if (err) hintRows.push(h('div', { key: 'err', className: `${NS}-search-hint` }, t('search.error').replace('{reason}', err)));
-      else if (results.length === 0 && (!isContent || query.trim() !== ''))
-        hintRows.push(h('div', { key: 'empty', className: `${NS}-search-hint` }, t('search.empty')));
-
-      return portal(
-        h(
-          'div',
-          {
-            className: `${NS}-search-scrim`,
-            onPointerDown: (e) => {
-              if (e.target === e.currentTarget) onClose();
-            },
-            onKeyDown: (e) => {
-              if (e.key === 'Escape') onClose();
-            },
-          },
-          h(
-            'div',
-            {
-              className: `${NS}-search-panel`,
-              role: 'dialog',
-              'aria-label': t(isContent ? 'search.cmd.content' : 'search.cmd.names'),
-              onPointerDown: (e) => e.stopPropagation(),
-            },
-            h(
-              'div',
-              { className: `${NS}-search-head` },
-              h(IconSearch, { size: 16, className: `${NS}-search-glass` }),
-              h('input', {
-                ref: inputRef,
-                className: `${NS}-search-input`,
-                autoFocus: true,
-                value: query,
-                placeholder: t(isContent ? 'search.placeholder.content' : 'search.placeholder.names'),
-                onChange: (e) => {
-                  setQuery(e.target.value);
-                  setSelected(0);
-                },
-                onKeyDown: onInputKeyDown,
-                spellCheck: false,
-              }),
-              isContent
-                ? h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: `${NS}-search-aa`,
-                      'aria-pressed': caseSensitive ? 'true' : 'false',
-                      title: 'Aa',
-                      onClick: () => {
-                        setCaseSensitive((v) => {
-                          writePref(PREF_KEYS.searchCaseSensitive, !v);
-                          return !v;
-                        });
-                        setSelected(0);
-                      },
-                    },
-                    'Aa',
-                  )
-                : null,
-              h('kbd', { className: `${NS}-search-esc` }, 'Esc'),
-            ),
-            h('div', { className: `${NS}-search-list`, role: 'listbox' }, [
-              ...hintRows,
-              ...results.map((item, i) =>
-                h(
-                  'div',
-                  {
-                    key: item.key,
-                    role: 'option',
-                    'aria-selected': i === clamped ? 'true' : 'false',
-                    className: `${NS}-search-item${i === clamped ? ` ${NS}-search-item-sel` : ''}`,
-                    onMouseEnter: () => setSelected(i),
-                    onClick: () => openItem(item),
-                  },
-                  h('div', { className: `${NS}-search-item-path` }, item.path + (item.line ? `:${item.line}` : '')),
-                  item.text ? h('div', { className: `${NS}-search-item-text` }, item.text) : null,
-                ),
-              ),
-            ]),
-            h('div', { className: `${NS}-search-foot` }, [
-              h('span', { key: 'foot' }, t('search.foot')),
-              truncated
-                ? h('span', { key: 'trunc', className: `${NS}-search-truncated` }, t('search.truncated'))
-                : null,
-            ]),
-          ),
-        ),
-        document.body,
-      );
     }
     // ============ 设置页：导航开关（可独立安装时显示） ============
     function pageTitle() {
