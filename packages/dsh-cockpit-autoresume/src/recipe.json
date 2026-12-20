@@ -1,75 +1,75 @@
 {
- "pkg": "dsh-cockpit-autoresume",
- "parts": [
-  {
-   "local": 0
-  },
-  {
-   "local": 1
-  },
-  {
-   "local": 2
-  },
-  {
-   "local": 3
-  },
-  {
-   "local": 4
-  },
-  {
-   "local": 5
-  },
-  {
-   "local": 6
-  },
-  {
-   "local": 7
-  },
-  {
-   "local": 8
-  },
-  {
-   "local": 9
-  },
-  {
-   "local": 10
-  },
-  {
-   "shard": "autoresume/26.js",
-   "index": 0
-  },
-  {
-   "shard": "autoresume/26.js",
-   "index": 1,
-   "name": "ArNumRow"
-  },
-  {
-   "shard": "autoresume/26.js",
-   "index": 2
-  },
-  {
-   "shard": "autoresume/26.js",
-   "index": 3
-  },
-  {
-   "shard": "autoresume/26.js",
-   "index": 4
-  },
-  {
-   "shard": "autoresume/26.js",
-   "index": 5
-  },
-  {
-   "shard": "autoresume/26.js",
-   "index": 6
-  },
-  {
-   "shard": "autoresume/26.js",
-   "index": 7
-  },
-  {
-   "shard": "autoresume/26.js",
-   "index": 8
-  }
- ]
+  "pkg": "dsh-cockpit-autoresume",
+  "parts": [
+    {
+      "local": 0
+    },
+    {
+      "local": 1
+    },
+    {
+      "local": 2
+    },
+    {
+      "local": 3
+    },
+    {
+      "local": 4
+    },
+    {
+      "local": 5
+    },
+    {
+      "local": 6
+    },
+    {
+      "local": 7
+    },
+    {
+      "local": 8
+    },
+    {
+      "local": 9
+    },
+    {
+      "local": 10
+    },
+    {
+      "shard": "autoresume/26.js",
+      "index": 0
+    },
+    {
+      "shard": "autoresume/26.js",
+      "index": 1,
+      "name": "ArNumRow"
+    },
+    {
+      "shard": "autoresume/26.js",
+      "index": 2
+    },
+    {
+      "shard": "autoresume/26.js",
+      "index": 3
+    },
+    {
+      "shard": "autoresume/26.js",
+      "index": 4
+    },
+    {
+      "shard": "autoresume/26.js",
+      "index": 5
+    },
+    {
+      "shard": "autoresume/26.js",
+      "index": 6
+    },
+    {
+      "shard": "autoresume/26.js",
+      "index": 7
+    },
+    {
+      "shard": "autoresume/26.js",
+      "index": 8
+    }
+  ]
 }

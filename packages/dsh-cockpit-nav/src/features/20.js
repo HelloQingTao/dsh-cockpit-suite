@@ -10,6 +10,7 @@
     // 宿主经 slots.provideRoot 把 sessionStatus 暴露成 root hook，slot 组件 props 里就是 useSessionStatus。
     // 用 noop 兜底，保证 hook 调用次数在「拿不到/拿得到」两种情况下都稳定（不在测试环境崩）。
     const noopStatusReader = () => null;
+
     function useSessionStatusMap(readHook) {
       const read = readHook || noopStatusReader;
       return read((s) => s);

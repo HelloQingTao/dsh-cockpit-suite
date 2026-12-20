@@ -2,53 +2,53 @@
   "pkg": "dsh-cockpit-nav",
   "parts": [
     {
-      "shard": "feat/01.js",
+      "shard": "nav/01.js",
       "index": 0,
       "name": null
     },
     {
-      "shard": "feat/01.js",
+      "shard": "nav/01.js",
       "index": 1,
       "name": "HEX_RE"
     },
     {
-      "shard": "feat/01.js",
+      "shard": "nav/01.js",
       "index": 2,
       "name": "normalizeHex"
     },
     {
-      "shard": "feat/01.js",
-      "index": 4,
+      "shard": "nav/01.js",
+      "index": 3,
       "name": "tintCss"
     },
     {
-      "shard": "feat/01.js",
-      "index": 5,
+      "shard": "nav/01.js",
+      "index": 4,
       "name": "tintHex"
     },
     {
-      "shard": "feat/01.js",
-      "index": 6,
+      "shard": "nav/01.js",
+      "index": 5,
       "name": "readTintMap"
     },
     {
-      "shard": "feat/01.js",
-      "index": 8,
+      "shard": "nav/01.js",
+      "index": 6,
       "name": "setSessionTint"
     },
     {
-      "shard": "feat/01.js",
-      "index": 9,
+      "shard": "nav/01.js",
+      "index": 7,
       "name": "readTintSwatches"
     },
     {
-      "shard": "feat/01.js",
-      "index": 10,
+      "shard": "nav/01.js",
+      "index": 8,
       "name": "addTintSwatch"
     },
     {
-      "shard": "feat/01.js",
-      "index": 11,
+      "shard": "nav/01.js",
+      "index": 9,
       "name": "removeTintSwatch"
     },
     {
@@ -72,38 +72,38 @@
       "name": null
     },
     {
-      "shard": "feat/04.js",
+      "shard": "nav/04.js",
       "index": 0,
       "name": null
     },
     {
-      "shard": "feat/04.js",
+      "shard": "nav/04.js",
       "index": 1,
       "name": "GLASS_ROW_CLS"
     },
     {
-      "shard": "feat/04.js",
+      "shard": "nav/04.js",
       "index": 2,
       "name": "GLASS_ON_CLS"
     },
     {
-      "shard": "feat/04.js",
+      "shard": "nav/04.js",
       "index": 3,
       "name": "readTintStrength"
     },
     {
-      "shard": "feat/04.js",
+      "shard": "nav/04.js",
       "index": 4,
       "name": "syncSidebarTint"
     },
     {
-      "shard": "feat/04.js",
+      "shard": "nav/04.js",
       "index": 5,
       "name": null
     },
     {
-      "shard": "feat/04.js",
-      "index": 7,
+      "shard": "nav/04.js",
+      "index": 6,
       "name": "installSidebarTintSync"
     },
     {
@@ -691,28 +691,28 @@
       "index": 45
     },
     {
-      "shard": "feat/09.js",
-      "index": 59
+      "shard": "nav/09.js",
+      "index": 0
     },
     {
-      "shard": "feat/09.js",
-      "index": 61
+      "shard": "nav/09.js",
+      "index": 1
     },
     {
-      "shard": "feat/09.js",
-      "index": 63
+      "shard": "nav/09.js",
+      "index": 2
     },
     {
-      "shard": "feat/09.js",
-      "index": 65
+      "shard": "nav/09.js",
+      "index": 3
     },
     {
-      "shard": "feat/09.js",
-      "index": 67
+      "shard": "nav/09.js",
+      "index": 4
     },
     {
-      "shard": "feat/09.js",
-      "index": 69
+      "shard": "nav/09.js",
+      "index": 5
     },
     {
       "shard": "nav/10.js",
@@ -975,19 +975,19 @@
       "index": 64
     },
     {
-      "shard": "feat/20.js",
+      "shard": "nav/20.js",
       "index": 0
     },
     {
-      "shard": "feat/20.js",
+      "shard": "nav/20.js",
       "index": 1
     },
     {
-      "shard": "feat/20.js",
+      "shard": "nav/20.js",
       "index": 2
     },
     {
-      "shard": "feat/20.js",
+      "shard": "nav/20.js",
       "index": 3
     },
     {
@@ -1007,39 +1007,39 @@
       "index": 1
     },
     {
-      "shard": "feat/34.js",
+      "shard": "nav/34.js",
       "index": 0
     },
     {
-      "shard": "feat/34.js",
+      "shard": "nav/34.js",
       "index": 1
     },
     {
-      "shard": "feat/34.js",
+      "shard": "nav/34.js",
       "index": 2
     },
     {
-      "shard": "feat/34.js",
+      "shard": "nav/34.js",
       "index": 3
     },
     {
-      "shard": "feat/34.js",
+      "shard": "nav/34.js",
       "index": 4
     },
     {
-      "shard": "feat/34.js",
+      "shard": "nav/34.js",
       "index": 5
     },
     {
-      "shard": "feat/34.js",
+      "shard": "nav/34.js",
       "index": 6
     },
     {
-      "shard": "feat/34.js",
+      "shard": "nav/34.js",
       "index": 7
     },
     {
-      "shard": "feat/34.js",
+      "shard": "nav/34.js",
       "index": 8
     }
   ]

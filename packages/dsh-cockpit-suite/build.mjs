@@ -80,9 +80,17 @@ for (const st of picked.values()) {
       // suite 对子包组件的静态引用后，再整体删除补回逻辑，让 suite 真正纯聚合。
       const cands = reg.byName.get(id) || [];
       if (!cands.length) continue;
-      const missing = cands.filter((c) => !picked.has(`${c.shard}#${c.index}`));
-      if (!missing.length) continue;
-      // 同名多处声明时全部补齐（保持原始顺序，维持「后者生效」语义）
+      // 拆分后共用语句会在多个包各留一份内容相同的副本；按内容去重，避免同一
+      // 作用域出现两份 const 声明（SyntaxError），同时保留内容不同的声明（后者生效）。
+      const uniq = [];
+      const seenText = new Set();
+      for (const c of cands) {
+        const t = c.text.trim();
+        if (seenText.has(t)) continue;
+        seenText.add(t);
+        uniq.push(c);
+      }
+      const missing = uniq.filter((c) => !picked.has(`${c.shard}#${c.index}`));
       for (const c of missing) {
         const key = `${c.shard}#${c.index}`;
         picked.set(key, c);
