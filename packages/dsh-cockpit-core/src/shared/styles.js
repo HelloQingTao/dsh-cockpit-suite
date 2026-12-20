@@ -1,5 +1,4 @@
     // ---------- 样式（一次性注入） ----------
-
     const STYLE_TEXT = `
 /* ===== 会话标签页导航 ===== */
 header.${NS}-compact .wSkVaW_crumbs{display:none!important;}
@@ -1061,7 +1060,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
 .${NS}-mirror-fallback-hint{max-width:46ch;}
 .${NS}-mirror-fallback-code{max-width:100%;overflow:auto;padding:6px 8px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-2,#333);font-size:11px;opacity:.8;}
 `;
-
     function installStyles() {
       if (typeof document === 'undefined') return;
       let el = document.getElementById(`${NS}-styles`);

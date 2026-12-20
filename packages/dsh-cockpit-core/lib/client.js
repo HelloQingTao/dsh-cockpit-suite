@@ -2276,8 +2276,662 @@ window.__ModuleLoader__.load({
       }, [key]);
       return value;
     }
-    // ---------- 样式（一次性注入） ----------
+    // ---------- 数据 store（face.map() 供数） ----------
 
+    const store = {
+      data: null,
+      loading: false,
+      listeners: new Set(),
+      subscribe(fn) {
+        store.listeners.add(fn);
+        return () => store.listeners.delete(fn);
+      },
+      notify() {
+        for (const fn of store.listeners) fn();
+      },
+      async load(face) {
+        if (store.loading) return;
+        if (!face || typeof face.map !== 'function') {
+          console.warn(LOG, 'face unavailable:', typeof face, face && Object.keys(face).slice(0, 8));
+          return;
+        }
+        store.loading = true;
+        store.notify();
+        try {
+          const res = await face.map();
+          const inner = res && typeof res === 'object' && 'ok' in res && 'value' in res ? res.value : res;
+          if (!inner || inner.ok !== true) console.warn(LOG, 'map() returned not-ok:', inner?.reason);
+          store.data = inner && inner.ok ? inner : { ok: false, workspaces: [], sessions: null, reason: inner?.reason };
+        } catch (e) {
+          console.warn(LOG, 'map failed:', e?.message ?? e);
+          store.data = { ok: false, workspaces: [], sessions: null, reason: e?.message ?? String(e) };
+        } finally {
+          store.loading = false;
+          store.notify();
+        }
+      },
+    };
+
+    function useStoreData() {
+      const [data, setData] = useState(() => store.data);
+      useEffect(() => store.subscribe(() => setData(store.data)), []);
+      return data;
+    }
+
+    /** 订阅官方 client store（getSnapshot/subscribe 形态，如 sessions.list / workspaces.list）。 */
+    function useSourceSnapshot(source) {
+      const [snap, setSnap] = useState(() =>
+        source && typeof source.getSnapshot === 'function' ? source.getSnapshot() : null,
+      );
+      useEffect(() => {
+        if (!source || typeof source.getSnapshot !== 'function') return undefined;
+        setSnap(source.getSnapshot());
+        if (typeof source.subscribe !== 'function') return undefined;
+        return source.subscribe(() => setSnap(source.getSnapshot()));
+      }, [source]);
+      return snap;
+    }
+
+    /** 官方同款（dsh-client-ui-conversation client.js:867/974）：主视图正显示的会话 = retainedBy.mainView > 0。 */
+    function mainViewSessionId(snap) {
+      const byId = snap && typeof snap === 'object' ? snap.byId : null;
+      if (!byId) return null;
+      for (const row of Object.values(byId)) {
+        if (row && (row.retainedBy?.mainView ?? 0) > 0) return row.id;
+      }
+      return null;
+    }
+
+    /** 会话 id → 所属工作区 id（workspace item 字段 workspaceId，face.map 回落结构是 id）。 */
+    function owningWorkspaceId(items, sessionId) {
+      if (!sessionId) return null;
+      const hit = (items ?? []).find((w) => Array.isArray(w.sessionIds) && w.sessionIds.includes(sessionId));
+      return hit ? hit.workspaceId ?? hit.id : null;
+    }
+
+    /** 官方同款（dsh-client-ui-workspace client.js:1694 recentWorkspace）：blank/未知会话归属最近使用的工作区。 */
+    function recentWorkspaceIdOf(items, byId) {
+      let best = null;
+      let bestAt = -Infinity;
+      for (const w of items ?? []) {
+        let at = Date.parse(w.createdAt) || 0;
+        for (const id of w.sessionIds ?? []) {
+          const row = byId?.[id];
+          const u = row?.updatedAt ? Date.parse(row.updatedAt) : NaN;
+          if (!Number.isNaN(u) && u > at) at = u;
+        }
+        if (at > bestAt) {
+          bestAt = at;
+          best = w.workspaceId ?? w.id ?? null;
+        }
+      }
+      return best;
+    }
+    // ---------- 图标（16px inline SVG） ----------
+    function IconFolder({ className }) {
+      // 官方侧栏工作区文件夹图标（16×16 stroke-width 1，与左侧栏完全一致）
+      return h(
+        'svg',
+        { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', xmlns: 'http://www.w3.org/2000/svg', 'aria-hidden': true, 'stroke-width': 1, className },
+        h('path', { d: 'M1.50439 3.11059C1.50439 2.55831 1.95211 2.1106 2.50439 2.1106H5.43389C5.67773 2.1106 5.91318 2.19969 6.09593 2.36113L7.71649 3.79265C7.89924 3.95409 8.1347 4.04319 8.3785 4.04319H13.4958C14.0481 4.04319 14.4958 4.4909 14.4958 5.04319V12.8894C14.4958 13.4417 14.0481 13.8894 13.4958 13.8894H2.50439C1.95211 13.8894 1.50439 13.4417 1.50439 12.8894V4.04319V3.11059Z', stroke: 'currentColor' }),
+      );
+    }
+    function IconFolderOpen({ className }) {
+      // 官方侧栏「打开的文件夹」图标（16×16，与 IconFolder 同一套 primitives 资源）：
+      // 宿主侧栏 row.expanded 时用它；前盖 16% 填充 + 轮廓，形成开盖观感。
+      return h(
+        'svg',
+        { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', xmlns: 'http://www.w3.org/2000/svg', 'aria-hidden': true, className },
+        h('path', { d: 'M2.55912 7.93683C2.67584 7.49906 3.0723 7.19446 3.52536 7.19446H13.6491C14.3061 7.19446 14.7846 7.81725 14.6153 8.45209L13.4411 12.856C13.3244 13.2938 12.9279 13.5984 12.4748 13.5984H2.35113C1.69411 13.5984 1.21562 12.9756 1.38489 12.3407L2.55912 7.93683Z', fill: 'currentColor', opacity: 0.16 }),
+        h('path', { d: 'M13.6491 6.69446C14.6346 6.69453 15.3522 7.62895 15.0983 8.58118L13.9245 12.9845C13.7494 13.6412 13.1539 14.0988 12.4743 14.0988H2.35126C1.36574 14.0988 0.648153 13.1643 0.902044 12.212L2.07587 7.80774C2.25102 7.15128 2.84567 6.69455 3.52509 6.69446H13.6491ZM3.52509 7.69446C3.29865 7.69455 3.10004 7.84674 3.04169 8.06555L1.86786 12.4698C1.78345 12.7872 2.02285 13.0988 2.35126 13.0988H12.4743C12.7007 13.0988 12.8992 12.9463 12.9577 12.7277L14.1325 8.32336C14.2171 8.00598 13.9776 7.69453 13.6491 7.69446H3.52509Z', fill: 'currentColor' }),
+        h('path', { d: 'M4.7666 1.90137C5.13227 1.90144 5.48571 2.03525 5.75977 2.27734L7.27246 3.61328C7.36379 3.69382 7.48174 3.73828 7.60352 3.73828H12.3994C13.2276 3.73841 13.8993 4.41005 13.8994 5.23828V6.7168C13.8183 6.70327 13.735 6.69436 13.6494 6.69434H12.8994V5.23828C12.8993 4.96233 12.6754 4.73841 12.3994 4.73828H7.60352C7.23781 4.73828 6.88446 4.60438 6.61035 4.3623L5.09766 3.02637C5.00636 2.94576 4.88838 2.90144 4.7666 2.90137H2.0498C1.77366 2.90137 1.5498 3.12523 1.5498 3.40137V9.78223L0.902344 12.2119C0.648452 13.1642 1.36604 14.0986 2.35156 14.0986H2.0498C1.2214 14.0986 0.549838 13.427 0.549805 12.5986V3.40137C0.549805 2.57294 1.22138 1.90137 2.0498 1.90137H4.7666Z', fill: 'currentColor' }),
+      );
+    }
+    function IconChevronDown({ size = 14, className }) {
+      return h(
+        'svg',
+        {
+          width: size,
+          height: size,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': 2,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          'aria-hidden': true,
+          className,
+        },
+        h('path', { d: 'm6 9 6 6 6-6' }),
+      );
+    }
+    function IconCheck() {
+      return h(
+        'svg',
+        { className: `${NS}-check`, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true },
+        h('path', { d: 'M20 6 9 17l-5-5' }),
+      );
+    }
+    function IconPlus() {
+      // 16×16 加号，与 IconFolder 同风格（currentColor stroke）
+      return h(
+        'svg',
+        { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', xmlns: 'http://www.w3.org/2000/svg', 'aria-hidden': true, 'stroke-width': 1.5, 'stroke-linecap': 'round' },
+        h('path', { d: 'M8 3.5v9M3.5 8h9', stroke: 'currentColor' }),
+      );
+    }
+    function IconQuoteFile() {
+      // 右键菜单「引用文件」：文档折角轮廓 + 居中 @（16×16 描边，宿主菜单图标同族）
+      return h(
+        'svg',
+        {
+          width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', xmlns: 'http://www.w3.org/2000/svg', 'aria-hidden': true,
+          stroke: 'currentColor', 'stroke-width': 1.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        },
+        h('path', { d: 'M4.2 1.6h4.9L13 5.4v7.7a1.5 1.5 0 0 1-1.5 1.5H4.2A1.5 1.5 0 0 1 2.7 13.1V3.1A1.5 1.5 0 0 1 4.2 1.6Z' }),
+        h('path', { d: 'M9.1 1.7v3.7H13' }),
+        h('circle', { cx: 7.85, cy: 9.15, r: 1.15 }),
+        h('path', { d: 'M10.35 10.5v-1.35a2.5 2.5 0 1 0-2.5 2.5' }),
+      );
+    }
+    function IconQuoteFolder() {
+      // 右键菜单「引用文件夹」：文件夹轮廓 + 居中 @（与 IconQuoteFile 成对）
+      return h(
+        'svg',
+        {
+          width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', xmlns: 'http://www.w3.org/2000/svg', 'aria-hidden': true,
+          stroke: 'currentColor', 'stroke-width': 1.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        },
+        h('path', { d: 'M1.7 4.6a1.4 1.4 0 0 1 1.4-1.4h3.1l1.5 1.7h5.7a1.4 1.4 0 0 1 1.4 1.4v6.3a1.4 1.4 0 0 1-1.4 1.4H3.1a1.4 1.4 0 0 1-1.4-1.4Z' }),
+        h('circle', { cx: 8, cy: 9.6, r: 1 }),
+        h('path', { d: 'M10.1 10.8V9.6a2.1 2.1 0 1 0-2.1 2.1' }),
+      );
+    }
+
+    // 标题栏次要项用的图标（lucide 同形描边，currentColor）
+    function IconUsers(props) {
+      return h(
+        StrokeIcon,
+        props,
+        h('path', { d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' }),
+        h('circle', { cx: 9, cy: 7, r: 4 }),
+        h('path', { d: 'M22 21v-2a4 4 0 0 0-3-3.87' }),
+        h('path', { d: 'M16 3.13a4 4 0 0 1 0 7.75' }),
+      );
+    }
+    function IconLock(props) {
+      return h(
+        StrokeIcon,
+        props,
+        h('rect', { x: 3, y: 11, width: 18, height: 11, rx: 2 }),
+        h('path', { d: 'M7 11V7a5 5 0 0 1 10 0v4' }),
+      );
+    }
+
+    // 后台任务：活动脉冲图标（lucide activity 同形）
+    function IconActivity(props) {
+      return h(
+        StrokeIcon,
+        props,
+        h('path', { d: 'M22 12h-4l-3 9L9 3l-3 9H2' }),
+      );
+    }
+
+    // 会话图标：聊天气泡（lucide message-square 同形），空闲会话的统一标识
+
+    // 「竖向下拉」触发器：竖向滑杆（与会话的 ⌄ 区分开）
+    function IconSliders(props) {      return h(
+        StrokeIcon,
+        props,
+        h('path', { d: 'M4 21v-7' }),
+        h('path', { d: 'M4 10V3' }),
+        h('path', { d: 'M12 21v-9' }),
+        h('path', { d: 'M12 8V3' }),
+        h('path', { d: 'M20 21v-5' }),
+        h('path', { d: 'M20 12V3' }),
+        h('path', { d: 'M1 14h6' }),
+        h('path', { d: 'M9 8h6' }),
+        h('path', { d: 'M17 16h6' }),
+      );
+    }
+
+    // 胶囊用的 lucide 同形描边图标（currentColor，颜色交给 CSS token）
+    function StrokeIcon({ size = 16, className, children, ...rest }) {
+      return h(
+        'svg',
+        {
+          width: size,
+          height: size,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': 2,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          'aria-hidden': true,
+          className,
+          ...rest,
+        },
+        children,
+      );
+    }
+    function IconListChecks(props) {
+      return h(
+        StrokeIcon,
+        props,
+        h('path', { d: 'm3 17 2 2 4-4' }),
+        h('path', { d: 'm3 7 2 2 4-4' }),
+        h('path', { d: 'M13 6h8' }),
+        h('path', { d: 'M13 12h8' }),
+        h('path', { d: 'M13 18h8' }),
+      );
+    }
+
+    // 运行中动画唯一绘制点：track 底环 + arc 亮弧 + 实心点 dot（默认隐藏，供「实心呼吸点」用）。
+    // 具体外观由根元素 <html data-dsk-spin=...> 决定（双色环/加粗环/底衬光环/实心点/原始），
+    // 类名供 CSS 命中，颜色一律 currentColor → 主题 token，深浅主题自动跟随。
+    function spinParts() {
+      return [
+        { tag: 'circle', attrs: { cx: 12, cy: 12, r: 9, className: `${NS}-spin-track` } },
+        { tag: 'path', attrs: { d: 'M21 12a9 9 0 0 0-9-9', className: `${NS}-spin-arc` } },
+        { tag: 'circle', attrs: { cx: 12, cy: 12, r: 6, fill: 'currentColor', stroke: 'none', className: `${NS}-spin-dot` } },
+      ];
+    }
+    // 供 DOM 拼字符串场景（railFlyMark 等）复用同一份结构，避免手写重复。
+    function spinInnerHtml() {
+      return spinParts()
+        .map((p) => `<${p.tag} ${Object.entries(p.attrs)
+          .map(([k, v]) => (k === 'className' ? `class="${v}"` : `${k}="${v}"`))
+          .join(' ')}></${p.tag}>`)
+        .join('');
+    }
+    function IconSpinner(props) {
+      return h(StrokeIcon, props, ...spinParts().map((p) => h(p.tag, p.attrs)));
+    }
+    function IconCircle(props) {
+      return h(StrokeIcon, props, h('circle', { cx: 12, cy: 12, r: 9 }));
+    }
+    function IconCheckCircle(props) {
+      return h(
+        StrokeIcon,
+        props,
+        h('circle', { cx: 12, cy: 12, r: 9 }),
+        h('path', { d: 'm8.5 12.5 2.5 2.5 4.5-5' }),
+      );
+    }
+    function IconMaximize(props) {
+      return h(
+        StrokeIcon,
+        props,
+        h('path', { d: 'M8 3H5a2 2 0 0 0-2 2v3' }),
+        h('path', { d: 'M21 8V5a2 2 0 0 0-2-2h-3' }),
+        h('path', { d: 'M3 16v3a2 2 0 0 0 2 2h3' }),
+        h('path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }),
+      );
+    }
+
+    // core API 导出表（由 temp/analysis/make-registry-2b.mjs 生成）
+    const cockpitIcons = {
+    IconFolder,
+    IconFolderOpen,
+    IconChevronDown,
+    IconCheck,
+    IconPlus,
+    IconQuoteFile,
+    IconQuoteFolder,
+    IconUsers,
+    IconLock,
+    IconActivity,
+    IconSliders,
+    StrokeIcon,
+    IconListChecks,
+    spinParts,
+    spinInnerHtml,
+    IconSpinner,
+    IconCircle,
+    IconCheckCircle,
+    IconMaximize,
+    };
+/**
+ * dsh-cockpit-core — 子包注册表 + 跨包门面
+ * 由 core/build.mjs 内联进 core factory；子包通过 ctx.inject(['cockpitCore']) 获取。
+ * 全局状态用 core 单实例保证：宿主不按 name 去重，双 core 会撞 service 名。
+ */
+    const _cockpitSections = new Map();
+    const _cockpitStringsByPkg = new Map();
+
+    const cockpitSections = {
+      register(id, meta) {
+        if (!id || !meta || typeof meta !== 'object') return false;
+        _cockpitSections.set(String(id), { id: String(id), ...meta });
+        return true;
+      },
+      list() {
+        return [..._cockpitSections.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      },
+      get(id) {
+        return _cockpitSections.get(String(id)) || null;
+      },
+    };
+
+    const cockpitStrings = {
+      register(pkg, dict) {
+        if (!pkg || !dict || typeof dict !== 'object') return false;
+        _cockpitStringsByPkg.set(String(pkg), dict);
+        return true;
+      },
+      lookup(key) {
+        for (const dict of _cockpitStringsByPkg.values()) {
+          if (Object.prototype.hasOwnProperty.call(dict, key)) return dict[key];
+        }
+        return null;
+      },
+    };
+
+    // 跨包钩子门面：slot 对象，批次6 把裸 window 钩子收敛到这里
+    const cockpitHooks = {
+      tint: {},
+      searchOverlay: {},
+      inputActions: {},
+      sidebarRight: {},
+      mirrorOpener: {},
+    };
+
+    const cockpitRegistry = {
+      Sections: cockpitSections,
+      Strings: cockpitStrings,
+      hooks: cockpitHooks,
+      face: null,
+      suitePresent: false,
+    };
+    // ---------- 4. 设置页（settings.section） ----------
+    function Switch({ checked, onChange, label, disabled }) {
+      return h('button', {
+        className: `${NS}-switch`,
+        role: 'switch',
+        'aria-checked': checked,
+        'aria-label': label,
+        disabled: disabled ? 'disabled' : undefined,
+        title: disabled ? t('settings.gated.hint') : undefined,
+        onClick: () => {
+          if (!disabled) onChange(!checked);
+        },
+      });
+    }
+
+    // 会话内容对齐：用户 2026-11-10 拍板「默认，左对齐」用下拉选，不用布尔开关。
+    const CONTENT_ALIGN_OPTIONS = [
+      { value: 'default', labelKey: 'settings.contentAlign.opt.default' },
+      { value: 'left', labelKey: 'settings.contentAlign.opt.left' },
+    ];
+    function readContentAlign() {
+      // 只认 'left'；脏值 / 旧值一律回落 'default'，不让奇怪的值把布局带偏
+      return readPref(PREF_KEYS.contentAlign, 'default') === 'left' ? 'left' : 'default';
+    }
+    function SelectRow({ titleKey, descKey }) {
+      // 走 usePref：设置页改值后 prefListeners 会回放，下拉与运行时样式同步
+      const value = usePref(PREF_KEYS.contentAlign, 'default') === 'left' ? 'left' : 'default';
+      return h(
+        'div',
+        { className: `${NS}-set-row` },
+        h(
+          'div',
+          null,
+          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
+          h('div', { className: `${NS}-set-row-desc` }, t(descKey)),
+        ),
+        h(
+          'select',
+          {
+            className: `${NS}-set-select`,
+            'aria-label': t(titleKey),
+            value,
+            onChange: (e) => writePref(PREF_KEYS.contentAlign, e.target.value === 'left' ? 'left' : 'default'),
+          },
+          CONTENT_ALIGN_OPTIONS.map((opt) =>
+            h('option', { key: opt.value, value: opt.value }, t(opt.labelKey)),
+          ),
+        ),
+      );
+    }
+
+    /** 「从材质库选一种」的按钮材质行：右侧自绘下拉，点开列出公共材质库（玻璃芯片/跟随背景/保持原样）。 */
+
+    /** 材质库下拉（气泡 / 输入框共用）：自绘触发按钮 + 图库缩略图下拉，
+     *  选项＝跟随系统材质（默认）/ 四棱折射 / 肌理流纹；只写 background-image 纹理，不动底色/模糊。 */
+
+    // 轨道宽度三档：窄 / 中等 / 标准。底层仍存「占宿主默认轨道宽度的百分比」（复用 railNarrowPct），
+    // 运行时不用改；读取时按最接近的一档显示。
+    const RAIL_WIDTH_PRESETS = [
+      { id: 'xnarrow', pct: 50, labelKey: 'settings.railWidth.xnarrow' },
+      { id: 'narrow', pct: 67, labelKey: 'settings.railWidth.narrow' },
+      { id: 'medium', pct: 83, labelKey: 'settings.railWidth.medium' },
+      { id: 'standard', pct: 100, labelKey: 'settings.railWidth.standard' },
+    ];
+    function railWidthPreset(pct) {
+      let best = RAIL_WIDTH_PRESETS[0];
+      let bestDiff = Infinity;
+      for (const p of RAIL_WIDTH_PRESETS) {
+        const d = Math.abs(p.pct - pct);
+        if (d < bestDiff) { bestDiff = d; best = p; }
+      }
+      return best;
+    }
+    // 元素上下间距四档：极窄 / 窄 / 中等 / 标准（直接存像素值，默认 9=中等）。
+    const RAIL_GAP_PRESETS = [
+      { id: 'xnarrow', px: 4, labelKey: 'settings.railGap.xnarrow' },
+      { id: 'narrow', px: 6, labelKey: 'settings.railGap.narrow' },
+      { id: 'medium', px: 9, labelKey: 'settings.railGap.medium' },
+      { id: 'standard', px: 12, labelKey: 'settings.railGap.standard' },
+    ];
+    function railGapPreset(px) {
+      let best = RAIL_GAP_PRESETS[0];
+      let bestDiff = Infinity;
+      for (const p of RAIL_GAP_PRESETS) {
+        const d = Math.abs(p.px - px);
+        if (d < bestDiff) { bestDiff = d; best = p; }
+      }
+      return best;
+    }
+    // 激活页签 7 档：与根元素 data-dsk-tab 一一对应（用户 2026-11-18 选入 1/2/4/5/6/7，并给玻璃凸起加一档细线版），默认玻璃凸起。
+    // 排列顺序：顶部颜色条一族（玻璃·细线→玻璃凸起→顶部标签）按条粗细由细到粗挨在一起，其余顺排。
+    const TAB_STYLE_OPTIONS = [
+      { id: 'glass-thin', labelKey: 'settings.tabStyle.glassThin' },
+      { id: 'glass', labelKey: 'settings.tabStyle.glass' },
+      { id: 'top', labelKey: 'settings.tabStyle.top' },
+      { id: 'pill', labelKey: 'settings.tabStyle.pill' },
+      { id: 'underline', labelKey: 'settings.tabStyle.underline' },
+      { id: 'outline', labelKey: 'settings.tabStyle.outline' },
+      { id: 'solid', labelKey: 'settings.tabStyle.solid' },
+    ];
+
+
+    // 运行中动效 10 档：与根元素 data-dsk-spin 取值一一对应，默认双色环。
+    const SPIN_STYLE_OPTIONS = [
+      { id: 'dual', labelKey: 'settings.spin.dual' },
+      { id: 'ring', labelKey: 'settings.spin.ring' },
+      { id: 'halo', labelKey: 'settings.spin.halo' },
+      { id: 'orig', labelKey: 'settings.spin.orig' },
+      { id: 'beads', labelKey: 'settings.spin.beads' },
+      { id: 'gap', labelKey: 'settings.spin.gap' },
+      { id: 'comet', labelKey: 'settings.spin.comet' },
+      { id: 'breath', labelKey: 'settings.spin.breath' },
+      { id: 'sweep', labelKey: 'settings.spin.sweep' },
+      { id: 'pulse', labelKey: 'settings.spin.pulse' },
+    ];
+
+
+    /** 分段选择行：右侧一组胶囊按钮（描边 + 轻阴影表达选中，不铺大色块）。 */
+    function SegmentedRow({ titleKey, descKey, value, options, onChange, disabled, child }) {
+      return h(
+        'div',
+        { className: child ? `${NS}-set-row ${NS}-set-row-child` : `${NS}-set-row` },
+        h('div', { style: { minWidth: 0 } },
+          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
+          h('div', { className: `${NS}-set-row-desc` }, t(descKey)),
+        ),
+        h(
+          'div',
+          { className: disabled ? `${NS}-set-seg ${NS}-set-seg-off` : `${NS}-set-seg`, role: 'group', 'aria-label': t(titleKey) },
+          options.map((opt) =>
+            h(
+              'button',
+              {
+                key: opt.id,
+                type: 'button',
+                className: `${NS}-set-seg-btn`,
+                'aria-pressed': value === opt.id ? 'true' : 'false',
+                disabled: disabled || undefined,
+                onClick: () => { if (!disabled) onChange(opt.id); },
+              },
+              t(opt.labelKey),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // 运行中动效选择：一排预览卡片，每档上方是真实旋转的 spinner（data-spin-preview 复用同一套样式变量）。
+    function SpinStyleRow({ titleKey, descKey, value, options, onChange, disabled }) {
+      return h(
+        'div',
+        { className: `${NS}-set-row ${NS}-set-row-col` },
+        h(
+          'div',
+          { style: { minWidth: 0 } },
+          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
+          h('div', { className: `${NS}-set-row-desc` }, t(descKey)),
+        ),
+        h(
+          'div',
+          { className: `${NS}-set-spin-cards`, role: 'group', 'aria-label': t(titleKey) },
+          options.map((opt) =>
+            h(
+              'button',
+              {
+                key: opt.id,
+                type: 'button',
+                className: `${NS}-set-spin-card`,
+                'aria-pressed': value === opt.id ? 'true' : 'false',
+                disabled: disabled || undefined,
+                onClick: () => { if (!disabled) onChange(opt.id); },
+              },
+              h('span', { className: `${NS}-set-spin-preview`, 'data-spin-preview': opt.id },
+                h(IconSpinner, { size: 30 })),
+              h('span', { className: `${NS}-set-spin-card-label` }, t(opt.labelKey)),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // 激活页签样式选择：一排预览卡，每档里是真实页签（[data-tab-preview] 复用页签自身的 CSS 声明，不是另画一套）。
+    function TabStyleCards({ titleKey, descKey, value, options, onChange, disabled, child }) {
+      return h(
+        'div',
+        { className: `${NS}-set-row ${NS}-set-row-col${child ? ` ${NS}-set-row-child` : ''}` },
+        h(
+          'div',
+          { style: { minWidth: 0 } },
+          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
+          h('div', { className: `${NS}-set-row-desc` }, t(descKey)),
+        ),
+        h(
+          'div',
+          { className: `${NS}-set-tab-cards`, role: 'group', 'aria-label': t(titleKey) },
+          options.map((opt) =>
+            h(
+              'button',
+              {
+                key: opt.id,
+                type: 'button',
+                className: `${NS}-set-tab-card`,
+                'aria-pressed': value === opt.id ? 'true' : 'false',
+                disabled: disabled || undefined,
+                onClick: () => { if (!disabled) onChange(opt.id); },
+              },
+              h('span', { className: `${NS}-set-tab-preview` },
+                h('span', { className: `${NS}-tabbar-tab is-active`, 'data-tab-preview': opt.id },
+                  h('span', { className: `${NS}-tabbar-tab-title` }, t('settings.tabStyle.sample')))),
+              h('span', { className: `${NS}-set-tab-card-label` }, t(opt.labelKey)),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // 滑杆行：右侧一个可拖动的 range，刻度即预设档位（stops 按 value 升序）。
+    // 内部按「最接近的档位下标」定位滑块，拖动时吸附到对应档位，存储值 = 该档 value。
+    function SliderRow({ titleKey, descKey, stops, value, onChange, disabled, child, defaultValue }) {
+      let idx = 0;
+      let best = Infinity;
+      for (let i = 0; i < stops.length; i++) {
+        const d = Math.abs(stops[i].value - value);
+        if (d < best) { best = d; idx = i; }
+      }
+      const cur = stops[idx] || stops[0];
+      return h(
+        'div',
+        { className: child ? `${NS}-set-row ${NS}-set-row-child` : `${NS}-set-row` },
+        h('div', { style: { minWidth: 0 } },
+          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
+          h('div', { className: `${NS}-set-row-desc` }, t(descKey)),
+        ),
+        h('div', { className: disabled ? `${NS}-set-slider-wrap ${NS}-set-seg-off}` : `${NS}-set-slider-wrap` },
+          h('div', { className: `${NS}-set-slider-readout` }, t(cur.labelKey)),
+          h('input', {
+            type: 'range',
+            className: `${NS}-set-slider`,
+            min: 0,
+            max: stops.length - 1,
+            step: 1,
+            value: idx,
+            disabled: disabled || undefined,
+            'aria-label': t(titleKey),
+            onInput: (e) => {
+              const i = Math.max(0, Math.min(stops.length - 1, Math.round(Number(e.target.value))));
+              const s = stops[i];
+              if (s && !disabled && s.value !== value) onChange(s.value);
+            },
+          }),
+          h('div', { className: `${NS}-set-slider-ticks` },
+            stops.map((s, i) =>
+              h('span', { key: s.id, className: `${NS}-set-slider-tick`, 'data-active': i === idx ? '1' : undefined }, t(s.labelKey)),
+            ),
+          ),
+          defaultValue !== undefined ? h('div', { className: `${NS}-slider-reset-row` },
+            h('button', { type: 'button', className: `${NS}-glass-reset`, disabled: disabled || undefined, onClick: () => onChange(defaultValue) }, t('settings.railGlass.reset')),
+          ) : null,
+        ),
+      );
+    }
+
+    /** 通用「恢复默认」小按钮（右对齐），供各调整滑杆组复用。 */
+    function ResetBtn({ onClick, disabled, child }) {
+      return h('div', { className: `${NS}-slider-reset-row`, style: child ? { paddingLeft: 20 } : undefined },
+        h('button', { type: 'button', className: `${NS}-glass-reset`, disabled: disabled || undefined, onClick }, t('settings.railGlass.reset')),
+      );
+    }
+
+    // core API 导出表（由 temp/analysis/make-registry-2b.mjs 生成）
+    const cockpitRows = {
+    Switch,
+    CONTENT_ALIGN_OPTIONS,
+    readContentAlign,
+    SelectRow,
+    RAIL_WIDTH_PRESETS,
+    railWidthPreset,
+    RAIL_GAP_PRESETS,
+    railGapPreset,
+    TAB_STYLE_OPTIONS,
+    SPIN_STYLE_OPTIONS,
+    SegmentedRow,
+    SpinStyleRow,
+    TabStyleCards,
+    SliderRow,
+    ResetBtn,
+    };
+    // ---------- 样式（一次性注入） ----------
     const STYLE_TEXT = `
 /* ===== 会话标签页导航 ===== */
 header.${NS}-compact .wSkVaW_crumbs{display:none!important;}
@@ -2379,10 +3033,9 @@ header.${NS}-onerow.${NS}-onerow-collapsed div[class*="_tabs"]{display:none !imp
    light=暗壁纸→浅字配深晕；dark=亮壁纸→深字配浅晕；一律加反向 text-shadow 光晕兜底高反差过渡区。 */
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="light"]{color:#f7f5ef;text-shadow:0 1px 2px rgba(0,0,0,.55),0 0 1px rgba(0,0,0,.45);}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="dark"]{color:#12141a;text-shadow:none;}
-/* 标签条本身没有底色、直接压在噪点壁纸上：中灰区(0.1~0.4)黑白字对比都不够、照片噪点还会让文字断断续续。
-   给每个标签垫一层很淡的白磨砂（与按钮芯片同一族材质），把底色抬到可控范围后再选墨色，任何壁纸下都清楚。
-   用户 2026-11-19 反馈「开多个标签页，标签页标题还是看不清」。 */
-.${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab:not([class*="glider"]){background-color:rgba(255,255,255,.26);border-radius:7px;}
+/* 未激活标签不铺任何底色（用户 2026-12-06 复报「没激活的为什么有白色底框，之前让你去掉了」→ 保持透明）。
+   可读性由下面 data-tb-fg 逐标签按壁纸极性选墨 + 反向 text-shadow 兜底，不再垫白磨砂。 */
+.${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab:not([class*="glider"]){background-color:transparent;}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="light"] .${NS}-tabbar-tab-close{color:rgba(255,255,255,.8);text-shadow:none;}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab[data-tb-fg="dark"] .${NS}-tabbar-tab-close{color:rgba(20,22,28,.72);text-shadow:none;}
 .${NS}-tabbar-host[data-tb-wall="1"] .${NS}-tabbar-tab.is-active{color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.14);font-weight:500;}
@@ -2600,6 +3253,26 @@ html[data-dsk-spin="pulse"] [data-row-key^="session:"] svg[data-state="ongoing"]
 @media (prefers-reduced-motion:reduce){.${NS}-capsule,.${NS}-capsule-glyph>svg,.${NS}-caret>svg,.${NS}-titlebar-sess-caret,.${NS}-tabbar-glider{transition:none;}.${NS}-capsule-spinner,.${NS}-row-spin,.${NS}-titlebar-spin,.${NS}-tabbar-tab-spin,.${NS}-tabbar-group-spin,.${NS}-set-spin-preview,.${NS}-spin-track{animation:none;}}
 /* 标题栏组合：📁 工作区名 /（会话名由宿主画，我们只补触发器与分隔符） */
 .${NS}-titlebar{display:inline-flex;align-items:center;gap:6px;min-width:0;}
+/* 清轨（隐藏侧栏轨道）时标题栏的落地位置。
+ * 只在 mac 桌面版生效：那里标题栏第一行（工作区/会话名）要跨越红绿灯所在的窗口 chrome 带，
+ * 宿主给的 padding 不够，会压住红绿灯（左）与右上角图标组（右，隐藏滚动条后右 padding 归零）。
+ * - [data-sidebar-collapsed] 挂在宿主 frame 元素上（data-platform 在其祖先 html 上），这里用宿主同款净空变量：
+ *   --dsh-frame-leading-clearance（mac 收起 160 / 全屏 84 / 抽屉兜底），减去面板自身 20px 左 padding，
+ *   正好把工作区名顶到「宿主展开/新建按钮之后」，与宿主会话标题同一基线，不再压红绿灯。
+ *   宿主本身也是这么算的（.titleRow 用 max(0, clearance - 20px)），所以两侧天然对齐。
+ *   右留 24px 兜住收起滚动条后归零的右内距，防右上头像/图标组贴边被裁。
+ * - 只在 darwin 生效：Windows 桌面/web 面板级收起本来就不在红绿灯下，保持原样不动。 */
+html[data-platform="darwin"] [data-sidebar-collapsed] .${NS}-titlebar-main{padding-inline-start:max(0px,calc(var(--dsh-frame-leading-clearance,0px) - 20px));}
+/* 我们的标题栏（工作区名）已经占据了宿主头部左列（grid-area:1/1）并顶到 seat 之后，
+ * 宿主 .titleRow 若再加一次 clearance 净空就会把会话名顶到很右边（工作区与会话名之间出现大空隙）。
+ * 因此在我们标题栏存在时，把宿主标题行的净空归零，让「工作区 / 会话名」紧挨着排。
+ * 守卫必须用 -titlebar-main（唯一的 leading 语义类）：泛类 .dsh-cockpit-titlebar 还会命中 actions 槽里
+ * 运行中的 spinner（21.js 的 titlebar-running-solo），那会把「无 leading」状态也误清零净空 → 会话标题贴最左被红绿灯压。 */
+html[data-platform="darwin"] [data-sidebar-collapsed] header:has(.${NS}-titlebar-main) [class*="_titleRow"]{padding-inline-start:0!important;}
+/* 导航关闭（三关全关 / 侧边栏导航）时没有工作区名 leading 承载净空，宿主会话标题在 titleRow 里必须自己留出安全距离：
+ * 无 -titlebar-main 时，显式把宿主标题行净空补回 clearance-20（与开导航时同一套算法），
+ * 避免「运行中 spinner 让 :has(.titlebar) 误命中 → 清零 → 标题贴 x=0 被红绿灯挡」的抖动。 */
+html[data-platform="darwin"] [data-sidebar-collapsed] header:not(:has(.${NS}-titlebar-main)) [class*="_titleRow"]{padding-inline-start:max(0px,calc(var(--dsh-frame-leading-clearance,0px) - 20px))!important;}
 .${NS}-titlebar-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border:0;border-radius:var(--dsw-radius-sm,8px);background:transparent;color:var(--dsw-alias-label-tertiary,#9b9ba3);cursor:pointer;padding:0;}
 .${NS}-titlebar-icon:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.16));color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-titlebar-icon:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#5b8cff));outline-offset:-2px;}
@@ -2736,6 +3409,22 @@ header.${NS}-extras-collapsed [data-slot="conversation.session.header.actions"] 
 .${NS}-plugin-card-badge{flex:none;font-size:11px;line-height:16px;padding:1px 7px;border-radius:999px;border:.5px solid color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 45%,transparent);color:var(--dsw-alias-state-business-primary,#4f8cff);}
 .${NS}-plugin-card-desc{font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-plugin-card-img{height:88px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--dsw-alias-border-l2,rgba(128,128,128,.28));border-radius:8px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
+.${NS}-plugin-card-shot{display:block;width:100%;height:auto;border-radius:8px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));background:var(--dsw-alias-bg-layer-3,#17171b);}
+.${NS}-plugin-card-badge-soon{border-color:color-mix(in srgb,var(--dsw-alias-state-warning-primary,#e0a030) 45%,transparent);color:var(--dsw-alias-state-warning-primary,#e0a030);}
+.${NS}-plugin-card-badge-ghost{border-color:var(--dsw-alias-border-l2,rgba(128,128,128,.28));color:var(--dsw-alias-label-secondary,#c9c9cf);}
+/* 未安装条目的「安装」按钮：与 .sv-btn 同款尺寸/描边，只用主题色表达「可操作」。
+   颜色全部走 token，深浅主题自适应；busy 时降透明 + 禁点，避免连点重复安装。 */
+.${NS}-plugin-install{flex:none;height:25px;padding:0 10px;display:inline-flex;align-items:center;appearance:none;border:1px solid color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 55%,transparent);border-radius:7px;background:transparent;color:var(--dsw-alias-state-business-primary,#4f8cff);font:inherit;font-size:11.5px;line-height:16px;cursor:pointer;transition:background .12s ease;}
+.${NS}-plugin-install:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 12%,transparent);}
+.${NS}-plugin-install[disabled]{opacity:.55;cursor:default;}
+.${NS}-plugin-readme{border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));border-radius:8px;padding:6px 9px;}
+.${NS}-plugin-readme-sum{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-size:var(--dsw-font-xxs-12-font-size,12px);font-weight:600;color:var(--dsw-alias-label-secondary,#c9c9cf);}
+.${NS}-plugin-readme-sum::-webkit-details-marker{display:none;}
+.${NS}-plugin-readme-caret{margin-left:auto;color:var(--dsw-alias-label-tertiary,#8e8e94);}
+.${NS}-plugin-readme-body{margin-top:6px;}
+.${NS}-plugin-readme-body p{margin:0 0 6px;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-secondary,#c9c9cf);}
+.${NS}-plugin-readme-more{font-size:11px;color:var(--dsw-alias-state-business-primary,#4f8cff);text-decoration:none;}
+.${NS}-plugin-card-repo{font-size:11px;color:var(--dsw-alias-state-business-primary,#4f8cff);text-decoration:none;}
 .${NS}-plugin-card-note{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
 .${NS}-plugin-card-foot{display:flex;justify-content:flex-end;margin-top:2px;}
 .${NS}-plugin-ext-toggle{padding:3px 10px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.28));border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary,#c9c9cf);font-size:12px;line-height:18px;cursor:pointer;transition:background .12s;}
@@ -2812,11 +3501,12 @@ header.${NS}-extras-collapsed [data-slot="conversation.session.header.actions"] 
 .${NS}-about-plugin-desc{flex:1;min-width:0;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-about-plugin-arrow{flex:none;font-size:12px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
 .${NS}-about-foot{margin-top:18px;padding-top:12px;border-top:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.2));}
-.${NS}-about-foot-top{display:flex;align-items:center;justify-content:space-between;gap:16px;}
+.${NS}-about-foot-top{display:flex;align-items:center;gap:16px;}
 .${NS}-about-ver{font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-secondary,#c9c9cf);}
-.${NS}-about-gh{font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-state-business-primary,#4f8cff);text-decoration:none;}
+.${NS}-about-gh{flex:none;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-state-business-primary,#4f8cff);text-decoration:none;}
 .${NS}-about-gh:hover{text-decoration:underline;}
-.${NS}-about-btn{display:inline-flex;align-items:center;align-self:flex-start;margin-top:12px;padding:5px 10px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12));font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-primary,#ececf0);text-decoration:none;}
+.${NS}-about-actions{display:flex;align-items:center;gap:14px;margin-top:12px;}
+.${NS}-about-btn{display:inline-flex;align-items:center;padding:5px 10px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12));font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-primary,#ececf0);text-decoration:none;}
 .${NS}-about-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.2));}
 .${NS}-about-note{margin:10px 0 0;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:18px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
 /* iOS 胶囊开关：44×26 白滑钮 + 主题色轨道，回弹曲线收尾（reduced-motion 下退化为普通过渡） */
@@ -2908,15 +3598,18 @@ html:root nav[data-cx-turnrail="dark"] button[class*="_mark"]:before{background:
    浮块坐标不写死：railFreePosition() 读宿主会话标题的 rect，让按钮垂直与标题中线对齐、
    水平左右留白相等；crumb 不在（空白态）时才用这里 8px 的兜底值。 */
 .${NS}-rail-btn[data-free="1"]{position:fixed;left:8px;top:8px;z-index:80;}
-/* 工作区按钮原本 margin-left:-8px 抵消自身 padding；前面多了按钮时撤掉，免得两个按钮贴一起。 */
-html.${NS}-rail-on .${NS}-titlebar-ws{margin-left:0;}
+/* 工作区按钮原本 margin-left:-8px 抵消自身 padding；前面多了按钮时撤掉，免得两个按钮贴一起。
+   仅非 mac：mac 收起态标题栏已在窗口 chrome 带之后（见上方 clearance 规则），启动按钮由宿主 seat 提供，
+   前面不再有自建按钮，保留 -8px 让图标与宿主会话标题同基线。 */
+html:not([data-platform="darwin"]).${NS}-rail-on .${NS}-titlebar-ws{margin-left:0;}
+html[data-platform="darwin"].${NS}-rail-on .${NS}-titlebar-ws{margin-left:-8px;}
 /* 收起态整组左移：宿主 crumb padding:4px 8px + titleCluster gap:10px ≈18px，
    再叠加上面撤掉的 8px 负 margin ≈26px 空白。按截图实测（DPR=2）逐轮收敛：
    竖线→内容原本 53 设备像素；左移 20px 后剩 13（6.5 CSS px），但按钮↔📁 有 24，
    两侧不对称；回调到 14px 后左侧 ≈25 设备像素，与右侧 24 对称（各 ≈12 CSS px）。
    负 margin 加在第一个 flex item 上带动整组，不改按钮与 📁 的相对间距；
-   data-free=1 的 fixed 浮块不适用。 */
-html.${NS}-rail-on .${NS}-rail-btn[data-free="0"]{margin-left:-14px;}
+   data-free=1 的 fixed 浮块不适用。仅非 mac：mac 收起态该按钮要么被宿主 seat 取代、要么由 clearance 规则定位，不能再左移。 */
+html:not([data-platform="darwin"]).${NS}-rail-on .${NS}-rail-btn[data-free="0"]{margin-left:-14px;}
 /* 收起态悬浮浮层：悬浮展开按钮时贴左缘弹出「工作区 / 会话」列表，鼠标可移入点选。
    纯 DOM 节点（按钮本身不占 slot），portal 到 body，position:fixed 由 railFlyPosition() 定位。 */
 .${NS}-rail-flyout{position:fixed;z-index:1090;display:none;flex-direction:column;width:260px;max-height:min(70vh,520px);padding:6px;overflow:auto;border-radius:12px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));background:var(--dsw-specific-menu,var(--dsw-alias-bg-base,Canvas));backdrop-filter:var(--dsw-menu-backdrop-filter,blur(18px));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,blur(18px));color:var(--dsw-alias-label-primary,CanvasText);box-shadow:var(--dsw-elevation-prominent,0 12px 32px rgba(0,0,0,.28));}
@@ -2964,6 +3657,9 @@ html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [class*="pane
 html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [data-sidebar-workspace-header]{margin-bottom:var(--dsh-cockpit-rail-gap,12px)!important;}
 html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] div:has(> button[class*="searchButton"]){margin-bottom:var(--dsh-cockpit-rail-gap,12px)!important;}
 html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [class*="footArea"]{gap:var(--dsh-cockpit-rail-gap,12px)!important;}
+/* panelList 末尾的「更多」按钮与下方 regionArea（工作区/Add workspace）是兄弟节点，不属于 panelList 的 gap，
+   故 panelList→regionArea 之间原本 0 间距、按钮贴死；这里补 margin-top 与其它项等距（用户 2026-12-03 报蓝框重叠）。 */
+html.${NS}-rail-spacing [data-sidebar-collapsed] [class*="railIn"] [class*="regionArea"]{margin-top:var(--dsh-cockpit-rail-gap,12px)!important;}
 /* 队列保险箱：输入框上方的一条提醒（数据按 sessionId 隔离） */
 /* 队列保险箱提醒条：宽度、居中、贴输入框的规则照抄宿主 QueueDock 的 .dock，
    于是它正好落在官方队列条原本占的位置，而不是 composerStack 的左缘。
@@ -3297,7 +3993,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
 .${NS}-mirror-fallback-hint{max-width:46ch;}
 .${NS}-mirror-fallback-code{max-width:100%;overflow:auto;padding:6px 8px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-2,#333);font-size:11px;opacity:.8;}
 `;
-
     function installStyles() {
       if (typeof document === 'undefined') return;
       let el = document.getElementById(`${NS}-styles`);
@@ -3308,102 +4003,16 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       }
       // 常驻修正：宿主侧栏底部 .*_scrollFade 的渐变终点写死 #f9fafb，头像上方会留一条浅灰带；
       // 该规则不依赖壁纸/主题开没开，随基础样式常驻。
-      const BASE_FIX_CSS = 'html:root [class*="scrollFade"]{background-image:none!important;}';
+      const BASE_FIX_CSS = 'html:root [class*="scrollFade"]{background-image:none!important;}'
+        // 第三方插件 @jingmei2/dsh-session-bin 的「彻底删除会话」弹窗（会话行「…」菜单）自带一层
+        // .dst-backdrop 全屏遮罩，误把拖放类令牌 --dsw-alias-bg-drop 当模态遮罩用
+        // （该令牌浅色主题下是 70% 白雾），点删除后整屏发白。这里把底色纠正为真正的模态遮罩
+        // 令牌 --dsw-alias-bg-mask，深浅色都正常；.dst-backdrop 只属于该插件，未装时无副作用。
+        + '.dst-backdrop{background:var(--dsw-alias-bg-mask-1,rgba(0,0,0,.32))!important;}';
       // client-hmr 只热换 JS 模块，旧的 <style> 会残留首次加载时的 CSS。
       // 每次 apply 都用最新 STYLE_TEXT 刷新，否则新增的 CSS 规则（月牙/时间列等）永远不生效。
       const fullCss = STYLE_TEXT + BASE_FIX_CSS;
       if (el.textContent !== fullCss) el.textContent = fullCss;
-    }
-    // ---------- 数据 store（face.map() 供数） ----------
-
-    const store = {
-      data: null,
-      loading: false,
-      listeners: new Set(),
-      subscribe(fn) {
-        store.listeners.add(fn);
-        return () => store.listeners.delete(fn);
-      },
-      notify() {
-        for (const fn of store.listeners) fn();
-      },
-      async load(face) {
-        if (store.loading) return;
-        if (!face || typeof face.map !== 'function') {
-          console.warn(LOG, 'face unavailable:', typeof face, face && Object.keys(face).slice(0, 8));
-          return;
-        }
-        store.loading = true;
-        store.notify();
-        try {
-          const res = await face.map();
-          const inner = res && typeof res === 'object' && 'ok' in res && 'value' in res ? res.value : res;
-          if (!inner || inner.ok !== true) console.warn(LOG, 'map() returned not-ok:', inner?.reason);
-          store.data = inner && inner.ok ? inner : { ok: false, workspaces: [], sessions: null, reason: inner?.reason };
-        } catch (e) {
-          console.warn(LOG, 'map failed:', e?.message ?? e);
-          store.data = { ok: false, workspaces: [], sessions: null, reason: e?.message ?? String(e) };
-        } finally {
-          store.loading = false;
-          store.notify();
-        }
-      },
-    };
-
-    function useStoreData() {
-      const [data, setData] = useState(() => store.data);
-      useEffect(() => store.subscribe(() => setData(store.data)), []);
-      return data;
-    }
-
-    /** 订阅官方 client store（getSnapshot/subscribe 形态，如 sessions.list / workspaces.list）。 */
-    function useSourceSnapshot(source) {
-      const [snap, setSnap] = useState(() =>
-        source && typeof source.getSnapshot === 'function' ? source.getSnapshot() : null,
-      );
-      useEffect(() => {
-        if (!source || typeof source.getSnapshot !== 'function') return undefined;
-        setSnap(source.getSnapshot());
-        if (typeof source.subscribe !== 'function') return undefined;
-        return source.subscribe(() => setSnap(source.getSnapshot()));
-      }, [source]);
-      return snap;
-    }
-
-    /** 官方同款（dsh-client-ui-conversation client.js:867/974）：主视图正显示的会话 = retainedBy.mainView > 0。 */
-    function mainViewSessionId(snap) {
-      const byId = snap && typeof snap === 'object' ? snap.byId : null;
-      if (!byId) return null;
-      for (const row of Object.values(byId)) {
-        if (row && (row.retainedBy?.mainView ?? 0) > 0) return row.id;
-      }
-      return null;
-    }
-
-    /** 会话 id → 所属工作区 id（workspace item 字段 workspaceId，face.map 回落结构是 id）。 */
-    function owningWorkspaceId(items, sessionId) {
-      if (!sessionId) return null;
-      const hit = (items ?? []).find((w) => Array.isArray(w.sessionIds) && w.sessionIds.includes(sessionId));
-      return hit ? hit.workspaceId ?? hit.id : null;
-    }
-
-    /** 官方同款（dsh-client-ui-workspace client.js:1694 recentWorkspace）：blank/未知会话归属最近使用的工作区。 */
-    function recentWorkspaceIdOf(items, byId) {
-      let best = null;
-      let bestAt = -Infinity;
-      for (const w of items ?? []) {
-        let at = Date.parse(w.createdAt) || 0;
-        for (const id of w.sessionIds ?? []) {
-          const row = byId?.[id];
-          const u = row?.updatedAt ? Date.parse(row.updatedAt) : NaN;
-          if (!Number.isNaN(u) && u > at) at = u;
-        }
-        if (at > bestAt) {
-          bestAt = at;
-          best = w.workspaceId ?? w.id ?? null;
-        }
-      }
-      return best;
     }
     // core 独立 bundle 兜底：startStateSync（core/07.js）会调 normalizeBubbleMaterial，
     // 但该函数定义在元包 features/27.js（bubble 材质迁移，非 core 职责）。
@@ -3445,6 +4054,14 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       cockpitExtensions, openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
       subscribePref(fn) { prefListeners.add(fn); return () => prefListeners.delete(fn); },
       TYPERT_REMOTE, typertSpec,
+      // 批次2：跨子包共用件 + 注册表门面（子包通过 core.Icons/core.Rows 取，不再自带副本）
+      Icons: cockpitIcons,
+      Rows: cockpitRows,
+      Sections: cockpitSections,
+      Strings: cockpitStrings,
+      hooks: cockpitHooks,
+      get face() { return cockpitRegistry.face; },
+      get suitePresent() { return cockpitRegistry.suitePresent; },
     };
     return {
       inject: ['slots'],
@@ -3509,6 +4126,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                       // 而是从这里复用同一个 face（getState/patchState/getAutoResumeConfig 等 RPC 都在上面）。
                       try { window.__dshCockpitCoreFace = face; } catch (_) { /* ignore */ }
                       void startStateSync(face);
+                      cockpitRegistry.face = face;
                     }
                   });
                 });

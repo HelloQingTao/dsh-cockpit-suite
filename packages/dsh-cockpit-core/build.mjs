@@ -1,13 +1,24 @@
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const coreDir = join(here, 'src/core');
-const parts = readdirSync(coreDir)
-  .filter((f) => /^\d+\.js$/.test(f))
+const sharedDir = join(here, 'src/shared');
+// core 数字分片（09.js 陈旧样式副本已删，样式以 shared/styles.js 为单源）
+const coreFiles = readdirSync(coreDir)
+  .filter((f) => /^\d+\.js$/.test(f) && f !== '09.js')
   .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
-  .map((f) => readFileSync(join(coreDir, f), 'utf8').replace(/\n$/, ''));
+  .map((f) => join(coreDir, f));
+// 跨子包共用件（styles/icons/rows），按文件名排序；必须排在 core 数字分片之后
+// （共用件引用 core 的 h / t / usePref 等，函数声明提升 + 调用时已定义）
+const sharedFiles = existsSync(sharedDir)
+  ? readdirSync(sharedDir)
+      .filter((f) => /^[\w-]+\.js$/.test(f))
+      .sort()
+      .map((f) => join(sharedDir, f))
+  : [];
+const parts = [...coreFiles, ...sharedFiles].map((p) => readFileSync(p, 'utf8').replace(/\n$/, ''));
 
 const header = `window.__ModuleLoader__.load({\n  id: 'dsh-cockpit-core',\n  factory(require) {\n`;
 const footer = `
@@ -51,6 +62,14 @@ const footer = `
       cockpitExtensions, openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
       subscribePref(fn) { prefListeners.add(fn); return () => prefListeners.delete(fn); },
       TYPERT_REMOTE, typertSpec,
+      // 批次2：跨子包共用件 + 注册表门面（子包通过 core.Icons/core.Rows 取，不再自带副本）
+      Icons: cockpitIcons,
+      Rows: cockpitRows,
+      Sections: cockpitSections,
+      Strings: cockpitStrings,
+      hooks: cockpitHooks,
+      get face() { return cockpitRegistry.face; },
+      get suitePresent() { return cockpitRegistry.suitePresent; },
     };
     return {
       inject: ['slots'],
@@ -115,6 +134,7 @@ const footer = `
                       // 而是从这里复用同一个 face（getState/patchState/getAutoResumeConfig 等 RPC 都在上面）。
                       try { window.__dshCockpitCoreFace = face; } catch (_) { /* ignore */ }
                       void startStateSync(face);
+                      cockpitRegistry.face = face;
                     }
                   });
                 });

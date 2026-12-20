@@ -12,8 +12,34 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PKG_ROOT = path.resolve(HERE, '..');
+
+/* ---------------- 包表（构建链唯一真源） ---------------- */
+
+/** 全部包：core（共用库）+ 6 个功能包（独立可用）+ suite（纯聚合） */
+export const PKG_SHORT = ['core', 'nav', 'rail', 'search', 'theme', 'composer', 'autoresume', 'suite'];
+
+/** short 名 → npm 包目录名 */
+export const PKG_DIRNAME = {
+  core: 'dsh-cockpit-core',
+  nav: 'dsh-cockpit-nav',
+  rail: 'dsh-cockpit-rail',
+  search: 'dsh-cockpit-search',
+  theme: 'dsh-cockpit-theme',
+  composer: 'dsh-cockpit-composer',
+  autoresume: 'dsh-cockpit-autoresume',
+  suite: 'dsh-cockpit-suite',
+};
+
 export const CORE_SRC = path.join(PKG_ROOT, 'dsh-cockpit-core', 'src', 'core');
+export const CORE_SHARED_SRC = path.join(PKG_ROOT, 'dsh-cockpit-core', 'src', 'shared');
 export const FEAT_SRC = path.join(PKG_ROOT, 'dsh-cockpit-suite', 'src', 'features');
+
+/** 功能包自己的分片目录（src/features）；core 例外（src/core + src/shared） */
+export function pkgFeatureRoot(short) {
+  if (!PKG_DIRNAME[short]) throw new Error(`[kit] 未知包: ${short}`);
+  if (short === 'core') return null;
+  return path.join(PKG_ROOT, PKG_DIRNAME[short], 'src', 'features');
+}
 
 /* ---------------- 分片读取与语句切分 ---------------- */
 
@@ -132,11 +158,18 @@ export function stmtNames(text) {
     .filter(Boolean);
 }
 
-function loadShards(dir, prefix) {
+function loadShards(dir, prefix, { pattern = /^\d+\.js$/ } = {}) {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir)
-    .filter((f) => /^\d+\.js$/.test(f))
-    .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+  const files = fs.readdirSync(dir).filter((f) => pattern.test(f));
+  files.sort((a, b) => {
+    const na = parseInt(a, 10), nb = parseInt(b, 10);
+    const an = Number.isNaN(na), bn = Number.isNaN(nb);
+    if (an && bn) return a < b ? -1 : a > b ? 1 : 0;
+    if (an) return 1;   // 非数字文件排在数字分片之后
+    if (bn) return -1;
+    return na - nb;
+  });
+  return files
     .map((f) => {
       const src = fs.readFileSync(path.join(dir, f), 'utf8');
       const id = `${prefix}/${f}`;
@@ -148,7 +181,16 @@ function loadShards(dir, prefix) {
 let _registry = null;
 export function registry() {
   if (_registry) return _registry;
-  const shards = [...loadShards(CORE_SRC, 'core'), ...loadShards(FEAT_SRC, 'feat')];
+  // 分片根：core/src/core + core/src/shared + 每个功能包自己的 src/features + suite/src/features
+  // 规范 shard id = `<包短名>/<文件名>`（core 的 shared 用 `core/shared/<名>.js`）
+  const shards = [
+    ...loadShards(CORE_SRC, 'core'),
+    ...loadShards(CORE_SHARED_SRC, 'core/shared', { pattern: /^[\w-]+\.js$/ }),
+  ];
+  for (const short of ['nav', 'rail', 'search', 'theme', 'composer', 'autoresume', 'suite']) {
+    const dir = pkgFeatureRoot(short);
+    if (dir) shards.push(...loadShards(dir, short));
+  }
   const byName = new Map();
   const byShard = new Map();
   for (const sh of shards) {
@@ -162,8 +204,29 @@ export function registry() {
       }
     }
   }
-  _registry = { shards, byName, byShard };
+  // 旧 id 兼容：历史统一用 `feat/NN.js` 前缀 → 现在规范 id 是 `suite/NN.js`
+  // （搬迁批次里所有 recipe 会改写成规范 id，别名只作过渡兜底）
+  const aliasByShard = new Map();
+  for (const sh of shards) {
+    if (sh.id.startsWith('suite/')) aliasByShard.set(`feat/${path.basename(sh.file)}`, sh.id);
+  }
+  _registry = { shards, byName, byShard, aliasByShard };
   return _registry;
+}
+
+/** 按 id 取分片：先查规范 id，再查旧 id 别名（feat/NN.js → suite/NN.js） */
+export function getShard(reg, id) {
+  if (!id) return null;
+  if (reg.byShard.has(id)) return reg.byShard.get(id);
+  const canon = reg.aliasByShard.get(id);
+  return canon ? reg.byShard.get(canon) : null;
+}
+
+/** 规范化 id（旧 id → 规范 id）；无法识别则原样返回 */
+export function canonicalShardId(reg, id) {
+  if (!id) return id;
+  if (reg.byShard.has(id)) return id;
+  return reg.aliasByShard.get(id) || id;
 }
 
 /* ---------------- 依赖闭包 ---------------- */
@@ -192,7 +255,8 @@ export function freeIdentsOf(text) {
 }
 
 export function collect({ shards: seedIds = [], symbols = [], warn = console.warn, externals = [], scope = null, dry = false }) {
-  const { byShard, byName } = registry();
+  const reg = registry();
+  const { byName } = reg;
   const ext = new Set(externals);
   const inScope = (shardId) => !scope || scope.includes(shardId.split('/')[0]);
   const picked = new Map(); // key = shardId + '#' + index
@@ -203,7 +267,7 @@ export function collect({ shards: seedIds = [], symbols = [], warn = console.war
     return true;
   };
   for (const id of seedIds) {
-    const sh = byShard.get(id);
+    const sh = getShard(reg, id);
     if (!sh) throw new Error(`[kit] 未知分片: ${id}`);
     for (const st of sh.stmts) addStmt(st);
   }
@@ -266,11 +330,12 @@ export function collect({ shards: seedIds = [], symbols = [], warn = console.war
  * 返回按分片顺序、同分片内原始顺序排好的语句数组。
  */
 export function selectStatements(entries, { warn = console.warn } = {}) {
-  const { byShard } = registry();
+  const reg = registry();
+  const { byShard } = reg;
   const picked = [];
   const seen = new Set();
   for (const e of entries) {
-    const sh = byShard.get(e.shard);
+    const sh = getShard(reg, e.shard);
     if (!sh) throw new Error(`[kit] 未知分片: ${e.shard}`);
     const st = sh.stmts.find((s) => (s.names || []).includes(e.name));
     if (!st) throw new Error(`[kit] 分片 ${e.shard} 中没有符号 ${e.name}`);

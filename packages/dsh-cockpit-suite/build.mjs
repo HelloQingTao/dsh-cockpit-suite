@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { registry, freeIdentsOf, stmtNames } from '../dsh-cockpit-build/kit.mjs';
+import { registry, freeIdentsOf, stmtNames, canonicalShardId } from '../dsh-cockpit-build/kit.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(join(here, p), 'utf8').replace(/\n$/, '');
@@ -13,7 +13,7 @@ const read = (p) => readFileSync(join(here, p), 'utf8').replace(/\n$/, '');
  * 子包 entry 由 suite 的 cordis.patch.yml 插行装载（meta-bundle）。
  * ------------------------------------------------------------------ */
 
-// 1) 收集子包认领的语句（feat 分片部分；core 分片由 suite 自带，不在此列）
+// 1) 收集子包认领的语句（功能分片部分；core 分片由 suite 自带，不在此列）
 const SUB_PKGS = [
   'dsh-cockpit-nav',
   'dsh-cockpit-rail',
@@ -22,19 +22,20 @@ const SUB_PKGS = [
   'dsh-cockpit-composer',
   'dsh-cockpit-autoresume',
 ];
-const claimed = new Map(); // 'feat/NN.js#i' -> 首个认领它的包
+const reg = registry();
+const claimed = new Map(); // '<pkg>/NN.js#i' -> 首个认领它的包
 for (const p of SUB_PKGS) {
   const recipe = JSON.parse(readFileSync(join(here, '..', p, 'src', 'recipe.json'), 'utf8'));
   for (const part of recipe.parts) {
     if (!part.shard) continue;
-    const key = `${part.shard}#${part.index}`;
+    // recipe 里可能仍写旧 id（feat/NN.js）→ 统一规范成 <pkg>/<file>.js
+    const key = `${canonicalShardId(reg, part.shard)}#${part.index}`;
     if (!claimed.has(key)) claimed.set(key, p);
   }
 }
 
 // 2) 残余种子 = 全量 − 认领
-const reg = registry();
-const featShards = reg.shards.filter((s) => s.id.startsWith('feat/'));
+const featShards = reg.shards.filter((s) => s.id.startsWith('suite/'));
 const coreNames = new Set();
 for (const sh of reg.shards.filter((s) => s.id.startsWith('core/'))) {
   for (const st of sh.stmts) for (const nm of st.names) coreNames.add(nm);
@@ -73,7 +74,11 @@ function freeIdentsForBackfill(text) {
 for (const st of picked.values()) {
     for (const id of freeIdentsForBackfill(st.text)) {
       if (declared.has(id) || coreNames.has(id)) continue;
-      const cands = (reg.byName.get(id) || []).filter((c) => c.shard.startsWith('feat/'));
+      // 物理搬移后，子包独占语句的来源分片可能已移到 <pkg>/NN.js；补回必须覆盖所有包，
+      // 否则 suite 聚合页（如 tint panel）引用搬走的声明会变成未定义符号。
+      // 过渡期：先把补回来源放宽到全包，保证搬移前后 bundle 字节一致；待批次4 解除
+      // suite 对子包组件的静态引用后，再整体删除补回逻辑，让 suite 真正纯聚合。
+      const cands = reg.byName.get(id) || [];
       if (!cands.length) continue;
       const missing = cands.filter((c) => !picked.has(`${c.shard}#${c.index}`));
       if (!missing.length) continue;
@@ -103,10 +108,18 @@ for (const st of list) {
   }
 }
 
-const coreParts = readdirSync(join(here, '../dsh-cockpit-core/src/core'))
-  .filter((f) => /^\d+\.js$/.test(f) && f !== '09.js')
-  .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
-  .map((f) => readFileSync(join(here, '../dsh-cockpit-core/src/core', f), 'utf8'));
+const coreBaseDir = join(here, '../dsh-cockpit-core/src/core');
+const coreSharedDir = join(here, '../dsh-cockpit-core/src/shared');
+const corePartFiles = [
+  ...readdirSync(coreBaseDir)
+    .filter((f) => /^\d+\.js$/.test(f) && f !== '09.js')
+    .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+    .map((f) => join(coreBaseDir, f)),
+  ...(existsSync(coreSharedDir)
+    ? readdirSync(coreSharedDir).filter((f) => /^[\w-]+\.js$/.test(f)).sort().map((f) => join(coreSharedDir, f))
+    : []),
+];
+const coreParts = corePartFiles.map((f) => readFileSync(f, 'utf8'));
 const galleryAssets = existsSync(join(here, 'src/gallery-assets.js')) ? [read('src/gallery-assets.js')] : [];
 
 const SUITE_VERSION = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')).version;

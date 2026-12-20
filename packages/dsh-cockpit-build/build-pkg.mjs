@@ -56,7 +56,7 @@ export function buildPkg(pkgName) {
       else texts.push(t);
       continue;
     }
-    const shard = reg.byShard.get(part.shard);
+    const shard = kit.getShard(reg, part.shard);
     if (!shard) { missing.push(`${part.shard}#${part.index}(分片不存在)`); continue; }
     const st = shard.stmts[part.index];
     if (!st) { missing.push(`${part.shard}#${part.index}(越界)`); continue; }
