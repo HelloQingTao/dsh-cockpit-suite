@@ -36,13 +36,28 @@
         }),
       );
     }
+    // 设置项数据注册到 core.Sections（suite 聚合页与独立页共用同一份渲染逻辑）。
+    // capsuleVariant 是枚举（mini/panel），用行级 renderer 保留原样 DOM；其余用默认 ToggleRow。
+    function registerComposerSections() {
+      if (!Sections || typeof Sections.register !== 'function') return;
+      Sections.register('composer.sec.main', {
+        tab: 'composer', pkg: 'composer', order: 1,
+        labelKey: 'settings.sec.composer',
+        rows: [
+          { id: 'set-capsule-toggle', titleKey: 'settings.capsuleToggle.title', descKey: 'settings.capsuleToggle.desc', prefKey: PREF_KEYS.capsuleEnabled, fallback: true },
+          { id: 'set-capsule-auto', renderer: CapsuleVariantRow },
+          { id: 'set-queue-vault', titleKey: 'queueVault.settings.title', descKey: 'queueVault.settings.desc', prefKey: PREF_KEYS.queueVault, fallback: true },
+          { id: 'set-draft-keep', titleKey: 'settings.draftKeep.title', descKey: 'settings.draftKeep.desc', prefKey: PREF_KEYS.draftKeep, fallback: true },
+        ],
+      });
+    }
     function ComposerPage() {
+      const sections = Rows && typeof Rows.renderSections === 'function'
+        ? Rows.renderSections('composer', Sections, Rows)
+        : [];
       return h('div', { className: `${NS}-composer-page`, style: { padding: '16px 20px' } },
         h('div', { className: `${NS}-set-group-title`, style: { fontWeight: 600, marginBottom: 10 } }, pageTitle()),
-        h(ComposerToggleRow, { titleKey: 'settings.capsuleToggle.title', descKey: 'settings.capsuleToggle.desc', prefKey: PREF_KEYS.capsuleEnabled, fallback: true }),
-        h(CapsuleVariantRow),
-        h(ComposerToggleRow, { titleKey: 'queueVault.settings.title', descKey: 'queueVault.settings.desc', prefKey: PREF_KEYS.queueVault, fallback: true }),
-        h(ComposerToggleRow, { titleKey: 'settings.draftKeep.title', descKey: 'settings.draftKeep.desc', prefKey: PREF_KEYS.draftKeep, fallback: true }),
+        sections,
       );
     }
 
@@ -79,6 +94,8 @@
     }
 
     function register(ctx) {
+      // 先注册设置项数据（无条件，装 suite 时也注册，为聚合页共用渲染铺路）。
+      registerComposerSections();
       // 聚合包在场就让位（聚合包 features/40.js 已装配全部 composer）
       // 判据优先读 boot payload：__DSH_BOOT__.entries 在客户端启动时就列全已安装插件，
       // 与 bundle 加载顺序无关（子包 apply 常早于 suite 的 bundle 求值，只读全局标志会漏判）。

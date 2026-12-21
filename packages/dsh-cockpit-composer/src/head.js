@@ -16,6 +16,7 @@ window.__ModuleLoader__.load({
     let h = null, useState = null, useEffect = null, useRef = null, useCallback = null;
     let usePref = null, readPref = null, readBoolPref = null, writePref = null, subscribePref = null;
     let installStyles = null, portal = null, readService = null, face = null;
+    let Rows = null, Sections = null;
     // factory 顶层不能碰 core API（此时 subscribePref/readPref/usePref 全是 null）：
     // 顶层 subPref(fn) 只入队，bindCore 成功后统一 flush。
     const _pendingSubs = [];
@@ -32,6 +33,7 @@ window.__ModuleLoader__.load({
       writePref = core.writePref || writePref; subscribePref = core.subscribePref || subscribePref;
       installStyles = core.installStyles || installStyles;
       portal = core.portal || portal; readService = core.readService || readService;
+      Rows = core.Rows || Rows; Sections = core.Sections || Sections;
       if (_pendingSubs.length) {
         const list = _pendingSubs.splice(0);
         list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} });

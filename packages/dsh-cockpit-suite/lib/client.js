@@ -2761,15 +2761,26 @@ window.__ModuleLoader__.load({
       const R = Rows || cockpitRows;
       const store = Sections;
       const list = store && typeof store.byTab === 'function' ? store.byTab(tab) : [];
-      return list.map((s) =>
-        h(
+      return list.map((s) => {
+        // 整节自绘兜底：meta.Component 是子包作用域的组件函数（闭包带子包的 t/usePref/pickColor 等），
+        // 整节交给它渲染，跳过 Section 外壳与 rows。供异构控件节（theme）与 RPC 动态区块（autoresume）保留独立安装原样外观。
+        if (typeof s.Component === 'function') {
+          return h(s.Component, { key: s.id, ...(s.props || {}) });
+        }
+        return h(
           R.Section,
           { key: s.id, labelKey: s.labelKey, descKey: s.descKey },
-          (s.rows || []).map((r, i) =>
-            h(R.ToggleRow, { key: r.id || i, ...r }),
-          ),
-        ),
-      );
+          (s.rows || []).map((r, i) => {
+            // 行级组件路由：renderer 可为函数引用（子包 wrapper / core 受控组件）或 core.Rows 上的组件名字符串；
+            // 缺省 ToggleRow。renderer 仅作路由指令，不透传给组件。
+            let Comp = R.ToggleRow;
+            if (typeof r.renderer === 'function') Comp = r.renderer;
+            else if (typeof r.renderer === 'string' && R[r.renderer]) Comp = R[r.renderer];
+            const { renderer, ...props } = r;
+            return h(Comp, { key: r.id || i, ...props });
+          }),
+        );
+      });
     }
 
     // 通用开关行：标题 + 描述 + 右侧 Switch。子包设置项复用（原 autoresume/26.js 定义，

@@ -5,13 +5,13 @@ window.__ModuleLoader__.load({
     // 改为 apply 时轮询绑定；所有依赖 core 的值都在函数执行时读闭包变量。
     let NS, LOG, t, h, useState, useEffect, PREF_KEYS, readPref, readBoolPref, writePref, readService,
       openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
-      timeLabel, relativeTime, subscribePref;
+      timeLabel, relativeTime, subscribePref, Rows, Sections;
     let RAIL = null;
     function bindCore(core) {
       ({
         NS, LOG, PREF_KEYS, t, h, useState, useEffect, readPref, readBoolPref, writePref, readService,
         openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
-        timeLabel, relativeTime, subscribePref,
+        timeLabel, relativeTime, subscribePref, Rows, Sections,
       } = core || {});
       RAIL = {
         frameSel: '[data-sidebar-collapsed]',
@@ -444,75 +444,49 @@ window.__ModuleLoader__.load({
       if (typeof subscribePref === 'function') subscribePref(sync);
       try { ctx.effect(() => () => railStop(), 'dsh-cockpit-rail: collapsed rail'); } catch (_) { /* ignore */ }
     }
-    // ---------- 设置页 section（rail 三个开关 + 宽度/间距，纯自绘） ----------
-    function Switch({ checked, onChange, label }) {
-      return h('button', {
-        className: `${NS}-switch`,
-        role: 'switch',
-        'aria-checked': checked,
-        'aria-label': label,
-        onClick: () => onChange(!checked),
-      });
-    }
-    function ToggleRow({ key, titleKey, descKey, prefKey, fallback, onToggle }) {
-      const [on, setOn] = typeof useState === 'function'
-        ? useState(readBoolPref(prefKey, fallback))
-        : [readBoolPref(prefKey, fallback), () => {}];
-      // 互斥开关（railZero↔railNarrow）写入对方 pref 后，双方 UI 都要跟着刷新。
-      // writePref 会 emitPref(key)，这里订阅并按 key 过滤，避免任意 pref 写入都重绘。
-      if (typeof useEffect === 'function' && typeof subscribePref === 'function') {
-        useEffect(() => subscribePref((changedKey) => {
-          if (changedKey && changedKey !== prefKey) return;
-          const next = readBoolPref(prefKey, fallback);
-          setOn((prev) => (prev === next ? prev : next));
-        }), [prefKey]);
-      }
-      return h('div', { className: `${NS}-set-row`, key },
-        h('div', { className: `${NS}-set-row-main` },
-          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
-          h('div', { className: `${NS}-set-row-desc` }, t(descKey)),
-        ),
-        h(Switch, {
-          checked: on,
-          label: t(titleKey),
-          onChange: (next) => {
-            setOn(next);
-            if (typeof onToggle === 'function') onToggle(next);
-            else writePref(prefKey, next);
-          },
-        }),
-      );
-    }
     const pageTitle = () => {
       try { return String(navigator.language || '').toLowerCase().startsWith('zh') ? '侧栏导航' : 'Rail'; }
       catch (_) { return 'Rail'; }
     };
+    // 设置项数据注册到 core.Sections（suite 聚合页与独立页共用同一份渲染逻辑）。
+    // 互斥开关（railZero↔railNarrow）用 core.Rows.ToggleRow 的 onToggle：core 版 usePref 订阅 + writePref emitPref，
+    // 写对方 pref 后双方 UI 自动刷新，无需本地 useEffect/subscribePref 手动同步。
+    function registerRailSections() {
+      if (!Sections || typeof Sections.register !== 'function') return;
+      Sections.register('rail.sec.nav', {
+        tab: 'rail', pkg: 'rail', order: 1,
+        labelKey: 'settings.sec.rail',
+        rows: [
+          { id: 'set-rail-nav', titleKey: 'settings.railNav.title', descKey: 'settings.railNav.desc', prefKey: PREF_KEYS.railNav, fallback: true },
+          {
+            id: 'set-rail-zero', titleKey: 'settings.railZero.title', descKey: 'settings.railZero.desc', prefKey: PREF_KEYS.railZero, fallback: false,
+            onToggle: (next) => {
+              writePref(PREF_KEYS.railZero, next);
+              if (next && readBoolPref(PREF_KEYS.railNarrow, true)) writePref(PREF_KEYS.railNarrow, false);
+            },
+          },
+          {
+            id: 'set-rail-narrow', titleKey: 'settings.railNarrow.title', descKey: 'settings.railNarrow.desc', prefKey: PREF_KEYS.railNarrow, fallback: true,
+            onToggle: (next) => {
+              writePref(PREF_KEYS.railNarrow, next);
+              if (next && readBoolPref(PREF_KEYS.railZero, false)) writePref(PREF_KEYS.railZero, false);
+            },
+          },
+        ],
+      });
+    }
     function RailPage() {
+      const sections = Rows && typeof Rows.renderSections === 'function'
+        ? Rows.renderSections('rail', Sections, Rows)
+        : [];
       return h('div', { className: `${NS}-rail-page`, style: { padding: '16px 20px' } },
         h('div', { className: `${NS}-set-group-title`, style: { fontWeight: 600, marginBottom: 10 } }, pageTitle()),
-        h(ToggleRow, {
-          key: 'rail-nav', titleKey: 'settings.railNav.title', descKey: 'settings.railNav.desc',
-          prefKey: PREF_KEYS.railNav, fallback: true,
-        }),
-        h(ToggleRow, {
-          key: 'rail-zero', titleKey: 'settings.railZero.title', descKey: 'settings.railZero.desc',
-          prefKey: PREF_KEYS.railZero, fallback: false,
-          onToggle: (next) => {
-            writePref(PREF_KEYS.railZero, next);
-            if (next && readBoolPref(PREF_KEYS.railNarrow, true)) writePref(PREF_KEYS.railNarrow, false);
-          },
-        }),
-        h(ToggleRow, {
-          key: 'rail-narrow', titleKey: 'settings.railNarrow.title', descKey: 'settings.railNarrow.desc',
-          prefKey: PREF_KEYS.railNarrow, fallback: true,
-          onToggle: (next) => {
-            writePref(PREF_KEYS.railNarrow, next);
-            if (next && readBoolPref(PREF_KEYS.railZero, false)) writePref(PREF_KEYS.railZero, false);
-          },
-        }),
+        sections,
       );
     }
     function register(ctx) {
+      // 先注册设置项数据（无条件，装 suite 时也注册，为聚合页共用渲染铺路）。
+      registerRailSections();
       // 聚合包在场（dsh-cockpit 元包已装）→ 清轨/浮层/设置页都由元包提供，本包让位，避免重复挂载。
       // 判据优先读 boot payload：__DSH_BOOT__.entries 在客户端启动时就列全已安装插件，
       // 与 bundle 加载顺序无关（子包 apply 常早于 suite 的 bundle 求值，只读全局标志会漏判）。
