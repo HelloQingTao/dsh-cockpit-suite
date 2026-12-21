@@ -4,8 +4,9 @@ window.__ModuleLoader__.load({
     // 本包的 factory 可能早于 core 的 apply 执行（bundle 顺序不保证），
     // 因此不能在这里抓 window.__dshCockpitCore；改为 apply 时轮询绑定，组件在渲染时读取闭包变量。
     let h, NS, t, useState, useEffect, lsGetItem, lsSetItem, unwrapRemote, TYPERT_REMOTE;
+    let Rows, Sections;
     function bindCore(core) {
-      ({ h, NS, t, useState, useEffect, lsGetItem, lsSetItem, unwrapRemote, TYPERT_REMOTE } = core || {});
+      ({ h, NS, t, useState, useEffect, lsGetItem, lsSetItem, unwrapRemote, TYPERT_REMOTE, Rows, Sections } = core || {});
     }
     const unwrap = (r) =>
       typeof unwrapRemote === 'function'
@@ -237,27 +238,48 @@ window.__ModuleLoader__.load({
       }
       return rows;
     }
-    function AutoResumePage({ getFace }) {
-      const [face, setFace] = useState(() => (typeof getFace === 'function' ? getFace() : null));
+    // 整节 Component：RPC 动态区块，face 异步轮询（直接读 core 发布的 window.__dshCockpitCoreFace，
+    // 与 registerPage 的 bindFace 同源），保留独立安装原样外观。
+    function AutoResumeSectionHost() {
+      const [face, setFace] = useState(() => {
+        try { return window.__dshCockpitCoreFace || null; } catch (_) { return null; }
+      });
       useEffect(() => {
         if (face) return undefined;
         const id = setInterval(() => {
-          const f = typeof getFace === 'function' ? getFace() : null;
-          if (f) {
-            setFace(f);
-            clearInterval(id);
-          }
+          let f = null;
+          try { f = window.__dshCockpitCoreFace || null; } catch (_) { /* ignore */ }
+          if (f) { setFace(f); clearInterval(id); }
         }, 300);
         return () => clearInterval(id);
       }, [face]);
-      return h(
-        'div',
-        { className: `${NS}-autoresume-page`, style: { padding: '16px 20px' } },
+      return h('div', null,
         h('div', { className: `${NS}-set-group-title`, style: { fontWeight: 600, marginBottom: 10 } }, pageTitle()),
         h(AutoResumeSection, { face }),
       );
     }
+    // 设置项整节注册到 core.Sections（suite 聚合页与独立页共用渲染）。
+    function registerAutoResumeSections() {
+      if (!Sections || typeof Sections.register !== 'function') return;
+      Sections.register('autoresume.sec.main', {
+        tab: 'autoresume', pkg: 'autoresume', order: 1,
+        labelKey: 'about.feat.resume',
+        Component: AutoResumeSectionHost,
+      });
+    }
+    function AutoResumePage() {
+      const sections = Rows && typeof Rows.renderSections === 'function'
+        ? Rows.renderSections('autoresume', Sections, Rows)
+        : [];
+      return h(
+        'div',
+        { className: `${NS}-autoresume-page`, style: { padding: '16px 20px' } },
+        sections,
+      );
+    }
     function registerPage(ctx) {
+      // 先注册设置项整节数据（无条件，装 suite 时也注册，为聚合页共用渲染铺路）。
+      registerAutoResumeSections();
       // 聚合包（dsh-cockpit）已提供完整设置页时，本独立包只保持宿主能力、不重复挂设置页。
       // 判据优先读 boot payload：__DSH_BOOT__.entries 在客户端启动时就列全已安装插件，
       // 与 bundle 加载顺序无关（子包 apply 常早于 suite 的 bundle 求值，只读全局标志会漏判）。
@@ -304,7 +326,7 @@ window.__ModuleLoader__.load({
         const dispose = ctx.slots.inject('settings.section', () =>
           ctx.slots.register(
             { name: 'settings.section', id: 'dsh-cockpit-autoresume', order: 160, label: () => pageTitle() },
-            () => h(AutoResumePage, { getFace: () => face }),
+            () => h(AutoResumePage),
           ),
         );
         ctx.effect(() => dispose, 'dsh-cockpit-autoresume: settings slot');

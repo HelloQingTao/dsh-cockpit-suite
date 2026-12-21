@@ -16,6 +16,7 @@ window.__ModuleLoader__.load({
     let h = null, useState = null, useEffect = null;
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let installStyles = null, face = null, usePref = null;
+    let Rows = null, Sections = null;
     let store = null, useStoreData = null, useSourceSnapshot = null, mainViewSessionId = null;
     let owningWorkspaceId = null, recentWorkspaceIdOf = null;
     const _pendingSubs = [];
@@ -36,6 +37,7 @@ window.__ModuleLoader__.load({
       mainViewSessionId = core.mainViewSessionId || mainViewSessionId;
       owningWorkspaceId = core.owningWorkspaceId || owningWorkspaceId;
       recentWorkspaceIdOf = core.recentWorkspaceIdOf || recentWorkspaceIdOf;
+      Rows = core.Rows || Rows; Sections = core.Sections || Sections;
       if (_pendingSubs.length) { const list = _pendingSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} }); }
       return true;
     };
@@ -4186,15 +4188,31 @@ window.__ModuleLoader__.load({
       if (typeof document === 'undefined') return;
       try { document.documentElement.setAttribute(TAB_ATTR, currentTabStyle()); } catch (e) { /* ignore */ }
     }
+    // 设置项数据注册到 core.Sections（suite 聚合页与独立页共用同一份渲染逻辑）。
+    // contentAlign 是枚举（default/left，写字符串）、spinStyle 是 10 档预览卡——用行级 renderer
+    // 函数引用保留独立页原样 DOM；4 个布尔行走 core.Rows.ToggleRow（usePref + writePref，与原 NavToggleRow 等价）。
+    function registerNavSections() {
+      if (!Sections || typeof Sections.register !== 'function') return;
+      Sections.register('nav.sec.main', {
+        tab: 'nav', pkg: 'nav', order: 1,
+        labelKey: 'settings.nav',
+        rows: [
+          { id: 'set-nav-enabled', titleKey: 'settings.navToggle.title', descKey: 'settings.navToggle.desc', prefKey: PREF_KEYS.navEnabled, fallback: true },
+          { id: 'set-nav-hover', titleKey: 'settings.navHover.title', descKey: 'settings.navHover.desc', prefKey: PREF_KEYS.navHover, fallback: true },
+          { id: 'set-nav-arrows', titleKey: 'settings.navArrows.title', descKey: 'settings.navArrows.desc', prefKey: PREF_KEYS.navArrows, fallback: false },
+          { id: 'set-nav-history', titleKey: 'settings.navHistory.title', descKey: 'settings.navHistory.desc', prefKey: PREF_KEYS.navHistory, fallback: false },
+          { id: 'set-content-align', renderer: ContentAlignRow },
+          { id: 'set-spin-style', renderer: SpinStyleRow },
+        ],
+      });
+    }
     function NavPage() {
+      const sections = Rows && typeof Rows.renderSections === 'function'
+        ? Rows.renderSections('nav', Sections, Rows)
+        : [];
       return h('div', { className: `${NS}-nav-page`, style: { padding: '16px 20px' } },
         h('div', { className: `${NS}-set-group-title`, style: { fontWeight: 600, marginBottom: 10 } }, pageTitle()),
-        h(NavToggleRow, { titleKey: 'settings.navToggle.title', descKey: 'settings.navToggle.desc', prefKey: PREF_KEYS.navEnabled, fallback: true }),
-        h(NavToggleRow, { titleKey: 'settings.navHover.title', descKey: 'settings.navHover.desc', prefKey: PREF_KEYS.navHover, fallback: true }),
-        h(NavToggleRow, { titleKey: 'settings.navArrows.title', descKey: 'settings.navArrows.desc', prefKey: PREF_KEYS.navArrows, fallback: false }),
-        h(NavToggleRow, { titleKey: 'settings.navHistory.title', descKey: 'settings.navHistory.desc', prefKey: PREF_KEYS.navHistory, fallback: false }),
-        h(ContentAlignRow),
-        h(SpinStyleRow),
+        sections,
       );
     }
 
@@ -4225,6 +4243,8 @@ window.__ModuleLoader__.load({
     }
 
     function register(ctx) {
+      // 先注册设置项数据（无条件，装 suite 时也注册，为聚合页共用渲染铺路）。
+      registerNavSections();
       // 聚合包在场就让位（聚合包 features/40.js 已装配全部 nav）
       // 判据优先读 boot payload：__DSH_BOOT__.entries 在客户端启动时就列全已安装插件，
       // 与 bundle 加载顺序无关（子包 apply 常早于 suite 的 bundle 求值，只读全局标志会漏判）。

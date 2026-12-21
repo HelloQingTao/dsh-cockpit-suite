@@ -135,7 +135,11 @@
       applyThemeColorNow();
     };
 
-    function ThemePage() {
+    // theme 六节是异构复合控件（SectionTitle/ChoiceRow/ThemeCard/StepRow/CustomColorRow），
+    // 依赖子包闭包里的 pickColor/normalizeHex/applyThemeColorNow/readGlowMode 等，无法拆成 rows 数据。
+    // 整节作为 Component 注册：renderSections 检测到 s.Component 时整节交给它渲染（跳过 Section 外壳），
+    // 保留独立安装原样外观；闭包在 theme 作用域，t/usePref/writePref 都是 theme 绑定的。
+    function ThemePageBody() {
       const color = usePref(PREF_KEYS.themeColor, 'violet');
       const effect = usePref(PREF_KEYS.themeEffect, 'frosted');
       const texture = usePref(PREF_KEYS.themeTexture, 'none');
@@ -143,7 +147,7 @@
       const composerBorder = usePref(PREF_KEYS.themeComposerBorder, 'default');
       const bgPreset = usePref(PREF_KEYS.themeBgPreset, '');
 
-      return h('div', { className: `${NS}-theme-page` },
+      return h('div', null,
         // ── 1. presets：主色 ─────────────────────────────────────────────
         h(SectionTitle, { label: t('tint.presets') || t('theme.presets.title') || '主题色' }),
         h(ThemeToggleRow, { titleKey: 'theme.color.enabled', descKey: 'theme.color.enabled.hint', prefKey: PREF_KEYS.themeColorEnabled, fallback: true }),
@@ -193,7 +197,25 @@
       );
     }
 
+    // 设置项整节注册到 core.Sections：整节 Component 交给子包闭包渲染，保留原样六节外观。
+    function registerThemeSections() {
+      if (!Sections || typeof Sections.register !== 'function') return;
+      Sections.register('theme.sec.main', {
+        tab: 'theme', pkg: 'theme', order: 1,
+        labelKey: 'settings.theme',
+        Component: ThemePageBody,
+      });
+    }
+    function ThemePage() {
+      const sections = Rows && typeof Rows.renderSections === 'function'
+        ? Rows.renderSections('theme', Sections, Rows)
+        : [];
+      return h('div', { className: `${NS}-theme-page` }, sections);
+    }
+
     function register(ctx) {
+      // 先注册设置项整节数据（无条件，装 suite 时也注册，为聚合页共用渲染铺路）。
+      registerThemeSections();
       // 聚合包在场就让位（features/40.js 已装配完整 theme 设置页与视觉链）
       // 判据优先读 boot payload：__DSH_BOOT__.entries 在客户端启动时就列全已安装插件，
       // 与 bundle 加载顺序无关（子包 apply 常早于 suite 的 bundle 求值，只读全局标志会漏判）。

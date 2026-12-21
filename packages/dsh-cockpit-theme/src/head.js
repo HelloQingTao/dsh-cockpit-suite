@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
     let h = null, useState = null, useEffect = null;
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let installStyles = null, usePref = null, lsGetItem = null, lsSetItem = null;
+    let Rows = null, Sections = null;
     // 延迟订阅队列：顶层 subPref(fn) 只收集，bindCore 后再 flush（照 dsh-cockpit-nav）
     const _pendingSubs = [];
     function subPref(fn) { if (typeof subscribePref === 'function') subscribePref(fn); else _pendingSubs.push(fn); }
@@ -77,6 +78,7 @@ window.__ModuleLoader__.load({
       installStyles = core.installStyles || installStyles;
       usePref = core.usePref || usePref;
       lsGetItem = core.lsGetItem || lsGetItem; lsSetItem = core.lsSetItem || lsSetItem;
+      Rows = core.Rows || Rows; Sections = core.Sections || Sections;
       if (_pendingSubs.length) {
         const list = _pendingSubs.splice(0);
         list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} });
