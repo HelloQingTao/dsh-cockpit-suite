@@ -1129,6 +1129,161 @@
     {
       "shard": "nav/34.js",
       "index": 8
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 0,
+      "name": "TAB_GROUP_COLORS"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 1,
+      "name": "tabUid"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 2,
+      "name": "readTabState"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 3,
+      "name": "tabStateHas"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 4,
+      "name": "tabStateLocate"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 5,
+      "name": "tabStateFlat"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 6,
+      "name": "tabStateAddSession"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 7,
+      "name": "tabStateRemoveSession"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 8,
+      "name": "tabStateEnforceMax"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 9,
+      "name": "tabStateMoveToNewGroup"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 10,
+      "name": "tabStateAddToGroup"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 11,
+      "name": "tabStateRemoveFromGroup"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 12,
+      "name": "tabStateUpdateGroup"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 13,
+      "name": "tabStateUngroup"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 14,
+      "name": "tabStateCloseGroup"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 15,
+      "name": "tabStateKeepOnly"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 16,
+      "name": "tabStateCloseRight"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 17,
+      "name": "tabStateDrop"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 18,
+      "name": "TabMenu"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 19,
+      "name": "createMirrorBarStore"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 20,
+      "name": "SessionTabBar"
+    },
+    {
+      "shard": "nav/40.js",
+      "index": 21,
+      "name": "installSessionTabBar"
+    },
+    {
+      "shard": "search/19.js",
+      "index": 1,
+      "name": "usePopover"
+    },
+    {
+      "shard": "search/19.js",
+      "index": 3,
+      "name": "Menu"
+    },
+    {
+      "shard": "search/19.js",
+      "index": 2,
+      "name": "SessionStatusMark"
+    },
+    {
+      "shard": "search/19.js",
+      "index": 5,
+      "name": "buildSessionRows"
+    },
+    {
+      "shard": "composer/24.js",
+      "index": 14,
+      "name": "qvContentText"
+    },
+    {
+      "shard": "search/33.js",
+      "index": 3,
+      "name": "inputActionsMap"
+    },
+    {
+      "shard": "search/33.js",
+      "index": 4,
+      "name": "stashInputActions"
+    },
+    {
+      "shard": "rail/32.js",
+      "index": 1,
+      "name": "basename"
+    },
+    {
+      "shard": "rail/32.js",
+      "index": 2,
+      "name": "findWorkspaceIdOfSession"
     }
   ]
 }

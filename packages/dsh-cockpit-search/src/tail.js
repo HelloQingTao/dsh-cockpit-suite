@@ -87,7 +87,7 @@
         return !!window.__dshCockpitSuitePresent;
       };
       try {
-        if (suiteInstalled() || (ctx && typeof ctx.get === 'function' && ctx.get('cockpitExtensions'))) {
+        if (suiteInstalled()) {
           console.info(LOG, '聚合包已提供搜索装配，跳过独立注册');
           return;
         }

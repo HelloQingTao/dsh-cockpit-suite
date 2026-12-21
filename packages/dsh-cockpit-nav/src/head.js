@@ -10,6 +10,16 @@ window.__ModuleLoader__.load({
     const React = require('react');
     let ReactDOM = null;
     try { ReactDOM = require('react-dom'); } catch (_) { /* optional */ }
+    // React 18：createRoot 在 react-dom/client，react-dom 根包可能只有 legacy render。
+    // tabBar 用 createRoot 独立挂载，独立装时需从 client 子路径补齐。
+    if (ReactDOM && typeof ReactDOM.createRoot !== 'function') {
+      try {
+        const client = require('react-dom/client');
+        if (client && typeof client.createRoot === 'function') {
+          ReactDOM = Object.assign({}, ReactDOM, { createRoot: client.createRoot });
+        }
+      } catch (_) { /* optional */ }
+    }
 
     // core 公共运行时绑定（apply 时轮询：factory 可能早于 core apply）
     let NS = 'dsh-cockpit', LOG = '[dsh-cockpit-nav]', PREF_KEYS = {}, t = (s) => s;
@@ -23,6 +33,12 @@ window.__ModuleLoader__.load({
     let setNavMaster = null;
     let store = null, useStoreData = null, useSourceSnapshot = null, mainViewSessionId = null;
     let owningWorkspaceId = null, recentWorkspaceIdOf = null;
+    // 独立装 nav：WorkspaceMenu/SessionMenu 用到的 core API + 图标（suite 场景靠闭包补回拿到，独立装需显式绑定）
+    let readService = null, openSession = null, openWorkspace = null, addWorkspace = null, startSessionIn = null;
+    let viewSessionStore = null, timeLabel = null;
+    let IconFolder = null, IconFolderOpen = null, IconChevronDown = null, IconPlus = null;
+    let IconUsers = null, IconLock = null, IconActivity = null, IconSliders = null, IconListChecks = null;
+    let IconCheck = null;
     const _pendingSubs = [];
     function subPref(fn) { if (typeof subscribePref === 'function') subscribePref(fn); else _pendingSubs.push(fn); }
     const bindCore = (core) => {
@@ -45,6 +61,18 @@ window.__ModuleLoader__.load({
       recentWorkspaceIdOf = core.recentWorkspaceIdOf || recentWorkspaceIdOf;
       Rows = core.Rows || Rows; Sections = core.Sections || Sections;
       setNavMaster = core.setNavMaster || setNavMaster;
+      readService = core.readService || readService;
+      openSession = core.openSession || openSession; openWorkspace = core.openWorkspace || openWorkspace;
+      addWorkspace = core.addWorkspace || addWorkspace; startSessionIn = core.startSessionIn || startSessionIn;
+      viewSessionStore = core.viewSessionStore || viewSessionStore;
+      timeLabel = core.timeLabel || timeLabel;
+      const I = core.Icons || {};
+      IconFolder = I.IconFolder || IconFolder; IconFolderOpen = I.IconFolderOpen || IconFolderOpen;
+      IconChevronDown = I.IconChevronDown || IconChevronDown; IconPlus = I.IconPlus || IconPlus;
+      IconUsers = I.IconUsers || IconUsers; IconLock = I.IconLock || IconLock;
+      IconActivity = I.IconActivity || IconActivity; IconSliders = I.IconSliders || IconSliders;
+      IconListChecks = I.IconListChecks || IconListChecks;
+      IconCheck = I.IconCheck || IconCheck; IconSpinner = I.IconSpinner || IconSpinner;
       if (_pendingSubs.length) { const list = _pendingSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} }); }
       return true;
     };
@@ -52,6 +80,32 @@ window.__ModuleLoader__.load({
     // 独立装 nav 时 tint 色板没有 theme 包（refreshTintPanelContrast 定义在 theme/28.js，
     // 不在 core 键表里）→ 本地 no-op，避免 ReferenceError；装 suite 时 theme 在后会覆盖 window 上那份。
     function refreshTintPanelContrast() {}
+
+    // 标签页分组（SessionTabBar）的颜色钩子定义在 theme/28.js（theme 域深耦合），
+    // 独立装 nav 时无 theme 包 → 本地 no-op，避免 ReferenceError。
+    // SessionTabBar 内调用点全在 try/catch 内；装 suite 时 nav 让位、不安装 tabbar，
+    // suite/40.js 用自己的真实钩子，故这些 no-op 只影响独立装场景。
+    function scheduleTabbarColors() {}
+    function mirrorContrastToTabbar() {}
+    function ensureTabbarColorHooks() {}
+    function attachTabbarColorObserver() {}
+    function refreshNavHistoryContrast() {}
+    function refreshNavArrowContrast() {}
+    function refreshPopContrast() {}
+
+    // 独立装 nav：core 内部变量/门面在独立 bundle 里拿不到，本地兜底。
+    // moduleCtx 在 core 里从未赋值（readService 内部容错）。
+    const moduleCtx = null;
+    // features/10.js 把 stateSynced 当布尔用（if (!stateSynced) return）。独立装时无 core 分片，
+    // 用 let + 收到任意 pref 广播后置 true（core 同步完成会 emitPref），贴近 core 原语义。
+    let stateSynced = false;
+    // features 里裸用 prefListeners.add/delete：代理到 core.subscribePref，保证写 pref 后 nav 重渲染；
+    // add 时顺带把 stateSynced 置 true（首次广播≈同步完成）。
+    const prefListeners = {
+      add(fn) { stateSynced = true; try { subPref(fn); } catch (_) {} },
+      delete(fn) { /* core.subscribePref 返回的 unsub 未保留；无操作数，避免 features 抛错 */ },
+      forEach(fn) { /* no-op：core 侧自行广播 */ },
+    };
 
     // —— 内联小函数（不在 core 47 键，从 features/ 摘取原文）——
     // StrokeIcon（features/18.js:138-156，供 02.js 的 IconTint）

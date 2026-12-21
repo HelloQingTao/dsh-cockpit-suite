@@ -523,7 +523,7 @@
         } catch (_) { /* ignore */ }
         return !!window.__dshCockpitSuitePresent;
       };
-      try { if (suiteInstalled() || (ctx && typeof ctx.get === 'function' && ctx.get('cockpitExtensions'))) return; }
+      try { if (suiteInstalled()) return; }
       catch (_) { /* 独立安装，继续 */ }
       try {
         installCollapsedRail(ctx);

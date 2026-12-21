@@ -302,7 +302,7 @@ window.__ModuleLoader__.load({
         return !!window.__dshCockpitSuitePresent;
       };
       try {
-        if (suiteInstalled() || (ctx && typeof ctx.get === 'function' && ctx.get('cockpitExtensions'))) {
+        if (suiteInstalled()) {
           console.info('[dsh-cockpit-autoresume] 聚合包已提供设置页，跳过独立设置页注册');
           return;
         }

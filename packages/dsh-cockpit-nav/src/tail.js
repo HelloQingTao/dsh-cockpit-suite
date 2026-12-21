@@ -463,13 +463,32 @@
         return !!window.__dshCockpitSuitePresent;
       };
       try {
-        if (suiteInstalled() || (ctx && typeof ctx.get === 'function' && ctx.get('cockpitExtensions'))) {
+        // 只用 boot entries / suitePresent 判聚合包在场。core 也提供 cockpitExtensions service，
+        // 用它当判据会在「独立装 core+nav」时误判 suite 在场，导致跳过全部导航 slot 注册。
+        if (suiteInstalled()) {
           console.info(LOG, '聚合包已提供导航装配，跳过独立注册');
           return;
         }
       } catch (e) { /* 独立安装，继续 */ }
       startNavSyncs(ctx);
       registerNavHeadSlots(ctx);
+      // 标签页分组（SessionTabBar）：独立装 nav 时也要可用。sources 用 {} 空对象
+      // （如 40.js:2091），组件内 useSourceSnapshot(undefined) 走 store 兜底。
+      // installSessionTabBar 是纯 DOM 注入（不占 slot），颜色钩子调用点全在 try/catch 内。
+      try {
+        const tabSources = {};
+        const grabTab = (name) => {
+          try {
+            const svc = ctx.get ? ctx.get(name) : ctx[name];
+            if (svc && svc.list && typeof svc.list.getSnapshot === 'function') tabSources[name] = svc.list;
+          } catch (_) { /* 未注入跳过 */ }
+        };
+        grabTab('sessions');
+        grabTab('workspaces');
+        installSessionTabBar(ctx, tabSources);
+      } catch (e) {
+        console.warn(LOG, 'tabbar: setup failed:', e && e.message ? e.message : e);
+      }
       // 设置页
       try {
         const dispose = ctx.slots.inject('settings.section', () =>
