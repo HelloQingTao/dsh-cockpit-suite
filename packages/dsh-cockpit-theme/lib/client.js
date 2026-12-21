@@ -15,6 +15,9 @@ window.__ModuleLoader__.load({
     // 注意：factory 顶层这些 API 全是 null —— 只能收集，不能调用。
     let NS = 'dsh-cockpit', LOG = '[dsh-cockpit-theme]', PREF_KEYS = {}, t = (s) => s;
     let h = null, useState = null, useEffect = null;
+    // MaterialSelectRow（composerVisual 视觉节自绘所需）来自 suite/25.js 单源分片，
+    // 其闭包用到 useRef/useCallback/useLayoutEffect/portal，需在此绑定 core 同名 API。
+    let useRef = null, useCallback = null, useLayoutEffect = null, portal = null;
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let installStyles = null, usePref = null, lsGetItem = null, lsSetItem = null;
     let Rows = null, Sections = null;
@@ -72,6 +75,8 @@ window.__ModuleLoader__.load({
       };
       h = core.h || h;
       useState = core.useState || useState; useEffect = core.useEffect || useEffect;
+      useRef = core.useRef || useRef; useCallback = core.useCallback || useCallback;
+      useLayoutEffect = core.useLayoutEffect || useLayoutEffect; portal = core.portal || portal;
       readBoolPref = core.readBoolPref || readBoolPref;
       readPref = core.readPref || readPref; writePref = core.writePref || writePref;
       subscribePref = core.subscribePref || subscribePref;
@@ -5770,6 +5775,121 @@ window.__ModuleLoader__.load({
         enabled ? h(GlassRows, { key: 'avatar-glass' }) : null,
         h('div', { className: `${NS}-set-row-desc`, style: { marginTop: '10px' } }, t('avatar.note')),
       );
+    }
+    function MaterialSelectRow({ titleKey, descKey, prefKey, child, resolve, disabled }) {
+      // stored 仅用于订阅本 key 变化；resolve() 会额外把历史 grid/flow 兜底算进来。
+      const stored = usePref(prefKey, null);
+      const value = resolve
+        ? resolve()
+        : ((stored === 'grid' || stored === 'flow' || stored === 'follow') ? stored : 'follow');
+      const [open, setOpen] = useState(false);
+      const [pos, setPos] = useState(null);
+      const trigRef = useRef(null);
+      const menuRef = useRef(null);
+      const cur = THEME_MATERIAL_OPTIONS.find((o) => o.id === value) || THEME_MATERIAL_OPTIONS[0];
+      const thumbStyle = (id) => {
+        const m = THEME_MATERIALS[id];
+        return m ? {
+          backgroundImage: `linear-gradient(135deg,#cfc7ec,#bcc9e6,#ddc3d9),url("${m.url}")`,
+          backgroundSize: 'cover,cover', backgroundBlendMode: 'normal,overlay',
+        } : undefined;
+      };
+      const thumb = (id, cls) => h('span', {
+        className: `${NS}-mat-thumb${id === 'follow' ? ` ${NS}-mat-thumb-follow` : ''}${cls ? ` ${cls}` : ''}`,
+        style: thumbStyle(id), 'aria-hidden': 'true',
+      }, id === 'follow' ? h('span', { className: `${NS}-mat-thumb-ico` }, '↻') : null);
+      const place = useCallback(() => {
+        const el = trigRef.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const menuW = Math.max(288, Math.round(r.width));
+        const mh = menuRef.current ? menuRef.current.offsetHeight : 264;
+        const vw = window.innerWidth || 1200;
+        const vh = window.innerHeight || 800;
+        let left = Math.round(r.right - menuW);
+        left = Math.max(8, Math.min(left, vw - menuW - 8));
+        let top = Math.round(r.bottom + 6);
+        if (top + mh > vh - 8) {
+          const above = Math.round(r.top - mh - 6);
+          top = above >= 8 ? above : Math.max(8, vh - mh - 8);
+        }
+        setPos({ left, top, width: menuW });
+      }, []);
+      useLayoutEffect(() => {
+        if (!open) return undefined;
+        place();
+        // 菜单是玻璃浮层：开合后立刻按「真实背衬（设置面板/主题表面）」合成选墨，避免白玻璃压浅面板判错极性
+        const timer = setTimeout(() => { try { if (menuRef.current) refreshMatMenuContrast(menuRef.current); } catch (e) { /* ignore */ } }, 30);
+        return () => clearTimeout(timer);
+      }, [open, place]);
+      useEffect(() => {
+        if (!open) return undefined;
+        const onDown = (e) => {
+          const tg = e.target;
+          if (menuRef.current && menuRef.current.contains(tg)) return;
+          if (trigRef.current && trigRef.current.contains(tg)) return;
+          setOpen(false);
+        };
+        const onKey = (e) => { if (e.key === 'Escape') { setOpen(false); try { trigRef.current && trigRef.current.focus(); } catch (_) {} } };
+        const onScroll = (e) => {
+          if (menuRef.current && menuRef.current.contains(e.target)) return;
+          place();
+        };
+        document.addEventListener('mousedown', onDown, true);
+        document.addEventListener('keydown', onKey, true);
+        window.addEventListener('scroll', onScroll, true);
+        window.addEventListener('resize', onScroll);
+        return () => {
+          document.removeEventListener('mousedown', onDown, true);
+          document.removeEventListener('keydown', onKey, true);
+          window.removeEventListener('scroll', onScroll, true);
+          window.removeEventListener('resize', onScroll);
+        };
+      }, [open, place]);
+      const menu = open ? portal(
+        h('div', {
+          ref: menuRef, className: `${NS}-mat-menu`, role: 'listbox', 'aria-label': t(titleKey),
+          style: {
+            position: 'fixed', right: 'auto', bottom: 'auto',
+            left: (pos ? pos.left : 0) + 'px', top: (pos ? pos.top : -9999) + 'px',
+            width: (pos ? pos.width : 288) + 'px', zIndex: 2000,
+          },
+        },
+          THEME_MATERIAL_OPTIONS.map((o) =>
+            h('button', {
+              key: o.id, type: 'button', role: 'option',
+              'aria-selected': o.id === value ? 'true' : 'false',
+              className: `${NS}-mat-opt${o.id === value ? ' is-on' : ''}`,
+              onClick: () => { writePref(prefKey, o.id); setOpen(false); },
+            },
+              thumb(o.id),
+              h('span', { className: `${NS}-mat-info` },
+                h('span', { className: `${NS}-mat-name` }, t(o.labelKey)),
+                h('span', { className: `${NS}-mat-desc` }, t(o.descKey)),
+              ),
+              h('span', { className: `${NS}-mat-radio`, 'aria-hidden': 'true' }),
+            )),
+        ), document.body) : null;
+      return h('div', { className: `${NS}-set-row${child ? ` ${NS}-set-row-child` : ''}` },
+        h('div', { style: { minWidth: 0 } },
+          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
+          descKey ? h('div', { className: `${NS}-set-row-desc` }, t(descKey)) : null,
+        ),
+        h('div', { className: disabled ? `${NS}-chip-picker ${NS}-set-seg-off` : `${NS}-chip-picker` },
+          h('button', {
+            type: 'button', ref: trigRef, className: `${NS}-mat-trigger`,
+            'aria-haspopup': 'listbox', 'aria-expanded': open ? 'true' : 'false',
+            'aria-label': t(titleKey), title: t(cur.labelKey),
+            disabled: disabled || undefined, 'aria-disabled': disabled ? 'true' : undefined,
+            onClick: () => { if (disabled) return; setOpen((o) => !o); },
+          },
+            thumb(value),
+            h('span', { className: `${NS}-mat-trigger-label` }, t(cur.labelKey)),
+            h('span', { className: `${NS}-chip-caret`, 'aria-hidden': 'true' }),
+          ),
+          menu,
+        ),
+      );
     }    // ══════════ 设置页（theme 六分节） + 注册（照 dsh-cockpit-nav 结构）══════════
     function pageTitle() {
       return t('theme.title') || t('settings.theme') || '主题';
@@ -5907,87 +6027,269 @@ window.__ModuleLoader__.load({
       applyThemeColorNow();
     };
 
-    // theme 六节是异构复合控件（SectionTitle/ChoiceRow/ThemeCard/StepRow/CustomColorRow），
-    // 依赖子包闭包里的 pickColor/normalizeHex/applyThemeColorNow/readGlowMode 等，无法拆成 rows 数据。
-    // 整节作为 Component 注册：renderSections 检测到 s.Component 时整节交给它渲染（跳过 Section 外壳），
-    // 保留独立安装原样外观；闭包在 theme 作用域，t/usePref/writePref 都是 theme 绑定的。
-    function ThemePageBody() {
-      const color = usePref(PREF_KEYS.themeColor, 'violet');
-      const effect = usePref(PREF_KEYS.themeEffect, 'frosted');
-      const texture = usePref(PREF_KEYS.themeTexture, 'none');
-      const glow = readGlowMode();
-      const composerBorder = usePref(PREF_KEYS.themeComposerBorder, 'default');
-      const bgPreset = usePref(PREF_KEYS.themeBgPreset, '');
-
-      return h('div', null,
-        // ── 1. presets：主色 ─────────────────────────────────────────────
-        h(SectionTitle, { label: t('tint.presets') || t('theme.presets.title') || '主题色' }),
-        h(ThemeToggleRow, { titleKey: 'theme.color.enabled', descKey: 'theme.color.enabled.hint', prefKey: PREF_KEYS.themeColorEnabled, fallback: true }),
-        h(ChoiceRow, {
-          titleKey: 'theme.color.title', descKey: 'theme.color.hint', value: color, options: THEME_PRESETS.filter((p) => !p.distro), onPick: pickColor,
-          render: (p, active, onPick) => h(ThemeCard, { p, active, label: t(p.labelKey), onPick }),
-        }),
-        h(CustomColorRow),
-
-        // ── 2. themePresets：发行版套餐 ──────────────────────────────────
-        h(SectionTitle, { label: t('theme.presets.title') || '预设套餐' }),
-        h(ThemeToggleRow, { titleKey: 'theme.presets.enabled', descKey: 'theme.presets.hint', prefKey: PREF_KEYS.themePresetsEnabled, fallback: false }),
-        h(ChoiceRow, {
-          titleKey: 'theme.presets.distro', descKey: 'theme.presets.distro.hint', value: color,
-          options: THEME_PRESETS.filter((p) => p.distro),
-          onPick: (id) => {
-            pickColor(id);
-            writePref(PREF_KEYS.themePresetsEnabled, true);
-          },
-          render: (p, active, onPick) => h(ThemeCard, { p, active, label: t(p.labelKey), onPick }),
-        }),
-        h(StepRow, { titleKey: 'theme.dot.spacing', descKey: 'theme.dot.spacing.hint', prefKey: PREF_KEYS.themeDotSpacing, fallback: 22, min: 8, max: 48, step: 2 }),
-
-        // ── 3. fx：主题效果 ──────────────────────────────────────────────
-        h(SectionTitle, { label: t('theme.fx.title') || '主题效果' }),
-        h(ChoiceRow, { titleKey: 'theme.fx.mode', descKey: 'theme.fx.hint', value: effect, options: THEME_FX_OPTIONS, onPick: (id) => writePref(PREF_KEYS.themeEffect, id) }),
-        h(ChoiceRow, {
-          titleKey: 'theme.fx.border', descKey: 'theme.fx.border.hint',
-          value: composerBorder, options: THEME_COMPOSER_BORDER_OPTIONS,
-          onPick: (id) => writePref(PREF_KEYS.themeComposerBorder, id),
-        }),
-
-        // ── 4. texture：质感 ─────────────────────────────────────────────
-        h(SectionTitle, { label: t('theme.texture.title') || '质感' }),
-        h(ChoiceRow, { titleKey: 'theme.texture.mode', descKey: 'theme.texture.hint', value: texture, options: THEME_TEXTURE_OPTIONS, onPick: (id) => writePref(PREF_KEYS.themeTexture, id) }),
-
-        // ── 5. glow：发光 ────────────────────────────────────────────────
-        h(SectionTitle, { label: t('theme.glow.title') || '发光' }),
-        h(ChoiceRow, { titleKey: 'theme.glow.mode', descKey: 'theme.glow.hint', value: glow, options: THEME_GLOW_OPTIONS, onPick: (id) => writePref(PREF_KEYS.themeGlow, id) }),
-
-        // ── 6. bg：壁纸 ──────────────────────────────────────────────────
-        h(SectionTitle, { label: t('theme.wallpaper.title') || '壁纸' }),
-        h(ThemeToggleRow, { titleKey: 'theme.wallpaper.enabled', descKey: 'theme.wallpaper.hint', prefKey: PREF_KEYS.themeBgEnabled, fallback: false }),
-        h(ChoiceRow, { titleKey: 'theme.wallpaper.preset', descKey: 'theme.wallpaper.preset.hint', value: bgPreset, options: THEME_BG_PRESETS, onPick: (id) => writePref(PREF_KEYS.themeBgPreset, id) }),
-        h(StepRow, { titleKey: 'theme.wallpaper.opacity', descKey: 'theme.wallpaper.opacity.hint', prefKey: PREF_KEYS.themeBgOpacity, fallback: 70, min: 0, max: 100, step: 5 }),
-        h(StepRow, { titleKey: 'theme.wallpaper.blur', descKey: 'theme.wallpaper.blur.hint', prefKey: PREF_KEYS.themeBgBlur, fallback: 0, min: 0, max: 30, step: 2 }),
-      );
+    // theme 设置页唯一 Component：suite 同款「10 项二级导航 + 一次一节」（6 取色节 + 4 视觉小节）。
+    // 独立安装 theme 页与 suite 聚合 theme tab 共用这一份，行为/外观完全一致。
+    // 原样搬 suite/31.js 的 themePanel：二级导航 secPick 存 settingsSec，content 用 ThemeColorPicker(hideToc + activeSection)。
+    const THEME_TOC_SECS = [
+      { key: 'presets', labelKey: 'tint.presets' },
+      { key: 'themePresets', labelKey: 'theme.presets.title' },
+      { key: 'bg', labelKey: 'theme.wallpaper.title' },
+      { key: 'fx', labelKey: 'theme.fx.title' },
+      { key: 'texture', labelKey: 'theme.texture.title', descKey: 'theme.texture.desc' },
+      { key: 'glow', labelKey: 'theme.glow.title', descKey: 'theme.glow.desc' },
+    ];
+    function ThemePanel({ hidden }) {
+      const [tocPick, setTocPick] = useState(() => {
+        try {
+          const saved = readPref(PREF_KEYS.settingsSec, null);
+          return saved && typeof saved === 'object' && saved.theme ? saved.theme : 'presets';
+        } catch (_) { return 'presets'; }
+      });
+      const setPick = (key) => {
+        setTocPick(key);
+        try {
+          const cur = readPref(PREF_KEYS.settingsSec, null) || {};
+          writePref(PREF_KEYS.settingsSec, { ...(typeof cur === 'object' ? cur : {}), theme: key });
+        } catch (_) { /* ignore */ }
+      };
+      const customs = [
+        { key: 'bubbleMsg', labelKey: 'settings.sec.bubbleMsg', node: h(AvatarSection, { key: 'set-avatar-section' }) },
+        { key: 'sessionHeader', labelKey: 'settings.sec.sessionHeader', node: h(Rows.ChipMaterialRow, { key: 'set-chip-session-header', titleKey: 'settings.chip.sessionHeader', prefKey: PREF_KEYS.themeHeaderChip }) },
+        { key: 'detail', labelKey: 'settings.sec.detail', node: [
+          h(Rows.ToggleRow, { key: 'set-prettyscrollbar', titleKey: 'settings.prettyScrollbar.title', descKey: 'settings.prettyScrollbar.desc', prefKey: PREF_KEYS.prettyScrollbar, fallback: true }),
+          h(Rows.ToggleRow, { key: 'set-embedtheme', titleKey: 'settings.embedTheme.title', descKey: 'settings.embedTheme.desc', prefKey: PREF_KEYS.embedThemeSync, fallback: true, descClamp: true }),
+        ] },
+        { key: 'extras', labelKey: 'settings.sec.extras', node: [
+          h(Rows.ToggleRow, { key: 'set-extras', titleKey: 'settings.extrasAlways.title', descKey: 'settings.extrasAlways.desc', prefKey: PREF_KEYS.extrasAlways, fallback: true }),
+          h(Rows.ToggleRow, { key: 'set-extrasauto', titleKey: 'settings.extrasAuto.title', descKey: 'settings.extrasAuto.desc', prefKey: PREF_KEYS.extrasAuto, fallback: false, child: true }),
+        ] },
+      ];
+      const all = [
+        ...THEME_TOC_SECS.map((s) => ({ key: s.key, labelKey: s.labelKey, descKey: s.descKey, node: null })),
+        ...customs,
+      ];
+      const cur = all.find((s) => s.key === tocPick) || all[0];
+      const subnav = h('div', { className: `${NS}-set-subnav`, role: 'tablist' }, all.map((s) =>
+        h('button', {
+          key: s.key, type: 'button', role: 'tab',
+          className: `${NS}-set-subbtn`,
+          'aria-selected': cur.key === s.key ? 'true' : 'false',
+          onClick: () => setPick(s.key),
+        }, t(s.labelKey))));
+      const content = h('div', { className: `${NS}-set-secwrap` },
+        h('section', { className: `${NS}-set-sec` },
+          h('div', { className: `${NS}-set-sec-head` },
+            h('span', { className: `${NS}-set-sec-title` }, t(cur.labelKey)),
+            cur.descKey ? h('span', { className: `${NS}-set-sec-desc` }, t(cur.descKey)) : null),
+          h('div', { className: `${NS}-set-sec-body` },
+            cur.node ? cur.node : h(ThemeColorPicker, { key: 'set-theme-palette', hideToc: true, activeSection: cur.key }))));
+      return h('div', { className: `${NS}-set-panel`, role: 'tabpanel', hidden: hidden ? true : undefined },
+        h('div', { className: `${NS}-set-split` }, subnav, content));
     }
-
-    // 设置项整节注册到 core.Sections：整节 Component 交给子包闭包渲染，保留原样六节外观。
-    function registerThemeSections() {
+    function registerThemeSection() {
       if (!Sections || typeof Sections.register !== 'function') return;
       Sections.register('theme.sec.main', {
         tab: 'theme', pkg: 'theme', order: 1,
-        labelKey: 'settings.theme',
-        Component: ThemePageBody,
+        labelKey: 'settings.theme', Component: ThemePanel,
+      });
+    }
+    // 侧栏外观（rail + rightbar 两节）：原样搬 suite/31.js 的 sidepanel 面板，整节 Component 自绘。
+    // 视觉控件（RailGlassBackingRows / EffectCard / RIGHTBAR_BACKING_OPTIONS / applySidebarContrast / clampNum）
+    // 都在 theme 产物；行组件与预设（ToggleRow/SliderRow/ChipMaterialRow/RAIL_WIDTH_PRESETS/RAIL_GAP_PRESETS）走 core.Rows。
+    // 二级导航 pick 存 settingsSec.sidepanel，与 ThemePanel 同款；DOM 与 suite 原 panel() 完全一致。
+    function SidepanelPanel({ hidden }) {
+      const railNarrowOn = usePref(PREF_KEYS.railNarrow, true);
+      const railNarrowPct = clampNum(usePref(PREF_KEYS.railNarrowPct, 67), 40, 100, 67);
+      const railGap = clampNum(usePref(PREF_KEYS.railGap, 9), 2, 24, 9);
+      const rightbarBacking = usePref(PREF_KEYS.rightbarBacking, 'fullscreen');
+      const [pick, setPick] = useState(() => {
+        try {
+          const saved = readPref(PREF_KEYS.settingsSec, null);
+          return saved && typeof saved === 'object' && saved.sidepanel ? saved.sidepanel : 'settings.sec.rail';
+        } catch (_) { return 'settings.sec.rail'; }
+      });
+      const setPickKey = (key) => {
+        setPick(key);
+        try {
+          const cur = readPref(PREF_KEYS.settingsSec, null) || {};
+          writePref(PREF_KEYS.settingsSec, { ...(typeof cur === 'object' ? cur : {}), sidepanel: key });
+        } catch (_) { /* ignore */ }
+      };
+      const railNode = [
+        h(Rows.ToggleRow, {
+          key: 'set-railzero', titleKey: 'settings.railZero.title', descKey: 'settings.railZero.desc',
+          prefKey: PREF_KEYS.railZero, fallback: false,
+          onToggle: (next) => {
+            writePref(PREF_KEYS.railZero, next);
+            if (next && readBoolPref(PREF_KEYS.railNarrow, true)) writePref(PREF_KEYS.railNarrow, false);
+          },
+        }),
+        h(Rows.ToggleRow, {
+          key: 'set-railflyout', titleKey: 'settings.railFlyout.title', descKey: 'settings.railFlyout.desc',
+          prefKey: PREF_KEYS.railFlyout, fallback: document.documentElement.dataset.platform === 'darwin' ? false : true,
+        }),
+        h(Rows.ToggleRow, {
+          key: 'set-railnarrow', titleKey: 'settings.railNarrow.title', descKey: 'settings.railNarrow.desc',
+          prefKey: PREF_KEYS.railNarrow, fallback: true,
+          onToggle: (next) => {
+            writePref(PREF_KEYS.railNarrow, next);
+            if (next && readBoolPref(PREF_KEYS.railZero, false)) writePref(PREF_KEYS.railZero, false);
+          },
+        }),
+        h(Rows.SliderRow, {
+          key: 'set-railwidth', titleKey: 'settings.railWidth.title', descKey: 'settings.railWidth.desc',
+          stops: Rows.RAIL_WIDTH_PRESETS.map((o) => ({ id: o.id, value: o.pct, labelKey: o.labelKey })),
+          value: railNarrowPct, defaultValue: 67, child: true, disabled: !railNarrowOn,
+          onChange: (val) => writePref(PREF_KEYS.railNarrowPct, val),
+        }),
+        h(Rows.SliderRow, {
+          key: 'set-railgap', titleKey: 'settings.railGap.title', descKey: 'settings.railGap.desc',
+          stops: Rows.RAIL_GAP_PRESETS.map((o) => ({ id: o.id, value: o.px, labelKey: o.labelKey })),
+          value: railGap, defaultValue: 9, child: true, disabled: !railNarrowOn,
+          onChange: (val) => writePref(PREF_KEYS.railGap, val),
+        }),
+        h(RailGlassBackingRows, { key: 'rail-glass' }),
+        h(Rows.ToggleRow, {
+          key: 'set-sidebar-edge', titleKey: 'settings.sidebarEdge.title', descKey: 'settings.sidebarEdge.desc',
+          prefKey: PREF_KEYS.sidebarEdgeGuard, fallback: true,
+          onToggle: (next) => {
+            writePref(PREF_KEYS.sidebarEdgeGuard, next);
+            try { applySidebarContrast(); } catch (e) { /* ignore */ }
+          },
+        }),
+        h(Rows.ToggleRow, {
+          key: 'set-sidebarkeep', titleKey: 'settings.sidebarKeep.title', descKey: 'settings.sidebarKeep.desc',
+          prefKey: PREF_KEYS.sidebarKeepCollapsed, fallback: true,
+        }),
+        h('div', { key: 'chip-rail-label', className: `${NS}-set-row-title`, style: { marginTop: 8 } }, t('settings.chip.section')),
+        h(Rows.ChipMaterialRow, { key: 'chip-railnew', titleKey: 'settings.chip.railNew', prefKey: PREF_KEYS.themeRailNewChip }),
+        h(Rows.ChipMaterialRow, { key: 'chip-railwork', titleKey: 'settings.chip.railWork', prefKey: PREF_KEYS.themeRailWorkChip }),
+        h(Rows.ChipMaterialRow, { key: 'chip-railcollapse', titleKey: 'settings.chip.railCollapse', prefKey: PREF_KEYS.themeRailCollapseChip }),
+      ];
+      const rightbarNode = [
+        h('div', { className: `${NS}-set-row ${NS}-set-row-col` },
+          h('div', { style: { minWidth: 0 } },
+            h('div', { className: `${NS}-set-row-title` }, t('settings.rightbarBacking.title')),
+            h('div', { className: `${NS}-set-row-desc` }, t('settings.rightbarBacking.desc')),
+          ),
+          h('div', { className: `${NS}-theme-cards ${NS}-fx-cards ${NS}-fx-cards-3`, role: 'group', 'aria-label': t('settings.rightbarBacking.title') },
+            RIGHTBAR_BACKING_OPTIONS.map((o) =>
+              h(EffectCard, {
+                key: o.id, active: rightbarBacking === o.id, label: t(o.labelKey),
+                onPick: () => writePref(PREF_KEYS.rightbarBacking, o.id),
+              },
+                h('span', { className: `${NS}-fx-pv-canvas` },
+                  h('span', {
+                    style: {
+                      display: 'block', width: '100%', height: '100%', borderRadius: 5,
+                      border: o.id === 'none' ? '1px dashed rgba(127,127,127,.6)' : '1px solid transparent',
+                      background: o.id === 'none'
+                        ? 'transparent'
+                        : o.id === 'fullscreen'
+                          ? 'linear-gradient(to bottom,rgba(255,255,255,.55) 0 58%,rgba(255,255,255,.14) 58% 100%)'
+                          : 'rgba(255,255,255,.55)',
+                    },
+                  })))),
+          ),
+        ),
+        h('div', { key: 'chip-right-label', className: `${NS}-set-row-title`, style: { marginTop: 8 } }, t('settings.chip.section')),
+        h(Rows.ChipMaterialRow, { key: 'chip-rightbar', titleKey: 'settings.chip.rightbar', prefKey: PREF_KEYS.themeRightbarChip }),
+      ];
+      const all = [
+        { key: 'settings.sec.rail', labelKey: 'settings.sec.rail', node: railNode },
+        { key: 'settings.sec.rightbar', labelKey: 'settings.sec.rightbar', node: rightbarNode },
+      ];
+      const cur = all.find((s) => s.key === pick) || all[0];
+      const subnav = h('div', { className: `${NS}-set-subnav`, role: 'tablist' }, all.map((s) =>
+        h('button', {
+          key: s.key, type: 'button', role: 'tab', className: `${NS}-set-subbtn`,
+          'aria-selected': cur.key === s.key ? 'true' : 'false',
+          onClick: () => setPickKey(s.key),
+        }, t(s.labelKey))));
+      const content = h('div', { className: `${NS}-set-secwrap` },
+        h('section', { className: `${NS}-set-sec` },
+          h('div', { className: `${NS}-set-sec-head` },
+            h('span', { className: `${NS}-set-sec-title` }, t(cur.labelKey))),
+          h('div', { className: `${NS}-set-sec-body` }, cur.node)));
+      return h('div', { className: `${NS}-set-panel`, role: 'tabpanel', hidden: hidden ? true : undefined },
+        h('div', { className: `${NS}-set-split` }, subnav, content));
+    }
+    function registerSidepanelSection() {
+      if (!Sections || typeof Sections.register !== 'function') return;
+      Sections.register('sidepanel.sec.main', {
+        tab: 'sidepanel', pkg: 'theme', order: 1,
+        labelKey: 'settings.sec.rail', Component: SidepanelPanel,
+      });
+    }
+    // composer 输入框外观节：原 suite/31.js「输入框设定」里的视觉项整节自绘，归位到 theme 包。
+    // 视觉控件 EffectCard / THEME_COMPOSER_BORDER_OPTIONS / MaterialSelectRow 均在 theme 产物，
+    // 行组件 ChipMaterialRow / ToggleRow 走 core.Rows。prefKey/fallback/child/样式与原逐项一致。
+    function ComposerVisualSection({ hidden }) {
+      const composerBorderNow = usePref(PREF_KEYS.themeComposerBorder, 'dashed');
+      return h('section', {
+        className: `${NS}-set-sec`,
+        'data-sec-key': 'settings.sec.composerVisual',
+        'data-sec-label': 'settings.sec.composerVisual',
+        hidden: hidden ? true : undefined,
+      },
+        h('div', { className: `${NS}-set-sec-head` },
+          h('span', { className: `${NS}-set-sec-title` }, t('settings.sec.composerVisual'))),
+        h('div', { className: `${NS}-set-sec-body` },
+          h(Rows.ChipMaterialRow, {
+            key: 'set-chip-composer',
+            titleKey: 'settings.chip.composer',
+            descKey: 'settings.chip.composer.desc',
+            prefKey: PREF_KEYS.themeComposerChip,
+          }),
+          h('div', { key: 'composer-border-label', className: `${NS}-set-row-title`, style: { marginTop: 8 } }, t('settings.sec.composerBorder')),
+          h('div', { className: `${NS}-theme-cards ${NS}-fx-cards ${NS}-fx-cards-3` },
+            THEME_COMPOSER_BORDER_OPTIONS.map((o) =>
+              h(EffectCard, {
+                key: o.id, active: composerBorderNow === o.id, label: t(o.labelKey),
+                onPick: () => writePref(PREF_KEYS.themeComposerBorder, o.id),
+              },
+                h('span', { className: `${NS}-fx-pv-canvas` },
+                  h('span', { className: `${NS}-cb-sample${o.id !== 'default' ? ` ${NS}-cb-${o.id}` : ''}` })),
+              ))),
+          h(MaterialSelectRow, {
+            key: 'composer-material',
+            titleKey: 'composer.material.title',
+            descKey: 'composer.material.desc',
+            prefKey: PREF_KEYS.themeComposerMaterial,
+          }),
+          h(Rows.ToggleRow, {
+            key: 'composer-material-independent',
+            titleKey: 'composer.material.independent.title',
+            descKey: 'composer.material.independent.desc',
+            prefKey: PREF_KEYS.themeComposerMaterialIndependent,
+            fallback: false,
+            child: true,
+          }),
+        ),
+      );
+    }
+    function registerComposerVisualSection() {
+      if (!Sections || typeof Sections.register !== 'function') return;
+      Sections.register('theme.sec.composerVisual', {
+        tab: ['theme', 'enhance'], pkg: 'theme', order: 3,
+        labelKey: 'settings.sec.composerVisual', Component: ComposerVisualSection,
       });
     }
     function ThemePage() {
       const sections = Rows && typeof Rows.renderSections === 'function'
         ? Rows.renderSections('theme', Sections, Rows)
         : [];
-      return h('div', { className: `${NS}-theme-page` }, sections);
+      const sideSections = Rows && typeof Rows.renderSections === 'function'
+        ? Rows.renderSections('sidepanel', Sections, Rows)
+        : [];
+      return h('div', { className: `${NS}-theme-page` }, sections, sideSections);
     }
 
     function register(ctx) {
       // 先注册设置项整节数据（无条件，装 suite 时也注册，为聚合页共用渲染铺路）。
-      registerThemeSections();
+      registerThemeSection();
+      registerSidepanelSection();
+      registerComposerVisualSection();
       // 聚合包在场就让位（features/40.js 已装配完整 theme 设置页与视觉链）
       // 判据优先读 boot payload：__DSH_BOOT__.entries 在客户端启动时就列全已安装插件，
       // 与 bundle 加载顺序无关（子包 apply 常早于 suite 的 bundle 求值，只读全局标志会漏判）。

@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let installStyles = null, face = null, usePref = null;
     let Rows = null, Sections = null;
+    let setNavMaster = null;
     let store = null, useStoreData = null, useSourceSnapshot = null, mainViewSessionId = null;
     let owningWorkspaceId = null, recentWorkspaceIdOf = null;
     const _pendingSubs = [];
@@ -38,6 +39,7 @@ window.__ModuleLoader__.load({
       owningWorkspaceId = core.owningWorkspaceId || owningWorkspaceId;
       recentWorkspaceIdOf = core.recentWorkspaceIdOf || recentWorkspaceIdOf;
       Rows = core.Rows || Rows; Sections = core.Sections || Sections;
+      setNavMaster = core.setNavMaster || setNavMaster;
       if (_pendingSubs.length) { const list = _pendingSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} }); }
       return true;
     };

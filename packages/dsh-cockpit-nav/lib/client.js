@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let installStyles = null, face = null, usePref = null;
     let Rows = null, Sections = null;
+    let setNavMaster = null;
     let store = null, useStoreData = null, useSourceSnapshot = null, mainViewSessionId = null;
     let owningWorkspaceId = null, recentWorkspaceIdOf = null;
     const _pendingSubs = [];
@@ -38,6 +39,7 @@ window.__ModuleLoader__.load({
       owningWorkspaceId = core.owningWorkspaceId || owningWorkspaceId;
       recentWorkspaceIdOf = core.recentWorkspaceIdOf || recentWorkspaceIdOf;
       Rows = core.Rows || Rows; Sections = core.Sections || Sections;
+      setNavMaster = core.setNavMaster || setNavMaster;
       if (_pendingSubs.length) { const list = _pendingSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} }); }
       return true;
     };
@@ -4188,21 +4190,118 @@ window.__ModuleLoader__.load({
       if (typeof document === 'undefined') return;
       try { document.documentElement.setAttribute(TAB_ATTR, currentTabStyle()); } catch (e) { /* ignore */ }
     }
-    // 设置项数据注册到 core.Sections（suite 聚合页与独立页共用同一份渲染逻辑）。
-    // contentAlign 是枚举（default/left，写字符串）、spinStyle 是 10 档预览卡——用行级 renderer
-    // 函数引用保留独立页原样 DOM；4 个布尔行走 core.Rows.ToggleRow（usePref + writePref，与原 NavToggleRow 等价）。
+    // 设置项注册到 core.Sections（suite 聚合页与独立页共用同一份渲染逻辑）。
+    // nav tab 的 16 项按原始 3 个 sec 拆成 3 个 Section，每项走 core.Rows 组件原样渲染，
+    // 保证「装 suite 行为字节级不变 / 独立装原样展示」。动态状态（tabBarOn/tintStrengthVal 等）
+    // 在 Component 内用 usePref 读取，不依赖 suite SettingsPage 的局部 state。
+    function NavModeSection({ hidden, 'data-sec-key': secKey }) {
+      const tabBarOn = usePref(PREF_KEYS.tabBar, false);
+      const tabBarMax = clampNum(usePref(PREF_KEYS.tabBarMax, 30), 1, 100, 30);
+      const tabBarMinW = clampNum(usePref(PREF_KEYS.tabBarMinW, 96), 48, 200, 96);
+      const tabStyle = usePref(PREF_KEYS.themeTabStyle, 'glass');
+      const tabStyleVal = Rows.TAB_STYLE_OPTIONS.some((o) => o.id === tabStyle) ? tabStyle : 'glass';
+      return h(Rows.Section, { labelKey: secKey, hidden },
+        h(Rows.ToggleRow, {
+          titleKey: 'settings.navToggle.title', descKey: 'settings.navToggle.desc',
+          prefKey: PREF_KEYS.navEnabled, fallback: true, onToggle: (next) => setNavMaster('nav', next),
+        }),
+        h(Rows.ToggleRow, {
+          titleKey: 'settings.railNav.title', descKey: 'settings.railNav.desc',
+          prefKey: PREF_KEYS.railNav, fallback: true, onToggle: (next) => setNavMaster('rail', next),
+        }),
+        h(Rows.ToggleRow, {
+          titleKey: 'settings.tabBar.title', descKey: 'settings.tabBar.desc',
+          prefKey: PREF_KEYS.tabBar, fallback: false, onToggle: (next) => setNavMaster('tab', next),
+        }),
+        h(Rows.ArNumRow, {
+          titleKey: 'settings.tabBarMax.title', descKey: 'settings.tabBarMax.desc',
+          value: tabBarMax, min: 1, max: 100, unitKey: 'settings.tabBarMax.unit',
+          onCommit: (v) => writePref(PREF_KEYS.tabBarMax, v), disabled: !tabBarOn, child: true,
+        }),
+        h(Rows.ArNumRow, {
+          titleKey: 'settings.tabBarMinW.title', descKey: 'settings.tabBarMinW.desc',
+          value: tabBarMinW, min: 48, max: 200, unitKey: 'settings.tabBarMinW.unit',
+          onCommit: (v) => writePref(PREF_KEYS.tabBarMinW, v), disabled: !tabBarOn, child: true,
+        }),
+        h(Rows.TabStyleCards, {
+          titleKey: 'settings.tabStyle.title', descKey: 'settings.tabStyle.desc',
+          value: tabStyleVal, options: Rows.TAB_STYLE_OPTIONS,
+          onChange: (v) => writePref(PREF_KEYS.themeTabStyle, v), disabled: !tabBarOn, child: true,
+        }),
+      );
+    }
+    function NavTintSection({ hidden, 'data-sec-key': secKey }) {
+      const sessionTintOn = usePref(PREF_KEYS.sessionTint, true);
+      const tintStrengthVal = clampNum(usePref(PREF_KEYS.tintStrength, 16), 6, 40, 16);
+      const spinStyle = usePref(PREF_KEYS.spinStyle, 'dual');
+      const spinStyleVal = Rows.SPIN_STYLE_OPTIONS.some((o) => o.id === spinStyle) ? spinStyle : 'dual';
+      return h(Rows.Section, { labelKey: secKey, hidden },
+        h(Rows.ToggleRow, {
+          titleKey: 'tint.settings.title', descKey: 'tint.settings.desc',
+          prefKey: PREF_KEYS.sessionTint, fallback: true,
+        }),
+        h(Rows.SliderRow, {
+          titleKey: 'tint.strength.title', descKey: 'tint.strength.desc',
+          stops: [8, 12, 16, 20, 24, 28, 32].map((v) => ({ id: 'a' + v, value: v, labelKey: v + '%' })),
+          value: tintStrengthVal, defaultValue: 16, child: true, disabled: !sessionTintOn,
+          onChange: (val) => writePref(PREF_KEYS.tintStrength, val),
+        }),
+        h(Rows.ToggleRow, {
+          titleKey: 'tint.glass.title', descKey: 'tint.glass.desc',
+          prefKey: PREF_KEYS.tintActiveGlass, fallback: true, disabledBy: PREF_KEYS.sessionTint,
+        }),
+        h(Rows.ToggleRow, {
+          titleKey: 'tint.nav.title', descKey: 'tint.nav.desc',
+          prefKey: PREF_KEYS.navTint, fallback: true,
+        }),
+        h(Rows.SpinStyleRow, {
+          titleKey: 'settings.spin.title', descKey: 'settings.spin.desc',
+          value: spinStyleVal, options: Rows.SPIN_STYLE_OPTIONS,
+          onChange: (v) => writePref(PREF_KEYS.spinStyle, v),
+        }),
+      );
+    }
+    function NavArrowsSection({ hidden, 'data-sec-key': secKey }) {
+      return h(Rows.Section, { labelKey: secKey, hidden },
+        h(Rows.ToggleRow, {
+          titleKey: 'settings.navArrows.title', descKey: 'settings.navArrows.desc',
+          prefKey: PREF_KEYS.navArrows, fallback: true,
+        }),
+        h(Rows.ChipMaterialRow, {
+          titleKey: 'settings.chip.navArrow', descKey: 'settings.chip.navArrow.desc',
+          prefKey: PREF_KEYS.themeNavArrowChip, child: true,
+        }),
+        h(Rows.ToggleRow, {
+          titleKey: 'settings.navHistory.title', descKey: 'settings.navHistory.desc',
+          prefKey: PREF_KEYS.navHistory, fallback: true, descClamp: true,
+        }),
+        h(Rows.ToggleRow, {
+          titleKey: 'settings.navKeyHistory.title', descKey: 'settings.navKeyHistory.desc',
+          prefKey: PREF_KEYS.navKeyHistory, fallback: true, descClamp: true,
+        }),
+        h(Rows.SelectRow, {
+          titleKey: 'settings.contentAlign.title', descKey: 'settings.contentAlign.desc',
+        }),
+      );
+    }
     function registerNavSections() {
       if (!Sections || typeof Sections.register !== 'function') return;
-      Sections.register('nav.sec.main', {
-        tab: 'nav', pkg: 'nav', order: 1,
-        labelKey: 'settings.nav',
+      Sections.register('nav.sec.mode', {
+        tab: 'nav', pkg: 'nav', order: 1, labelKey: 'settings.sec.navMode', Component: NavModeSection,
+      });
+      Sections.register('nav.sec.tint', {
+        tab: 'nav', pkg: 'nav', order: 2, labelKey: 'settings.sec.tint', Component: NavTintSection,
+      });
+      Sections.register('nav.sec.arrows', {
+        tab: 'nav', pkg: 'nav', order: 3, labelKey: 'settings.sec.navArrows', Component: NavArrowsSection,
+      });
+      // 镜像分身节：原 suite/31.js enhance 硬编码节归位到 nav 包。
+      // 行 prefKey/fallback/descClamp/disabledBy/child 与原逐项一致；独立页 tab 与 enhance 共用。
+      Sections.register('nav.sec.mirror', {
+        tab: ['nav', 'enhance'], pkg: 'nav', order: 6, labelKey: 'settings.sec.mirror',
         rows: [
-          { id: 'set-nav-enabled', titleKey: 'settings.navToggle.title', descKey: 'settings.navToggle.desc', prefKey: PREF_KEYS.navEnabled, fallback: true },
-          { id: 'set-nav-hover', titleKey: 'settings.navHover.title', descKey: 'settings.navHover.desc', prefKey: PREF_KEYS.navHover, fallback: true },
-          { id: 'set-nav-arrows', titleKey: 'settings.navArrows.title', descKey: 'settings.navArrows.desc', prefKey: PREF_KEYS.navArrows, fallback: false },
-          { id: 'set-nav-history', titleKey: 'settings.navHistory.title', descKey: 'settings.navHistory.desc', prefKey: PREF_KEYS.navHistory, fallback: false },
-          { id: 'set-content-align', renderer: ContentAlignRow },
-          { id: 'set-spin-style', renderer: SpinStyleRow },
+          { id: 'set-mirror', titleKey: 'mirror.settings.title', descKey: 'mirror.settings.desc', descClamp: true, prefKey: PREF_KEYS.mirrorEnabled, fallback: true },
+          { id: 'set-mirror-instant', titleKey: 'mirror.settings.instant.title', descKey: 'mirror.settings.instant.desc', descClamp: true, prefKey: PREF_KEYS.mirrorInstant, fallback: true, disabledBy: PREF_KEYS.mirrorEnabled, child: true },
         ],
       });
     }

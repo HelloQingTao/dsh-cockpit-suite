@@ -52,7 +52,8 @@ const footer = `
     const cockpitCoreApi = {
       version: '0.1.0',
       NS, SERVICE, LOG, PREF_KEYS, PREF_PREFIX, EXT_PREFIX, APPEARANCE_KEYS,
-      NAV_MASTER_KEYS, NAV_MASTER_DEFAULTS, OVERLAY_TOP_Z, QV_BTN_ORDER, STRINGS,
+      NAV_MASTER_KEYS, NAV_MASTER_DEFAULTS, setNavMaster, normalizeNavMasters,
+      OVERLAY_TOP_Z, QV_BTN_ORDER, STRINGS,
       React, ReactDOM, h, useState, useEffect, useLayoutEffect, useRef, useId, useCallback, t,
       readPref, writePref, readBoolPref, usePref, lsGetItem, lsSetItem, lsRemoveItem, lsScopedKey,
       portal, relativeTime, timeLabel, readService, unwrapRemote, jsonCodec,

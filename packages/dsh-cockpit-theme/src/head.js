@@ -15,6 +15,9 @@ window.__ModuleLoader__.load({
     // 注意：factory 顶层这些 API 全是 null —— 只能收集，不能调用。
     let NS = 'dsh-cockpit', LOG = '[dsh-cockpit-theme]', PREF_KEYS = {}, t = (s) => s;
     let h = null, useState = null, useEffect = null;
+    // MaterialSelectRow（composerVisual 视觉节自绘所需）来自 suite/25.js 单源分片，
+    // 其闭包用到 useRef/useCallback/useLayoutEffect/portal，需在此绑定 core 同名 API。
+    let useRef = null, useCallback = null, useLayoutEffect = null, portal = null;
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let installStyles = null, usePref = null, lsGetItem = null, lsSetItem = null;
     let Rows = null, Sections = null;
@@ -72,6 +75,8 @@ window.__ModuleLoader__.load({
       };
       h = core.h || h;
       useState = core.useState || useState; useEffect = core.useEffect || useEffect;
+      useRef = core.useRef || useRef; useCallback = core.useCallback || useCallback;
+      useLayoutEffect = core.useLayoutEffect || useLayoutEffect; portal = core.portal || portal;
       readBoolPref = core.readBoolPref || readBoolPref;
       readPref = core.readPref || readPref; writePref = core.writePref || writePref;
       subscribePref = core.subscribePref || subscribePref;

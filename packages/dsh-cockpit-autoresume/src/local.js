@@ -155,7 +155,7 @@
         }),
         ...(restart.enabled === true
           ? [
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-restart-window',
                 titleKey: 'ar.restart.window.title',
                 descKey: 'ar.restart.window.desc',
@@ -164,8 +164,9 @@
                 max: 10080,
                 unitKey: 'ar.unit.min',
                 onCommit: (n) => save({ restart: { windowMs: n * 60000 } }),
+                child: true,
               }),
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-restart-limit',
                 titleKey: 'ar.restart.limit.title',
                 descKey: 'ar.restart.limit.desc',
@@ -174,6 +175,7 @@
                 max: 32,
                 unitKey: 'ar.unit.sessions',
                 onCommit: (n) => save({ restart: { limit: n } }),
+                child: true,
               }),
             ]
           : []),
@@ -186,7 +188,7 @@
         }),
         ...(rate.enabled === true
           ? [
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-rate-attempts',
                 titleKey: 'ar.rateLimit.attempts.title',
                 descKey: 'ar.rateLimit.attempts.desc',
@@ -195,8 +197,9 @@
                 max: 20,
                 unitKey: 'ar.unit.count',
                 onCommit: (n) => save({ rateLimit: { maxAttempts: n } }),
+                child: true,
               }),
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-rate-wait',
                 titleKey: 'ar.rateLimit.wait.title',
                 descKey: 'ar.rateLimit.wait.desc',
@@ -205,6 +208,7 @@
                 max: 60,
                 unitKey: 'ar.unit.min',
                 onCommit: (n) => save({ rateLimit: { waitMs: n * 60000 } }),
+                child: true,
               }),
             ]
           : []),
@@ -217,7 +221,7 @@
         }),
         ...(abnormal.enabled === true
           ? [
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-abnormal-attempts',
                 titleKey: 'ar.abnormal.attempts.title',
                 descKey: 'ar.abnormal.attempts.desc',
@@ -226,8 +230,9 @@
                 max: 20,
                 unitKey: 'ar.unit.count',
                 onCommit: (n) => save({ abnormal: { maxAttempts: n } }),
+                child: true,
               }),
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-abnormal-wait',
                 titleKey: 'ar.abnormal.wait.title',
                 descKey: 'ar.abnormal.wait.desc',
@@ -236,6 +241,7 @@
                 max: 600,
                 unitKey: 'ar.unit.sec',
                 onCommit: (n) => save({ abnormal: { waitMs: n * 1000 } }),
+                child: true,
               }),
             ]
           : []),
@@ -250,7 +256,7 @@
 // @@stmt:8
     // 整节 Component：RPC 动态区块，face 异步轮询（直接读 core 发布的 window.__dshCockpitCoreFace，
     // 与 registerPage 的 bindFace 同源），保留独立安装原样外观。
-    function AutoResumeSectionHost() {
+    function AutoResumeSectionHost({ hidden }) {
       const [face, setFace] = useState(() => {
         try { return window.__dshCockpitCoreFace || null; } catch (_) { return null; }
       });
@@ -263,7 +269,7 @@
         }, 300);
         return () => clearInterval(id);
       }, [face]);
-      return h('div', null,
+      return h('div', { hidden: hidden ? true : undefined },
         h('div', { className: `${NS}-set-group-title`, style: { fontWeight: 600, marginBottom: 10 } }, pageTitle()),
         h(AutoResumeSection, { face }),
       );
@@ -274,6 +280,11 @@
       Sections.register('autoresume.sec.main', {
         tab: 'autoresume', pkg: 'autoresume', order: 1,
         labelKey: 'about.feat.resume',
+        Component: AutoResumeSectionHost,
+      });
+      Sections.register('autoresume.sec.protect', {
+        tab: ['autoresume', 'enhance'], pkg: 'autoresume', order: 5,
+        labelKey: 'settings.sec.protect',
         Component: AutoResumeSectionHost,
       });
     }

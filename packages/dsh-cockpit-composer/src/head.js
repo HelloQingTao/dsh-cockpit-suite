@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     let NS = 'dsh-cockpit', LOG = '[dsh-cockpit-composer]', PREF_KEYS = {}, t = (s) => s;
     let h = null, useState = null, useEffect = null, useRef = null, useCallback = null;
     let usePref = null, readPref = null, readBoolPref = null, writePref = null, subscribePref = null;
-    let installStyles = null, portal = null, readService = null, face = null;
+    let installStyles = null, portal = null, readService = null, face = null, unwrapRemote = null;
     let Rows = null, Sections = null;
     // factory 顶层不能碰 core API（此时 subscribePref/readPref/usePref 全是 null）：
     // 顶层 subPref(fn) 只入队，bindCore 成功后统一 flush。
@@ -33,6 +33,7 @@ window.__ModuleLoader__.load({
       writePref = core.writePref || writePref; subscribePref = core.subscribePref || subscribePref;
       installStyles = core.installStyles || installStyles;
       portal = core.portal || portal; readService = core.readService || readService;
+      unwrapRemote = core.unwrapRemote || unwrapRemote;
       Rows = core.Rows || Rows; Sections = core.Sections || Sections;
       if (_pendingSubs.length) {
         const list = _pendingSubs.splice(0);
@@ -40,6 +41,15 @@ window.__ModuleLoader__.load({
       }
       return true;
     };
+
+    // 远端 face（含 reorderQueue/bootInfo 等 RPC）：core.face 是 getter，延迟到调用时读取，
+    // 避免 bindCore 时 remote mount 尚未完成拿到 null；拿不到就走 canReorder=false 降级。
+    function remoteFace() {
+      try {
+        const cc = window.__dshCockpitCore;
+        return (cc && cc.face) || face || window.__dshCockpitCoreFace || null;
+      } catch (_) { return null; }
+    }
 
     // —— 内联小函数（不在 core 47 键，从 features/ 摘取原文）——
     // stashInputActions（features/33.js:41-49，供 22.js 任务胶囊插内容）

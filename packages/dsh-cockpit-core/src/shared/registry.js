@@ -26,7 +26,8 @@
         return [..._cockpitSections.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       },
       byTab(tab) {
-        return this.list().filter((s) => s.tab === tab);
+        // tab 可为单字符串或数组：子包 section 同时挂到独立页 tab 与 suite 的 'enhance' 聚合 tab。
+        return this.list().filter((s) => Array.isArray(s.tab) ? s.tab.includes(tab) : s.tab === tab);
       },
       get(id) {
         return _cockpitSections.get(String(id)) || null;

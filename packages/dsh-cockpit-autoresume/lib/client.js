@@ -146,7 +146,7 @@ window.__ModuleLoader__.load({
         }),
         ...(restart.enabled === true
           ? [
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-restart-window',
                 titleKey: 'ar.restart.window.title',
                 descKey: 'ar.restart.window.desc',
@@ -155,8 +155,9 @@ window.__ModuleLoader__.load({
                 max: 10080,
                 unitKey: 'ar.unit.min',
                 onCommit: (n) => save({ restart: { windowMs: n * 60000 } }),
+                child: true,
               }),
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-restart-limit',
                 titleKey: 'ar.restart.limit.title',
                 descKey: 'ar.restart.limit.desc',
@@ -165,6 +166,7 @@ window.__ModuleLoader__.load({
                 max: 32,
                 unitKey: 'ar.unit.sessions',
                 onCommit: (n) => save({ restart: { limit: n } }),
+                child: true,
               }),
             ]
           : []),
@@ -177,7 +179,7 @@ window.__ModuleLoader__.load({
         }),
         ...(rate.enabled === true
           ? [
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-rate-attempts',
                 titleKey: 'ar.rateLimit.attempts.title',
                 descKey: 'ar.rateLimit.attempts.desc',
@@ -186,8 +188,9 @@ window.__ModuleLoader__.load({
                 max: 20,
                 unitKey: 'ar.unit.count',
                 onCommit: (n) => save({ rateLimit: { maxAttempts: n } }),
+                child: true,
               }),
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-rate-wait',
                 titleKey: 'ar.rateLimit.wait.title',
                 descKey: 'ar.rateLimit.wait.desc',
@@ -196,6 +199,7 @@ window.__ModuleLoader__.load({
                 max: 60,
                 unitKey: 'ar.unit.min',
                 onCommit: (n) => save({ rateLimit: { waitMs: n * 60000 } }),
+                child: true,
               }),
             ]
           : []),
@@ -208,7 +212,7 @@ window.__ModuleLoader__.load({
         }),
         ...(abnormal.enabled === true
           ? [
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-abnormal-attempts',
                 titleKey: 'ar.abnormal.attempts.title',
                 descKey: 'ar.abnormal.attempts.desc',
@@ -217,8 +221,9 @@ window.__ModuleLoader__.load({
                 max: 20,
                 unitKey: 'ar.unit.count',
                 onCommit: (n) => save({ abnormal: { maxAttempts: n } }),
+                child: true,
               }),
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-abnormal-wait',
                 titleKey: 'ar.abnormal.wait.title',
                 descKey: 'ar.abnormal.wait.desc',
@@ -227,6 +232,7 @@ window.__ModuleLoader__.load({
                 max: 600,
                 unitKey: 'ar.unit.sec',
                 onCommit: (n) => save({ abnormal: { waitMs: n * 1000 } }),
+                child: true,
               }),
             ]
           : []),
@@ -240,7 +246,7 @@ window.__ModuleLoader__.load({
     }
     // 整节 Component：RPC 动态区块，face 异步轮询（直接读 core 发布的 window.__dshCockpitCoreFace，
     // 与 registerPage 的 bindFace 同源），保留独立安装原样外观。
-    function AutoResumeSectionHost() {
+    function AutoResumeSectionHost({ hidden }) {
       const [face, setFace] = useState(() => {
         try { return window.__dshCockpitCoreFace || null; } catch (_) { return null; }
       });
@@ -253,7 +259,7 @@ window.__ModuleLoader__.load({
         }, 300);
         return () => clearInterval(id);
       }, [face]);
-      return h('div', null,
+      return h('div', { hidden: hidden ? true : undefined },
         h('div', { className: `${NS}-set-group-title`, style: { fontWeight: 600, marginBottom: 10 } }, pageTitle()),
         h(AutoResumeSection, { face }),
       );
@@ -264,6 +270,11 @@ window.__ModuleLoader__.load({
       Sections.register('autoresume.sec.main', {
         tab: 'autoresume', pkg: 'autoresume', order: 1,
         labelKey: 'about.feat.resume',
+        Component: AutoResumeSectionHost,
+      });
+      Sections.register('autoresume.sec.protect', {
+        tab: ['autoresume', 'enhance'], pkg: 'autoresume', order: 5,
+        labelKey: 'settings.sec.protect',
         Component: AutoResumeSectionHost,
       });
     }
@@ -369,47 +380,6 @@ window.__ModuleLoader__.load({
     // 不走 localStorage：扫描与限流监听跑在宿主进程里，配置必须与宿主半同源。
 
     /** 数字细分行：本地 state 输入，失焦/回车 clamp 后提交（避免每敲一位就发一次 RPC）。 */
-    function ArNumRow({ titleKey, descKey, value, min, max, unitKey, onCommit, disabled }) {
-      const [text, setText] = useState(String(value));
-      const [bad, setBad] = useState(false);
-      useEffect(() => setText(String(value)), [value]);
-      const commit = () => {
-        const n = Number(text);
-        if (!Number.isFinite(n) || text.trim() === '') {
-          setBad(true);
-          setText(String(value));
-          return;
-        }
-        const clamped = Math.min(max, Math.max(min, Math.round(n)));
-        if (clamped !== value) onCommit(clamped);
-        setText(String(clamped));
-        setBad(false);
-      };
-      return h(
-        'div',
-        { className: `${NS}-set-row ${NS}-set-row-child` },
-        h('div', null,
-          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
-          h('div', { className: `${NS}-set-row-desc` }, bad ? `${t('ar.badNum')} ${min}–${max}` : t(descKey)),
-        ),
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flex: 'none' } },
-          h('input', {
-            className: `${NS}-ar-num`,
-            type: 'number',
-            inputMode: 'numeric',
-            min,
-            max,
-            disabled,
-            value: text,
-            'aria-label': t(titleKey),
-            onChange: (e) => { setText(e.target.value); setBad(false); },
-            onBlur: commit,
-            onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
-          }),
-          h('span', { className: `${NS}-ar-unit` }, t(unitKey)),
-        ),
-      );
-    }
     /** 总开关行：结构与 ToggleRow 一致，但值走宿主配置（save patch），不走 usePref。 */
     function ArSwitchRow({ titleKey, descKey, checked, onToggle, descClamp }) {
       return h(
@@ -496,7 +466,7 @@ window.__ModuleLoader__.load({
         }),
         ...(restart.enabled === true
           ? [
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-restart-window',
                 titleKey: 'ar.restart.window.title',
                 descKey: 'ar.restart.window.desc',
@@ -505,8 +475,9 @@ window.__ModuleLoader__.load({
                 max: 10080,
                 unitKey: 'ar.unit.min',
                 onCommit: (n) => save({ restart: { windowMs: n * 60000 } }),
+                child: true,
               }),
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-restart-limit',
                 titleKey: 'ar.restart.limit.title',
                 descKey: 'ar.restart.limit.desc',
@@ -515,6 +486,7 @@ window.__ModuleLoader__.load({
                 max: 32,
                 unitKey: 'ar.unit.sessions',
                 onCommit: (n) => save({ restart: { limit: n } }),
+                child: true,
               }),
             ]
           : []),
@@ -527,7 +499,7 @@ window.__ModuleLoader__.load({
         }),
         ...(rate.enabled === true
           ? [
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-rate-attempts',
                 titleKey: 'ar.rateLimit.attempts.title',
                 descKey: 'ar.rateLimit.attempts.desc',
@@ -536,8 +508,9 @@ window.__ModuleLoader__.load({
                 max: 20,
                 unitKey: 'ar.unit.count',
                 onCommit: (n) => save({ rateLimit: { maxAttempts: n } }),
+                child: true,
               }),
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-rate-wait',
                 titleKey: 'ar.rateLimit.wait.title',
                 descKey: 'ar.rateLimit.wait.desc',
@@ -546,6 +519,7 @@ window.__ModuleLoader__.load({
                 max: 60,
                 unitKey: 'ar.unit.min',
                 onCommit: (n) => save({ rateLimit: { waitMs: n * 60000 } }),
+                child: true,
               }),
             ]
           : []),
@@ -558,7 +532,7 @@ window.__ModuleLoader__.load({
         }),
         ...(abnormal.enabled === true
           ? [
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-abnormal-attempts',
                 titleKey: 'ar.abnormal.attempts.title',
                 descKey: 'ar.abnormal.attempts.desc',
@@ -567,8 +541,9 @@ window.__ModuleLoader__.load({
                 max: 20,
                 unitKey: 'ar.unit.count',
                 onCommit: (n) => save({ abnormal: { maxAttempts: n } }),
+                child: true,
               }),
-              h(ArNumRow, {
+              h(Rows.ArNumRow, {
                 key: 'ar-abnormal-wait',
                 titleKey: 'ar.abnormal.wait.title',
                 descKey: 'ar.abnormal.wait.desc',
@@ -577,6 +552,7 @@ window.__ModuleLoader__.load({
                 max: 600,
                 unitKey: 'ar.unit.sec',
                 onCommit: (n) => save({ abnormal: { waitMs: n * 1000 } }),
+                child: true,
               }),
             ]
           : []),

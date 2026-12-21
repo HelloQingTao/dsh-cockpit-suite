@@ -1,5 +1,30 @@
     // ---------- 装配 ----------
 
+    // suite 插件增强：composerIndicator 整节（原 suite/31.js enhance 里的 indicator
+    // label/desc + BikeRiderSettings 逐项保留），注册到 core.Sections 供聚合页拉取。
+    function BikeRiderSection({ hidden }) {
+      return h('section', {
+        className: `${NS}-set-sec`,
+        'data-sec-key': 'settings.sec.composerIndicator',
+        'data-sec-label': 'settings.sec.composerIndicator',
+        hidden: hidden ? true : undefined,
+      },
+        h('div', { className: `${NS}-set-sec-body` },
+          h('div', { key: 'composer-indicator-label', className: `${NS}-set-row-title`, style: { marginTop: 8 } }, t('settings.sec.composerIndicator')),
+          h('div', { key: 'composer-indicator-desc', className: `${NS}-set-row-desc`, style: { marginBottom: 6 } }, t('settings.sec.composerIndicator.desc')),
+          h(BikeRiderSettings, { key: 'set-bikerider' }),
+        ),
+      );
+    }
+    function registerSuiteSections() {
+      if (!cockpitSections || typeof cockpitSections.register !== 'function') return;
+      cockpitSections.register('suite.sec.bikerider', {
+        tab: ['enhance'], pkg: 'suite', order: 8,
+        labelKey: 'settings.sec.composerIndicator',
+        Component: BikeRiderSection,
+      });
+    }
+
     function registerSlots(ctx, face, sources) {
       // 记住远端 face（下面若干 inject 闭包里会用同名局部变量 face 遮蔽，这里先存一份远端句柄）
       const remoteFace = face;
@@ -2046,6 +2071,7 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
       async apply(ctx) {
         moduleCtx = ctx;
         installStyles();
+        registerSuiteSections();
         // 暴露扩展配置服务，供其他插件注册自己的设置描述符。
         try {
           if (typeof ctx.provide === 'function') ctx.provide('cockpitExtensions', cockpitExtensions);

@@ -1796,6 +1796,11 @@
     {
       "shard": "theme/29.js",
       "index": 32
+    },
+    {
+      "shard": "suite/25.js",
+      "index": 1,
+      "name": "MaterialSelectRow"
     }
   ]
 }
