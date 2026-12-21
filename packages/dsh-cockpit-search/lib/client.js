@@ -16,6 +16,7 @@ window.__ModuleLoader__.load({
     let h = null, useState = null, useEffect = null, usePref = null;
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let viewSessionStore = null, face = null, installStyles = null;
+    let Rows = null, Sections = null;
     // 顶层 subPref(fn) 只入队，bindCore 成功后统一 flush（factory 可能早于 core apply）
     const _pendingSubs = [];
     function subPref(fn) { if (typeof subscribePref === 'function') subscribePref(fn); else _pendingSubs.push(fn); }
@@ -32,6 +33,8 @@ window.__ModuleLoader__.load({
       subscribePref = core.subscribePref || subscribePref;
       viewSessionStore = core.viewSessionStore || viewSessionStore;
       installStyles = core.installStyles || installStyles;
+      Rows = core.Rows || Rows;
+      Sections = core.Sections || Sections;
       if (_pendingSubs.length) { const list = _pendingSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} }); }
       return true;
     };
@@ -1682,39 +1685,38 @@ window.__ModuleLoader__.load({
     }
     // ============ 设置页：搜索开关（可独立安装时显示） ============
     function pageTitle() {
-      return t('settings.nav') + ' · ' + (t('settings.searchContent.title') || 'Search');
+      return t('settings.searchContent.title') || 'Search';
     }
-    function Switch({ checked, onChange, label, disabled }) {
-      return h('button', {
-        className: `${NS}-switch`,
-        role: 'switch',
-        'aria-checked': checked,
-        'aria-label': label,
-        disabled: disabled ? 'disabled' : undefined,
-        onClick: () => { if (!disabled) onChange(!checked); },
+    // 设置项数据注册到 core.Sections（suite 聚合页与独立页共用同一份渲染逻辑）。
+    // 两条分节与 suite/31.js 的 search tab 一一对应，顺序/文案/prefKey/descClamp 完全一致。
+    function registerSearchSections() {
+      if (!Sections || typeof Sections.register !== 'function') return;
+      Sections.register('search.sec.search', {
+        tab: 'search', pkg: 'search', order: 1,
+        labelKey: 'settings.sec.search',
+        rows: [
+          { id: 'set-search-content', titleKey: 'settings.searchContent.title', descKey: 'settings.searchContent.desc', prefKey: PREF_KEYS.searchContent, fallback: true, descClamp: true },
+          { id: 'set-search-names', titleKey: 'settings.searchNames.title', descKey: 'settings.searchNames.desc', prefKey: PREF_KEYS.searchNames, fallback: true, descClamp: true },
+          { id: 'set-conv-search', titleKey: 'settings.convSearch.title', descKey: 'settings.convSearch.desc', prefKey: PREF_KEYS.convSearch, fallback: true, descClamp: true },
+        ],
+      });
+      Sections.register('search.sec.quote', {
+        tab: 'search', pkg: 'search', order: 2,
+        labelKey: 'settings.sec.quote',
+        rows: [
+          { id: 'set-quote-selection', titleKey: 'settings.quoteSelection.title', descKey: 'settings.quoteSelection.desc', prefKey: PREF_KEYS.quoteSelection, fallback: true, descClamp: true },
+        ],
       });
     }
-    function SearchToggleRow({ titleKey, descKey, prefKey, fallback }) {
-      const val = usePref(prefKey, fallback);
-      return h(
-        'div',
-        { className: `${NS}-set-row` },
-        h('div', { className: `${NS}-set-row-main` },
-          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
-          h('div', { className: `${NS}-set-row-desc` }, t(descKey)),
-        ),
-        h(Switch, { checked: !!val, onChange: (v) => writePref(prefKey, v), label: t(titleKey) }),
-      );
-    }
     function SearchPage() {
+      const sections = Rows && typeof Rows.renderSections === 'function'
+        ? Rows.renderSections('search', Sections, Rows)
+        : [];
       return h(
         'div',
         { className: `${NS}-search-page`, style: { padding: '16px 20px' } },
         h('div', { className: `${NS}-set-group-title`, style: { fontWeight: 600, marginBottom: 10 } }, pageTitle()),
-        h(SearchToggleRow, { titleKey: 'settings.convSearch.title', descKey: 'settings.convSearch.desc', prefKey: PREF_KEYS.convSearch, fallback: true }),
-        h(SearchToggleRow, { titleKey: 'settings.searchContent.title', descKey: 'settings.searchContent.desc', prefKey: PREF_KEYS.searchContent, fallback: true }),
-        h(SearchToggleRow, { titleKey: 'settings.searchNames.title', descKey: 'settings.searchNames.desc', prefKey: PREF_KEYS.searchNames, fallback: true }),
-        h(SearchToggleRow, { titleKey: 'settings.quoteSelection.title', descKey: 'settings.quoteSelection.desc', prefKey: PREF_KEYS.quoteSelection, fallback: true }),
+        sections,
       );
     }
 
@@ -1741,6 +1743,8 @@ window.__ModuleLoader__.load({
     }
 
     function register(ctx) {
+      // 先注册设置项数据（无条件，装 suite 时也注册，为聚合页共用渲染铺路）。
+      registerSearchSections();
       // 聚合包在场就让位（聚合包 features/40.js 已注册完整搜索装配）
       // 判据优先读 boot payload：__DSH_BOOT__.entries 在客户端启动时就列全已安装插件，
       // 与 bundle 加载顺序无关（子包 apply 常早于 suite 的 bundle 求值，只读全局标志会漏判）。

@@ -16,6 +16,7 @@ window.__ModuleLoader__.load({
     let h = null, useState = null, useEffect = null, usePref = null;
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let viewSessionStore = null, face = null, installStyles = null;
+    let Rows = null, Sections = null;
     // 顶层 subPref(fn) 只入队，bindCore 成功后统一 flush（factory 可能早于 core apply）
     const _pendingSubs = [];
     function subPref(fn) { if (typeof subscribePref === 'function') subscribePref(fn); else _pendingSubs.push(fn); }
@@ -32,6 +33,8 @@ window.__ModuleLoader__.load({
       subscribePref = core.subscribePref || subscribePref;
       viewSessionStore = core.viewSessionStore || viewSessionStore;
       installStyles = core.installStyles || installStyles;
+      Rows = core.Rows || Rows;
+      Sections = core.Sections || Sections;
       if (_pendingSubs.length) { const list = _pendingSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} }); }
       return true;
     };

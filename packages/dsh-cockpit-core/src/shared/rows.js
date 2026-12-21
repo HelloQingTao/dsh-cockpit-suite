@@ -13,6 +13,40 @@
       });
     }
 
+    // 二级分组卡片（原 suite/31.js 的 sec()，原样搬运保证 DOM 字节级一致）。
+    // 子包注册的 Section 组件与 suite 聚合页共用同一渲染，确保两种场景外观完全相同。
+    function Section({ labelKey, descKey, children }) {
+      return h(
+        'section',
+        { className: `${NS}-set-sec`, 'data-sec-key': labelKey, 'data-sec-label': labelKey },
+        h(
+          'div',
+          { className: `${NS}-set-sec-head` },
+          h('span', { className: `${NS}-set-sec-title` }, t(labelKey)),
+          descKey ? h('span', { className: `${NS}-set-sec-desc` }, t(descKey)) : null,
+        ),
+        h('div', { className: `${NS}-set-sec-body` }, children),
+      );
+    }
+
+    // 从 core.Sections 注册表渲染某个 tab 的二级分组卡片数组（返回元素数组，交给 panel/独立页展开）。
+    // suite 聚合页与子包独立页共用这一份渲染逻辑，保证「装 suite 行为不变 / 独立装原样展示」。
+    // Rows 显式传参：suite 内联的 core 分片与子包各自绑定自己的作用域，DOM 同源但闭包不同。
+    function renderSections(tab, Sections, Rows) {
+      const R = Rows || cockpitRows;
+      const store = Sections;
+      const list = store && typeof store.byTab === 'function' ? store.byTab(tab) : [];
+      return list.map((s) =>
+        h(
+          R.Section,
+          { key: s.id, labelKey: s.labelKey, descKey: s.descKey },
+          (s.rows || []).map((r, i) =>
+            h(R.ToggleRow, { key: r.id || i, ...r }),
+          ),
+        ),
+      );
+    }
+
     // 通用开关行：标题 + 描述 + 右侧 Switch。子包设置项复用（原 autoresume/26.js 定义，
     // 经闭包补回供 suite 使用；提取到 core 后两处共用一份，避免漂移）。
     function ToggleRow({ titleKey, descKey, prefKey, fallback, disabledBy, child, descClamp, onToggle }) {
@@ -294,6 +328,8 @@
     // core API 导出表（由 temp/analysis/make-registry-2b.mjs 生成）
     const cockpitRows = {
     Switch,
+    Section,
+    renderSections,
     CONTENT_ALIGN_OPTIONS,
     readContentAlign,
     SelectRow,
