@@ -2940,6 +2940,68 @@ window.__ModuleLoader__.load({
     // 抽出成独立函数：本轮调用点仍在让位检查之后；Step E 删 40.js 时再前移调用点去让位，
     // 届时 claimSlot/claimHeadSlot 的幂等 Set 防止与残留注册重复。
     function registerComposerSlots(ctx) {
+      // 任务胶囊：会话 header 右对齐工具区（照 suite/40.js:80-104）。
+      // Capsule 组件在 features/22.js 已认领，独立装可见；与 conv-search 同为
+      // conversation.session.header.utilities slot，靠不同 id 并存。
+      try {
+        claimSlot(ctx, `${NS}-capsule`, () => {
+          const dispose = ctx.slots.inject('conversation.session.header.utilities', () =>
+            ctx.slots.register(
+              {
+                name: 'conversation.session.header.utilities',
+                id: `${NS}-capsule`,
+                order: -20,
+                label: 'Cockpit capsule',
+                inject: (sessionId) => ({ sessionId }),
+              },
+              (props) => h(Capsule, {
+                useProjection: props && props.useProjection,
+                sessionId: props && props.sessionId,
+                inputActions: props && props.inputActions,
+              }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-composer: capsule slot');
+        }, 'composer');
+      } catch (e) { console.warn(LOG, 'capsule slot failed', e); }
+      // 顶掉官方 TodoDock（照 suite/40.js:128-162）。开关关闭或胶囊关闭时注销，把格还给官方。
+      try {
+          // 3b. 顶掉官方 TodoDock（会话下方那条 todo 清单）：宿主槽位目录写明
+          //     「复用 shipped id 即占据该格并替换它」；但 list 槽禁止同 id 同 priority 重复注册
+          //     （会抛 already has an entry with id），必须用更低的 priority 抢占该格
+          //     （宿主提示：register at a different priority to shadow it, lowest renders）。
+          //     开关关闭（或胶囊本身被关掉）时注销本条目，把该格还给官方 ——
+          //     否则会组合出「任务清单彻底没有入口」的死角。
+          const disposeTodoSlot = ctx.slots.inject('conversation.input.dock', () => {
+            let disposeEntry = null;
+            const sync = () => {
+              try {
+                const want =
+                  readBoolPref(PREF_KEYS.hideOfficialTodo, true) && readBoolPref(PREF_KEYS.capsuleEnabled, true);
+                if (want && !disposeEntry) {
+                  disposeEntry = ctx.slots.register(
+                    { name: 'conversation.input.dock', id: 'todo', priority: -1, label: 'Cockpit (hide official todo)' },
+                    () => null,
+                  );
+                } else if (!want && disposeEntry) {
+                  disposeEntry();
+                  disposeEntry = null;
+                }
+              } catch (e) {
+                // 注册失败（例如已有第三方也用 priority -1 占了 todo 格）不能把异常甩进
+                // pref 通知链，否则设置页其它开关会连锁失效。
+                console.warn(LOG, 'hide official todo failed:', e?.message ?? e);
+              }
+            };
+            sync();
+            const unsubTodo = subscribePref(sync);
+            return () => {
+              if (unsubTodo) unsubTodo();
+              if (disposeEntry) disposeEntry();
+            };
+          });
+          ctx.effect(() => disposeTodoSlot, 'dsh-cockpit-composer: hide official todo slot');
+      } catch (e) { console.warn(LOG, "hide todo slot failed", e); }
       // 图片草稿保留：conversation.input.dock 隐形观察者（照元包 features/40.js:236-254）
       try {
         claimSlot(ctx, `${NS}-draft-keeper`, () => {
