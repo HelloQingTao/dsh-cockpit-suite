@@ -13,6 +13,30 @@
       });
     }
 
+    // 通用开关行：标题 + 描述 + 右侧 Switch。子包设置项复用（原 autoresume/26.js 定义，
+    // 经闭包补回供 suite 使用；提取到 core 后两处共用一份，避免漂移）。
+    function ToggleRow({ titleKey, descKey, prefKey, fallback, disabledBy, child, descClamp, onToggle }) {
+      const value = usePref(prefKey, fallback);
+      const gate = usePref(disabledBy || prefKey, true);
+      const disabled = !!disabledBy && gate === false;
+      return h(
+        'div',
+        { className: child ? `${NS}-set-row ${NS}-set-row-child` : `${NS}-set-row` },
+        h(
+          'div',
+          null,
+          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
+          h('div', { className: descClamp ? `${NS}-set-row-desc ${NS}-set-row-desc-clamp` : `${NS}-set-row-desc` }, t(descKey)),
+        ),
+        h(Switch, {
+          checked: value,
+          label: t(titleKey),
+          disabled,
+          onChange: (next) => { if (onToggle) onToggle(next); else writePref(prefKey, next); },
+        }),
+      );
+    }
+
     // 会话内容对齐：用户 2026-11-10 拍板「默认，左对齐」用下拉选，不用布尔开关。
     const CONTENT_ALIGN_OPTIONS = [
       { value: 'default', labelKey: 'settings.contentAlign.opt.default' },
@@ -284,4 +308,5 @@
     TabStyleCards,
     SliderRow,
     ResetBtn,
+    ToggleRow,
     };

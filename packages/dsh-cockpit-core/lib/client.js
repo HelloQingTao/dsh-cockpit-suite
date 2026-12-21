@@ -2599,18 +2599,34 @@ window.__ModuleLoader__.load({
  */
     const _cockpitSections = new Map();
     const _cockpitStringsByPkg = new Map();
+    const _sectionListeners = new Set();
 
     const cockpitSections = {
       register(id, meta) {
         if (!id || !meta || typeof meta !== 'object') return false;
+        const prev = _cockpitSections.get(String(id));
         _cockpitSections.set(String(id), { id: String(id), ...meta });
+        // 新注册或内容变化时通知订阅者（suite 设置页据此刷新）；安装顺序可能晚于设置页首次挂载。
+        if (!prev || prev.pkg !== meta.pkg || prev.Component !== meta.Component || prev.order !== meta.order) {
+          for (const fn of [..._sectionListeners]) {
+            try { fn(); } catch (e) { /* 单个订阅者异常不影响其它 */ }
+          }
+        }
         return true;
       },
       list() {
         return [..._cockpitSections.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       },
+      byTab(tab) {
+        return this.list().filter((s) => s.tab === tab);
+      },
       get(id) {
         return _cockpitSections.get(String(id)) || null;
+      },
+      subscribe(fn) {
+        if (typeof fn !== 'function') return () => {};
+        _sectionListeners.add(fn);
+        return () => _sectionListeners.delete(fn);
       },
     };
 
@@ -2657,6 +2673,30 @@ window.__ModuleLoader__.load({
           if (!disabled) onChange(!checked);
         },
       });
+    }
+
+    // 通用开关行：标题 + 描述 + 右侧 Switch。子包设置项复用（原 autoresume/26.js 定义，
+    // 经闭包补回供 suite 使用；提取到 core 后两处共用一份，避免漂移）。
+    function ToggleRow({ titleKey, descKey, prefKey, fallback, disabledBy, child, descClamp, onToggle }) {
+      const value = usePref(prefKey, fallback);
+      const gate = usePref(disabledBy || prefKey, true);
+      const disabled = !!disabledBy && gate === false;
+      return h(
+        'div',
+        { className: child ? `${NS}-set-row ${NS}-set-row-child` : `${NS}-set-row` },
+        h(
+          'div',
+          null,
+          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
+          h('div', { className: descClamp ? `${NS}-set-row-desc ${NS}-set-row-desc-clamp` : `${NS}-set-row-desc` }, t(descKey)),
+        ),
+        h(Switch, {
+          checked: value,
+          label: t(titleKey),
+          disabled,
+          onChange: (next) => { if (onToggle) onToggle(next); else writePref(prefKey, next); },
+        }),
+      );
     }
 
     // 会话内容对齐：用户 2026-11-10 拍板「默认，左对齐」用下拉选，不用布尔开关。
@@ -2930,6 +2970,7 @@ window.__ModuleLoader__.load({
     TabStyleCards,
     SliderRow,
     ResetBtn,
+    ToggleRow,
     };
     // ---------- 样式（一次性注入） ----------
     const STYLE_TEXT = `

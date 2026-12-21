@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-20T13:14:58.089Z",
+ "generatedAt": "2026-12-21T01:55:42.641Z",
  "suiteVersion": "0.3.0",
  "subPackages": [
   "dsh-cockpit-nav",
@@ -1000,7 +1000,6 @@
   "nav/34.js#2 (showTabToast) <- dsh-cockpit-nav",
   "nav/34.js#3 (showTabConfirm) <- dsh-cockpit-nav",
   "autoresume/26.js#8 (SessionBinSwitch) <- dsh-cockpit-autoresume",
-  "autoresume/26.js#7 (ToggleRow) <- dsh-cockpit-autoresume",
   "nav/34.js#4 (settingsJumpStore) <- dsh-cockpit-nav",
   "rail/27.js#0 (clampNum) <- dsh-cockpit-rail",
   "composer/06.js#19 (TAB_STYLE_DEFAULT) <- dsh-cockpit-composer",

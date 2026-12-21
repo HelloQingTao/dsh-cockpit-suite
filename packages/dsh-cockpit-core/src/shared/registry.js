@@ -5,18 +5,34 @@
  */
     const _cockpitSections = new Map();
     const _cockpitStringsByPkg = new Map();
+    const _sectionListeners = new Set();
 
     const cockpitSections = {
       register(id, meta) {
         if (!id || !meta || typeof meta !== 'object') return false;
+        const prev = _cockpitSections.get(String(id));
         _cockpitSections.set(String(id), { id: String(id), ...meta });
+        // 新注册或内容变化时通知订阅者（suite 设置页据此刷新）；安装顺序可能晚于设置页首次挂载。
+        if (!prev || prev.pkg !== meta.pkg || prev.Component !== meta.Component || prev.order !== meta.order) {
+          for (const fn of [..._sectionListeners]) {
+            try { fn(); } catch (e) { /* 单个订阅者异常不影响其它 */ }
+          }
+        }
         return true;
       },
       list() {
         return [..._cockpitSections.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       },
+      byTab(tab) {
+        return this.list().filter((s) => s.tab === tab);
+      },
       get(id) {
         return _cockpitSections.get(String(id)) || null;
+      },
+      subscribe(fn) {
+        if (typeof fn !== 'function') return () => {};
+        _sectionListeners.add(fn);
+        return () => _sectionListeners.delete(fn);
       },
     };
 
