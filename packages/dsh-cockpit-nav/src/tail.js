@@ -311,6 +311,16 @@
       catch (e) { console.warn(LOG, 'claimSlot fallback failed:', id, e && e.message ? e.message : e); return false; }
     }
 
+    // 跨包 provider 注册（方案 C）：WorkspaceMenu / 下拉菜单从 window 读 TintPicker。
+    // 独立装 nav 时由这里提供；装 suite 时 suite/tail.js:6 仍会注册它自己的那份
+    // （同一组件名、同值覆盖幂等），且 suite 后求值 → 最终指向 suite 的闭包，行为不变。
+    try {
+      if (typeof window !== 'undefined') {
+        if (typeof TintPicker === 'function') window.__dshCockpitTintPickerComp = TintPicker;
+        window.dispatchEvent(new Event('dsh-cockpit:providers'));
+      }
+    } catch (e) { console.warn(LOG, 'tint provider register failed', e); }
+
     // ============ 装配：启动底色/对齐 DOM 同步 + 设置页 ============
     let syncStarted = false;
     function startNavSyncs(ctx) {
@@ -396,6 +406,47 @@
           ctx.effect(() => dispose, 'dsh-cockpit-nav: header extras slot');
         }, 'nav');
       } catch (e) { console.warn(LOG, 'header extras slot failed', e); }
+      // 3. 会话底色：会话标题右侧水滴标记（照 suite/features/40.js:341-376）
+      // 装 suite 时由 40.js 注册；此处 claimSlot + 让位检查确保不重复。
+      try {
+        claimSlot(ctx, `${NS}-tint-marker`, () => {
+          const dispose = ctx.slots.inject('sidebar.session.row.trailing', () =>
+            ctx.slots.register(
+              { name: 'sidebar.session.row.trailing', id: `${NS}-tint-marker`, order: 50 },
+              (props) => h(SidebarTintMarker, { sessionId: props && props.sessionId }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-nav: sidebar tint marker slot');
+        }, 'nav');
+      } catch (e) { console.warn(LOG, 'sidebar tint marker slot failed', e); }
+      // 4. 悬停水滴（侧栏工作区会话行操作区）
+      try {
+        claimSlot(ctx, `${NS}-tint-hover-droplet`, () => {
+          const dispose = ctx.slots.inject('sidebar.workspaces.session.row.action', () =>
+            ctx.slots.register(
+              { name: 'sidebar.workspaces.session.row.action', id: `${NS}-tint-hover-droplet`, order: 900 },
+              (props) => h(SidebarTintHoverDroplet, { sessionId: props && props.sessionId }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-nav: sidebar tint hover droplet slot');
+        }, 'nav');
+      } catch (e) { console.warn(LOG, 'sidebar tint hover droplet slot failed', e); }
+      // 5. 侧栏会话右键菜单「设置底色」
+      try {
+        claimSlot(ctx, `${NS}-tint-set`, () => {
+          const dispose = ctx.slots.inject('sidebar.workspaces.session.menu.item', () =>
+            ctx.slots.register(
+              { name: 'sidebar.workspaces.session.menu.item', id: `${NS}-tint-set`, order: 500 },
+              (props) => h(SidebarTintMenuItem, {
+                sessionId: props && props.sessionId,
+                useMenuOpenState: props && props.useMenuOpenState,
+                menuOpenState: props && props.menuOpenState,
+              }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-nav: sidebar tint menu item slot');
+        }, 'nav');
+      } catch (e) { console.warn(LOG, 'sidebar tint menu item slot failed', e); }
     }
 
     function register(ctx) {

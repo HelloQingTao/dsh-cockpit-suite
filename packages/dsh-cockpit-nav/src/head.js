@@ -14,6 +14,9 @@ window.__ModuleLoader__.load({
     // core 公共运行时绑定（apply 时轮询：factory 可能早于 core apply）
     let NS = 'dsh-cockpit', LOG = '[dsh-cockpit-nav]', PREF_KEYS = {}, t = (s) => s;
     let h = null, useState = null, useEffect = null;
+    // tint 三件（features/11.js）经 portal 把色板挂到 body，闭包另用到
+    // useRef/useCallback/useLayoutEffect —— 绑定 core 同名 API（照 theme/head.js:18-20）。
+    let useRef = null, useCallback = null, useLayoutEffect = null, portal = null;
     let readBoolPref = null, readPref = null, writePref = null, subscribePref = null;
     let installStyles = null, face = null, usePref = null;
     let Rows = null, Sections = null;
@@ -28,6 +31,8 @@ window.__ModuleLoader__.load({
       NS = core.NS; PREF_KEYS = core.PREF_KEYS || PREF_KEYS;
       t = core.t || t; h = core.h || h;
       useState = core.useState || useState; useEffect = core.useEffect || useEffect;
+      useRef = core.useRef || useRef; useCallback = core.useCallback || useCallback;
+      useLayoutEffect = core.useLayoutEffect || useLayoutEffect; portal = core.portal || portal;
       readBoolPref = core.readBoolPref || readBoolPref;
       readPref = core.readPref || readPref; writePref = core.writePref || writePref;
       subscribePref = core.subscribePref || subscribePref;
@@ -43,6 +48,10 @@ window.__ModuleLoader__.load({
       if (_pendingSubs.length) { const list = _pendingSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} }); }
       return true;
     };
+
+    // 独立装 nav 时 tint 色板没有 theme 包（refreshTintPanelContrast 定义在 theme/28.js，
+    // 不在 core 键表里）→ 本地 no-op，避免 ReferenceError；装 suite 时 theme 在后会覆盖 window 上那份。
+    function refreshTintPanelContrast() {}
 
     // —— 内联小函数（不在 core 47 键，从 features/ 摘取原文）——
     // StrokeIcon（features/18.js:138-156，供 02.js 的 IconTint）
