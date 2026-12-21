@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-21T08:51:33.609Z",
+ "generatedAt": "2026-12-21T09:11:36.738Z",
  "suiteVersion": "0.3.0",
  "subPackages": [
   "dsh-cockpit-nav",
@@ -995,8 +995,6 @@
   "nav/34.js#3 (showTabConfirm) <- dsh-cockpit-nav",
   "autoresume/26.js#8 (SessionBinSwitch) <- dsh-cockpit-autoresume",
   "nav/34.js#4 (settingsJumpStore) <- dsh-cockpit-nav",
-  "rail/27.js#0 (clampNum) <- dsh-cockpit-rail",
-  "composer/06.js#19 (TAB_STYLE_DEFAULT) <- dsh-cockpit-composer",
   "search/33.js#1 (searchOverlayStore) <- dsh-cockpit-search",
   "search/33.js#10 (resolveSearchRoot) <- dsh-cockpit-search",
   "search/33.js#15 (openInPreview) <- dsh-cockpit-search",
@@ -1053,6 +1051,7 @@
   "nav/34.js#5 (openCockpitSettingsTo) <- dsh-cockpit-nav",
   "nav/34.js#7 (trashTabSession) <- dsh-cockpit-nav",
   "nav/34.js#1 (IconTrash) <- dsh-cockpit-nav",
+  "rail/27.js#0 (clampNum) <- dsh-cockpit-rail",
   "nav/10.js#37 (visibleDockPaneIds) <- dsh-cockpit-nav",
   "nav/10.js#1 (MIRROR_KIND) <- dsh-cockpit-nav",
   "nav/10.js#6 (parseMirrorAddress) <- dsh-cockpit-nav",
@@ -1530,6 +1529,7 @@
   "composer/06.js#5 (scheduleTagProviderCards) <- dsh-cockpit-composer",
   "composer/06.js#13 (SPIN_STYLE_DEFAULT) <- dsh-cockpit-composer",
   "composer/06.js#12 (SPIN_STYLE_KEYS) <- dsh-cockpit-composer",
+  "composer/06.js#19 (TAB_STYLE_DEFAULT) <- dsh-cockpit-composer",
   "composer/06.js#18 (TAB_STYLE_KEYS) <- dsh-cockpit-composer",
   "rail/14.js#2 (railLegacyPresent) <- dsh-cockpit-rail",
   "rail/14.js#6 (railEnsureButton) <- dsh-cockpit-rail",

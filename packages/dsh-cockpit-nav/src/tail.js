@@ -298,6 +298,19 @@
       );
     }
 
+    // 子包认领 head slot：优先用 core 的幂等 API（globalThis Set 去重），
+    // 旧 core 无此 API 时退回直接调 thunk（过渡态兼容）。
+    function claimSlot(ctx, id, registerThunk, owner) {
+      try {
+        const core = window.__dshCockpitCore;
+        if (core && typeof core.claimHeadSlot === 'function') {
+          return core.claimHeadSlot(ctx, id, registerThunk, owner);
+        }
+      } catch (_) { /* ignore */ }
+      try { registerThunk(); return true; }
+      catch (e) { console.warn(LOG, 'claimSlot fallback failed:', id, e && e.message ? e.message : e); return false; }
+    }
+
     // ============ 装配：启动底色/对齐 DOM 同步 + 设置页 ============
     let syncStarted = false;
     function startNavSyncs(ctx) {
@@ -324,6 +337,67 @@
       } catch (e) { /* ignore */ }
     }
 
+    // 独立安装时的 3 个 head slot（照 suite/features/40.js registerSlots 前 3 项）。
+    // 装 suite 时由 40.js 统一注册，这里让位不调用；本轮调用点仍在让位检查之后。
+    // 依赖符号：ctx/face/sources/sessionId/useSessionStatus/inputActions 均在 factory 作用域可用；
+    // sources 用 {} 空对象（如 40.js:2091），组件内 useSourceSnapshot(undefined) 走 store 兜底。
+    function registerNavHeadSlots(ctx) {
+      const sources = {};
+      // 1. 会话标题左侧：文件夹图标 → 工作区下拉
+      try {
+        claimSlot(ctx, `${NS}-workspace-menu`, () => {
+          const dispose = ctx.slots.inject('conversation.header.leading', () =>
+            ctx.slots.register(
+              { name: 'conversation.header.leading', id: `${NS}-workspace-menu` },
+              (props) => h(WorkspaceMenu, { ctx, face, sources, ...(props ?? {}) }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-nav: workspace menu slot');
+        }, 'nav');
+      } catch (e) { console.warn(LOG, 'workspace menu slot failed', e); }
+      // 2. 会话标题尾部第一个：... 图标 → 本工作区会话下拉
+      try {
+        claimSlot(ctx, `${NS}-session-menu`, () => {
+          const dispose = ctx.slots.inject('conversation.session.header.actions', () =>
+            ctx.slots.register(
+              {
+                name: 'conversation.session.header.actions',
+                id: `${NS}-session-menu`,
+                order: -1,
+                inject: (sessionId) => ({ sessionId }),
+              },
+              (props) => h(SessionMenu, {
+                ctx,
+                face,
+                sources,
+                sessionId: props && props.sessionId,
+                useSessionStatus: props && props.useSessionStatus,
+                inputActions: props && props.inputActions,
+              }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-nav: session menu slot');
+        }, 'nav');
+      } catch (e) { console.warn(LOG, 'session menu slot failed', e); }
+      // 2b. 标题栏次要项收起：「智能体团队 / 标准模式」→ 竖向下拉按钮
+      try {
+        claimSlot(ctx, `${NS}-header-extras`, () => {
+          const dispose = ctx.slots.inject('conversation.session.header.actions', () =>
+            ctx.slots.register(
+              {
+                name: 'conversation.session.header.actions',
+                id: `${NS}-header-extras`,
+                order: 0,
+                label: 'Cockpit header extras',
+              },
+              () => h(HeaderExtras, { ctx }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-nav: header extras slot');
+        }, 'nav');
+      } catch (e) { console.warn(LOG, 'header extras slot failed', e); }
+    }
+
     function register(ctx) {
       // 先注册设置项数据（无条件，装 suite 时也注册，为聚合页共用渲染铺路）。
       registerNavSections();
@@ -344,6 +418,7 @@
         }
       } catch (e) { /* 独立安装，继续 */ }
       startNavSyncs(ctx);
+      registerNavHeadSlots(ctx);
       // 设置页
       try {
         const dispose = ctx.slots.inject('settings.section', () =>

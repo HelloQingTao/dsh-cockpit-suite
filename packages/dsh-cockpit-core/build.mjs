@@ -48,6 +48,41 @@ const footer = `
       return false;
     }
 
+    // 子包 head slot 幂等认领：globalThis 级 Set，core 单装/多实例都不撞。
+    // 子包传第 3 参 = 执行真实注册的 thunk（各包 ctx.slots.inject/register 签名不同，
+    // 由子包自己包成闭包），core 只负责去重 + 调 thunk，不碰 register 真实签名。
+    // fallback：旧 core 无此 API 时子包直接调自己的 thunk（见各包 claimSlot helper）。
+    function claimHeadSlot(ctx, id, registerThunk, owner) {
+      let claims = null;
+      try {
+        claims = globalThis.__dshCockpitSlotClaims;
+        if (!claims) claims = globalThis.__dshCockpitSlotClaims = new Set();
+        if (claims.has(id)) return false;
+        claims.add(id);
+        try {
+          const owners = globalThis.__dshCockpitSlotClaimOwners
+            || (globalThis.__dshCockpitSlotClaimOwners = {});
+          owners[id] = owner;
+        } catch (_) { /* owner 记录失败不影响注册 */ }
+      } catch (_) {
+        claims = null; // globalThis 不可用时退化为不设防，仍尝试注册
+      }
+      try {
+        registerThunk();
+        // 插件 fiber 卸载时释放认领：同一页面内重载子包不会因 Set 残留而丢 slot。
+        try {
+          if (ctx && typeof ctx.effect === 'function') {
+            ctx.effect(() => () => { if (claims) { try { claims.delete(id); } catch (_) {} } }, 'dsh-cockpit: claim release ' + id);
+          }
+        } catch (_) { /* ignore */ }
+        return true;
+      } catch (e) {
+        if (claims) { try { claims.delete(id); } catch (_) {} }
+        console.warn(LOG, 'claimHeadSlot register failed:', id, 'owner:', owner, e && e.message ? e.message : e);
+        return false;
+      }
+    }
+
     // 公共运行时导出给 feature 包（通过 ctx.inject(['cockpitCore']) 取）
     const cockpitCoreApi = {
       version: '0.1.0',
@@ -62,6 +97,7 @@ const footer = `
       store, useStoreData, useSourceSnapshot, mainViewSessionId, owningWorkspaceId, recentWorkspaceIdOf,
       cockpitExtensions, openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
       subscribePref(fn) { prefListeners.add(fn); return () => prefListeners.delete(fn); },
+      claimHeadSlot,
       TYPERT_REMOTE, typertSpec,
       // 批次2：跨子包共用件 + 注册表门面（子包通过 core.Icons/core.Rows 取，不再自带副本）
       Icons: cockpitIcons,

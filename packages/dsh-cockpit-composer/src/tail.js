@@ -94,6 +94,19 @@
       );
     }
 
+    // 子包认领 head slot：优先用 core 的幂等 API（globalThis Set 去重），
+    // 旧 core 无此 API 时退回直接调 thunk（过渡态兼容）。
+    function claimSlot(ctx, id, registerThunk, owner) {
+      try {
+        const core = window.__dshCockpitCore;
+        if (core && typeof core.claimHeadSlot === 'function') {
+          return core.claimHeadSlot(ctx, id, registerThunk, owner);
+        }
+      } catch (_) { /* ignore */ }
+      try { registerThunk(); return true; }
+      catch (e) { console.warn(LOG, 'claimSlot fallback failed:', id, e && e.message ? e.message : e); return false; }
+    }
+
     // ============ 装配：DOM 同步 + 设置页 ============
     let syncStarted = false;
     function startComposerSyncs(ctx) {
@@ -102,142 +115,154 @@
       try { installStyles && installStyles(); } catch (e) { /* ignore */ }
       try { syncModelHide && syncModelHide(); } catch (e) { /* ignore */ }
       try { installQuestionCardTip && installQuestionCardTip(ctx); } catch (e) { console.warn(LOG, 'installQuestionCardTip failed', e); }
+    }
+
+    // 独立安装时的 head/dock slot（装 suite 时由 40.js 统一注册，这里让位不调用）。
+    // 抽出成独立函数：本轮调用点仍在让位检查之后；Step E 删 40.js 时再前移调用点去让位，
+    // 届时 claimSlot/claimHeadSlot 的幂等 Set 防止与残留注册重复。
+    function registerComposerSlots(ctx) {
       // 图片草稿保留：conversation.input.dock 隐形观察者（照元包 features/40.js:236-254）
       try {
-        const disposeDraftKeeper = ctx.slots.inject('conversation.input.dock', () =>
-          ctx.slots.register(
-            {
-              name: 'conversation.input.dock',
-              id: `${NS}-draft-keeper`,
-              order: 11,
-              label: 'Cockpit draft attachment keeper',
-              inject: (sessionId) => ({ sessionId }),
-            },
-            (props) => h(DraftAttachmentKeeper, {
-              ctx,
-              sessionId: props && props.sessionId,
-              useInput: props && props.useInput,
-              inputActions: props && props.inputActions,
-              input: props && props.input,
-            }),
-          ),
-        );
-        ctx.effect(() => disposeDraftKeeper, 'dsh-cockpit-composer: draft keeper slot');
+        claimSlot(ctx, `${NS}-draft-keeper`, () => {
+          const dispose = ctx.slots.inject('conversation.input.dock', () =>
+            ctx.slots.register(
+              {
+                name: 'conversation.input.dock',
+                id: `${NS}-draft-keeper`,
+                order: 11,
+                label: 'Cockpit draft attachment keeper',
+                inject: (sessionId) => ({ sessionId }),
+              },
+              (props) => h(DraftAttachmentKeeper, {
+                ctx,
+                sessionId: props && props.sessionId,
+                useInput: props && props.useInput,
+                inputActions: props && props.inputActions,
+                input: props && props.input,
+              }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-composer: draft keeper slot');
+        }, 'composer');
       } catch (e) { console.warn(LOG, 'draft keeper slot failed', e); }
       // 队列保险箱：conversation.input.dock 按 id 去重注册（与 suite 同名，装 suite 时去重）。
       // 能力与 suite/40.js 的 queue-vault slot 逐项一致；remoteFace 走本地 helper，杜绝 ReferenceError。
       try {
-        const disposeQueueVaultSlot = ctx.slots.inject('conversation.input.dock', () =>
-          ctx.slots.register(
-            {
-              name: 'conversation.input.dock',
-              id: `${NS}-queue-vault`,
-              order: 10,
-              label: 'Cockpit queue vault',
-              inject: (sessionId) => {
-                const rf = remoteFace();
-                const sessions = () => readService(ctx, 'sessions');
-                const face = () => {
-                  const svc = sessions();
-                  const binding = svc && typeof svc.binding === 'function' ? svc.binding(sessionId) : null;
-                  return binding && binding.session ? binding.session : null;
-                };
-                return {
-                  sessionId,
-                  // 队列行「⑂ 分叉」用：sessions 服务（fork/using）与源会话取用函数
-                  sessionService: sessions,
-                  sourceFace: face,
-                  // 真·重新入队：session.prompt(content, 'queue') → 服务端 agent.followup → inbox next-turn
-                  submitQueue: (content, mode) => {
-                    const s = face();
-                    if (!s || typeof s.prompt !== 'function') throw new Error('session unavailable');
-                    return s.prompt(content, mode);
-                  },
-                  // 带图消息先把 durable 附件读回 Uint8Array，再转 base64 塞进 content
-                  readImage: (attachment) => {
-                    const s = face();
-                    if (!s || typeof s.readAttachment !== 'function') throw new Error('session unavailable');
-                    return s.readAttachment(attachment);
-                  },
-                  // 放回前的保险：让宿主重拉一次投影，确认队列是不是真的丢了
-                  refreshProjections: (id) => {
-                    const svc = sessions();
-                    return svc && typeof svc.refreshProjections === 'function'
-                      ? svc.refreshProjections(id || sessionId)
-                      : Promise.resolve();
-                  },
-                  // 拖拽整行重排：调 host 半 reorderQueue(sessionId, orderJson)。
-                  // 未重启的旧宿主没有该 RPC → canReorder=false，组件不注入把手（优雅缺席）。
-                  reorderQueue: async (ids) => {
-                    const remote = rf || remoteFace();
-                    if (!remote || typeof remote.reorderQueue !== 'function') throw new Error('reorder unavailable');
-                    const res = await remote.reorderQueue(sessionId, JSON.stringify(ids));
-                    return typeof unwrapRemote === 'function' ? unwrapRemote(res) : res;
-                  },
-                  canReorder: !!(rf && typeof rf.reorderQueue === 'function'),
-                  // 读取该会话「已发出的用户消息文本」（eventSource 里的 user/message 事件），
-                  // 供重启后核对「可放回」条目是否其实早已发送，避免误报。
-                  readTranscript: () => {
+        claimSlot(ctx, `${NS}-queue-vault`, () => {
+          const dispose = ctx.slots.inject('conversation.input.dock', () =>
+            ctx.slots.register(
+              {
+                name: 'conversation.input.dock',
+                id: `${NS}-queue-vault`,
+                order: 10,
+                label: 'Cockpit queue vault',
+                inject: (sessionId) => {
+                  const rf = remoteFace();
+                  const sessions = () => readService(ctx, 'sessions');
+                  const face = () => {
                     const svc = sessions();
                     const binding = svc && typeof svc.binding === 'function' ? svc.binding(sessionId) : null;
-                    const es = binding && binding.eventSource;
-                    if (!es || typeof es.getSnapshot !== 'function') return [];
-                    let snap = null;
-                    try { snap = es.getSnapshot(); } catch (_) { return []; }
-                    const entries = snap && Array.isArray(snap.entries) ? snap.entries : [];
-                    const out = [];
-                    for (const e of entries) {
-                      if (!e || e.type !== 'event' || !e.event) continue;
-                      const ev = e.event;
-                      if (ev.type !== 'user/message' || !ev.data) continue;
-                      const text = qvContentText(ev.data.content);
-                      if (text) out.push(text);
-                    }
-                    return out;
-                  },
-                };
+                    return binding && binding.session ? binding.session : null;
+                  };
+                  return {
+                    sessionId,
+                    // 队列行「⑂ 分叉」用：sessions 服务（fork/using）与源会话取用函数
+                    sessionService: sessions,
+                    sourceFace: face,
+                    // 真·重新入队：session.prompt(content, 'queue') → 服务端 agent.followup → inbox next-turn
+                    submitQueue: (content, mode) => {
+                      const s = face();
+                      if (!s || typeof s.prompt !== 'function') throw new Error('session unavailable');
+                      return s.prompt(content, mode);
+                    },
+                    // 带图消息先把 durable 附件读回 Uint8Array，再转 base64 塞进 content
+                    readImage: (attachment) => {
+                      const s = face();
+                      if (!s || typeof s.readAttachment !== 'function') throw new Error('session unavailable');
+                      return s.readAttachment(attachment);
+                    },
+                    // 放回前的保险：让宿主重拉一次投影，确认队列是不是真的丢了
+                    refreshProjections: (id) => {
+                      const svc = sessions();
+                      return svc && typeof svc.refreshProjections === 'function'
+                        ? svc.refreshProjections(id || sessionId)
+                        : Promise.resolve();
+                    },
+                    // 拖拽整行重排：调 host 半 reorderQueue(sessionId, orderJson)。
+                    // 未重启的旧宿主没有该 RPC → canReorder=false，组件不注入把手（优雅缺席）。
+                    reorderQueue: async (ids) => {
+                      const remote = rf || remoteFace();
+                      if (!remote || typeof remote.reorderQueue !== 'function') throw new Error('reorder unavailable');
+                      const res = await remote.reorderQueue(sessionId, JSON.stringify(ids));
+                      return typeof unwrapRemote === 'function' ? unwrapRemote(res) : res;
+                    },
+                    canReorder: !!(rf && typeof rf.reorderQueue === 'function'),
+                    // 读取该会话「已发出的用户消息文本」（eventSource 里的 user/message 事件），
+                    // 供重启后核对「可放回」条目是否其实早已发送，避免误报。
+                    readTranscript: () => {
+                      const svc = sessions();
+                      const binding = svc && typeof svc.binding === 'function' ? svc.binding(sessionId) : null;
+                      const es = binding && binding.eventSource;
+                      if (!es || typeof es.getSnapshot !== 'function') return [];
+                      let snap = null;
+                      try { snap = es.getSnapshot(); } catch (_) { return []; }
+                      const entries = snap && Array.isArray(snap.entries) ? snap.entries : [];
+                      const out = [];
+                      for (const e of entries) {
+                        if (!e || e.type !== 'event' || !e.event) continue;
+                        const ev = e.event;
+                        if (ev.type !== 'user/message' || !ev.data) continue;
+                        const text = qvContentText(ev.data.content);
+                        if (text) out.push(text);
+                      }
+                      return out;
+                    },
+                  };
+                },
               },
-            },
-            (props) => h(QueueVault, {
-              useProjection: props && props.useProjection,
-              sessionId: props && props.sessionId,
-              submitQueue: props && props.submitQueue,
-              readImage: props && props.readImage,
-              refreshProjections: props && props.refreshProjections,
-              reorderQueue: props && props.reorderQueue,
-              canReorder: props && props.canReorder,
-              sessionService: props && props.sessionService,
-              readTranscript: props && props.readTranscript,
-              sourceFace: props && props.sourceFace,
-              getConversation: () => getConversation(ctx),
-              getInputActions: () => (props && props.inputActions) || inputActionsMap.get(props && props.sessionId),
-            }),
-          ),
-        );
-        ctx.effect(() => disposeQueueVaultSlot, 'dsh-cockpit-composer: queue vault slot');
+              (props) => h(QueueVault, {
+                useProjection: props && props.useProjection,
+                sessionId: props && props.sessionId,
+                submitQueue: props && props.submitQueue,
+                readImage: props && props.readImage,
+                refreshProjections: props && props.refreshProjections,
+                reorderQueue: props && props.reorderQueue,
+                canReorder: props && props.canReorder,
+                sessionService: props && props.sessionService,
+                readTranscript: props && props.readTranscript,
+                sourceFace: props && props.sourceFace,
+                getConversation: () => getConversation(ctx),
+                getInputActions: () => (props && props.inputActions) || inputActionsMap.get(props && props.sessionId),
+              }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-composer: queue vault slot');
+        }, 'composer');
       } catch (e) { console.warn(LOG, 'queue vault slot failed', e); }
       // 文内图片位置标记：conversation.input.dock 再挂一个渲染 null 的观察者（与 keeper 不同 id 并存）。
       // 监听 attachmentIds 变化 → 新增图片在光标处插 [图片N]、删图片删标记并顺延重编号。
       try {
-        const disposeImageMarker = ctx.slots.inject('conversation.input.dock', () =>
-          ctx.slots.register(
-            {
-              name: 'conversation.input.dock',
-              id: `${NS}-image-marker`,
-              order: 12,
-              label: 'Cockpit image position marker',
-              inject: (sessionId) => ({ sessionId }),
-            },
-            (props) => h(ImageMarkerObserver, {
-              ctx,
-              sessionId: props && props.sessionId,
-              useInput: props && props.useInput,
-              inputActions: props && props.inputActions,
-              input: props && props.input,
-            }),
-          ),
-        );
-        ctx.effect(() => disposeImageMarker, 'dsh-cockpit-composer: image marker slot');
+        claimSlot(ctx, `${NS}-image-marker`, () => {
+          const dispose = ctx.slots.inject('conversation.input.dock', () =>
+            ctx.slots.register(
+              {
+                name: 'conversation.input.dock',
+                id: `${NS}-image-marker`,
+                order: 12,
+                label: 'Cockpit image position marker',
+                inject: (sessionId) => ({ sessionId }),
+              },
+              (props) => h(ImageMarkerObserver, {
+                ctx,
+                sessionId: props && props.sessionId,
+                useInput: props && props.useInput,
+                inputActions: props && props.inputActions,
+                input: props && props.input,
+              }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-composer: image marker slot');
+        }, 'composer');
       } catch (e) { console.warn(LOG, 'image marker slot failed', e); }
     }
 
@@ -261,6 +286,7 @@
         }
       } catch (e) { /* 独立安装，继续 */ }
       startComposerSyncs(ctx);
+      registerComposerSlots(ctx);
       // 设置页
       try {
         const dispose = ctx.slots.inject('settings.section', () =>

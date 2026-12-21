@@ -440,17 +440,6 @@
         }, 60);
         return () => clearTimeout(timer);
       }, [jumpTick]);
-      const tabBarOn = usePref(PREF_KEYS.tabBar, false);
-      const rightbarBacking = usePref(PREF_KEYS.rightbarBacking, 'fullscreen');
-      const tabBarMax = clampNum(usePref(PREF_KEYS.tabBarMax, 30), 1, 100, 30);
-      const tabBarMinW = clampNum(usePref(PREF_KEYS.tabBarMinW, 96), 48, 200, 96);
-      const spinStyle = usePref(PREF_KEYS.spinStyle, 'dual');
-      const tabStyle = usePref(PREF_KEYS.themeTabStyle, TAB_STYLE_DEFAULT);
-      const railNarrowOn = usePref(PREF_KEYS.railNarrow, true);
-      const railNarrowPct = clampNum(usePref(PREF_KEYS.railNarrowPct, 67), 40, 100, 67);
-      const railGap = clampNum(usePref(PREF_KEYS.railGap, 9), 2, 24, 9);
-      const tintStrengthVal = clampNum(usePref(PREF_KEYS.tintStrength, 16), 6, 40, 16);
-      const sessionTintOn = usePref(PREF_KEYS.sessionTint, true);
       // 画廊装/启/停状态（一次拉全表；装完/停完再拉一次，卡片与开关随之刷新）
       const [galleryStatus, setGalleryStatus] = useState({});
       const galleryRefresh = useCallback(() => {
@@ -524,17 +513,6 @@
           { className: `${NS}-set-sec ${NS}-plugin-sec`, 'data-sec-key': p.repo, 'data-sec-label': p.repo },
           h('div', { className: `${NS}-set-sec-body ${NS}-plugin-sec-body` }, h(PluginCardBody, { item: p, face, galleryStatus, onGalleryToggle: galleryToggle, onGalleryInstall: galleryInstall })),
         );
-      // 主题外观：ThemeColorPicker 内部的 6 个分节 + 4 个「视觉类」独立小节，统一提为左栏二级。
-      // 后 4 节（消息气泡/会话功能栏/界面细节/标题栏附加项）原属已取消的「会话界面」分组，
-      // 按「一个概念只在一个分组」全部并入主题外观。
-      const THEME_SECS = [
-        { key: 'presets', labelKey: 'tint.presets' },
-        { key: 'themePresets', labelKey: 'theme.presets.title' },
-        { key: 'bg', labelKey: 'theme.wallpaper.title' },
-        { key: 'fx', labelKey: 'theme.fx.title' },
-        { key: 'texture', labelKey: 'theme.texture.title', descKey: 'theme.texture.desc' },
-        { key: 'glow', labelKey: 'theme.glow.title', descKey: 'theme.glow.desc' },
-      ];
       // theme tab 改为拉取 core.Sections（theme 包注册的整节 Component，内含 suite 同款
       // 「10 项二级导航 + 一次一节」）。独立安装 theme 页与 suite 聚合页共用这一份，行为/外观完全一致。
       // Component 自己画二级导航，故不走 panel()（否则会套两层 subnav）；只 cloneElement 注入 hidden。

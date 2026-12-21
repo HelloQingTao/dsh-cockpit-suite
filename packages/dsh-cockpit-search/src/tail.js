@@ -36,16 +36,31 @@
       );
     }
 
+    // 子包认领 head slot：优先用 core 的幂等 API（globalThis Set 去重），
+    // 旧 core 无此 API 时退回直接调 thunk（过渡态兼容）。
+    function claimSlot(ctx, id, registerThunk, owner) {
+      try {
+        const core = window.__dshCockpitCore;
+        if (core && typeof core.claimHeadSlot === 'function') {
+          return core.claimHeadSlot(ctx, id, registerThunk, owner);
+        }
+      } catch (_) { /* ignore */ }
+      try { registerThunk(); return true; }
+      catch (e) { console.warn(LOG, 'claimSlot fallback failed:', id, e && e.message ? e.message : e); return false; }
+    }
+
     // ============ 装配：会话内搜索 slot + 会话切换订阅 + 设置页 ============
     function registerSlots(ctx) {
       try {
-        const dispose = ctx.slots.inject('conversation.session.header.utilities', () =>
-          ctx.slots.register(
-            { name: 'conversation.session.header.utilities', id: `${NS}-conv-search`, order: -10, label: 'Cockpit conversation search', inject: (sessionId) => ({ sessionId }) },
-            (props) => h(ConvSearchButton, { sessionId: props && props.sessionId }),
-          ),
-        );
-        ctx.effect(() => dispose, 'dsh-cockpit-search: conv search slot');
+        claimSlot(ctx, `${NS}-conv-search`, () => {
+          const dispose = ctx.slots.inject('conversation.session.header.utilities', () =>
+            ctx.slots.register(
+              { name: 'conversation.session.header.utilities', id: `${NS}-conv-search`, order: -10, label: 'Cockpit conversation search', inject: (sessionId) => ({ sessionId }) },
+              (props) => h(ConvSearchButton, { sessionId: props && props.sessionId }),
+            ),
+          );
+          ctx.effect(() => dispose, 'dsh-cockpit-search: conv search slot');
+        }, 'search');
         // 会话切换隔离：订阅 viewSessionStore，切会话时只显示当前会话的面板/高亮
         if (viewSessionStore && typeof viewSessionStore.subscribe === 'function') {
           ctx.effect(
