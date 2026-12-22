@@ -81,11 +81,6 @@
     },
     {
       "shard": "rail/14.js",
-      "index": 0,
-      "name": "railState"
-    },
-    {
-      "shard": "rail/14.js",
       "index": 1
     },
     {

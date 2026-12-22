@@ -6,6 +6,12 @@ window.__ModuleLoader__.load({
     let NS, LOG, t, h, useState, useEffect, PREF_KEYS, readPref, readBoolPref, writePref, readService,
       openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
       timeLabel, relativeTime, subscribePref, Rows, Sections;
+    // railState 声明提前：railStart(local stmt18) 引用它，原本认领在 rail/14.js#0 排在 local 之后 → TDZ。
+    // 独立装时 local 块在分片前拼接，必须在此先声明。
+    let railState = null;
+    // 分片代码（railFlyEnsure 等）用 subPref()；独立装无 suite 闭包补回，需本地代理到 subscribePref。
+    const _pendingRailSubs = [];
+    function subPref(fn) { if (typeof subscribePref === 'function') subscribePref(fn); else _pendingRailSubs.push(fn); }
     let RAIL = null;
     function bindCore(core) {
       ({
@@ -13,6 +19,9 @@ window.__ModuleLoader__.load({
         openSession, openWorkspace, addWorkspace, startSessionIn, viewSessionStore,
         timeLabel, relativeTime, subscribePref, Rows, Sections,
       } = core || {});
+      if (typeof subscribePref === 'function' && _pendingRailSubs.length) {
+        const list = _pendingRailSubs.splice(0); list.forEach((fn) => { try { subscribePref(fn); } catch (_) {} });
+      }
       RAIL = {
         frameSel: '[data-sidebar-collapsed]',
         qolSel: '.astb-sidebar-toggle',
@@ -538,7 +547,6 @@ window.__ModuleLoader__.load({
         }
       },
     };
-    let railState = null;
  // { ctx, sources, obs, btn, originals, onDomReady, onResize, onDocDown, onKey, unsubs, flyEl, flyOpen, flyOpenTimer, flyCloseTimer }
     function railLegacyPresent() {
       if (window[RAIL.legacySentinel]) return true;
