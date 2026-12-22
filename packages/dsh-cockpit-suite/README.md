@@ -1,14 +1,14 @@
 # DSH Cockpit Suite
 
-The all-in-one Cockpit bundle: navigation, input box, sidebar, theme, search and auto-resume in one install.
+The all-in-one Cockpit upgrade for DeepSeek Harness: navigation, input box, sidebar, theme, search and auto-resume in one install.
 
 **English** | [中文](#中文)
 
-> You can also install just one package — see the [root README](../../README.md).
+> This is a single, self-contained plugin — no companion packages needed. See the [root README](../../README.md) for full feature previews.
 
 **What it solves:**
 - Want the whole cockpit upgrade but you have to install and configure each plugin one by one — one install gives you the full set, ready out of the box.
-- Installing piecemeal drifts out of sync or misses a plugin — one bundle pins a compatible set of versions.
+- Piecemeal installs drift out of sync or miss a plugin — one plugin pins every feature together.
 
 ## Feature preview
 
@@ -24,12 +24,12 @@ dsh plugin --profile <profile> add dsh-cockpit-suite
 
 ## Includes
 
-- `dsh-cockpit-nav` title-bar navigation and tabs
-- `dsh-cockpit-composer` task capsule and queue vault
-- `dsh-cockpit-rail` sidebar rail cleanup and hover quick-switch
-- `dsh-cockpit-theme` theme, wallpaper and textures
-- `dsh-cockpit-search` session/workspace search
-- `dsh-cockpit-autoresume` auto-resume
+- Title-bar navigation, tabs and session background colors
+- Task capsule, queue vault, image draft retention and input-box material
+- Sidebar rail cleanup, collapsed hover popover and narrow rail mode
+- Theme colors, preset themes, wallpapers, textures and effects
+- In-session search, workspace content search and snippet quotes
+- Auto-resume after restart / rate limit / abnormal end
 - Works with `dsh-image-lightbox-plus` / `dsh-markdown-fence` if you install them separately
 
 ## Settings
@@ -56,11 +56,11 @@ See [LICENSE](./LICENSE).
 
 Cockpit 全家桶：导航、输入框、侧栏、主题、搜索、自动继续一次装齐。
 
-> 也可以只装其中一个包，见[根 README](../../README.md)。
+> 这是一个自包含的单插件，无需 companion 包。完整功能预览见[根 README](../../README.md)。
 
 **解决什么：**
 - 想要一整套驾驶舱增强，却要逐个插件安装、逐个配置——一次装齐，开箱即用。
-- 分散安装容易版本不齐、漏装某一项——一个包锁定一整套相容版本。
+- 分散安装容易版本不齐、漏装某一项——一个插件锁定所有功能。
 
 ### 功能预览
 
@@ -76,12 +76,12 @@ dsh plugin --profile <profile> add dsh-cockpit-suite
 
 ### 包含
 
-- `dsh-cockpit-nav` 标题栏导航与标签页
-- `dsh-cockpit-composer` 任务胶囊与队列保险箱
-- `dsh-cockpit-rail` 侧栏清轨与悬浮快切
-- `dsh-cockpit-theme` 主题、壁纸与质感
-- `dsh-cockpit-search` 会话/工作区搜索
-- `dsh-cockpit-autoresume` 自动继续
+- 标题栏导航、标签页与会话底色
+- 任务胶囊、队列保险箱、图片草稿保留与输入框材质
+- 侧栏清轨、收起态悬浮浮层与窄轨模式
+- 主题色、预设主题、壁纸、质感与特效
+- 会话内搜索、工作区内容搜索与引用
+- 重启 / 限流 / 异常三种自动继续
 - 另装 `dsh-image-lightbox-plus` / `dsh-markdown-fence` 即可获得图片灯箱与 Markdown 卡片增强
 
 ### 设置

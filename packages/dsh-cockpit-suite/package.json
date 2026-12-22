@@ -27,15 +27,6 @@
   "peerDependencies": {
     "@deepseek-ai/dsh-typert-protocol": "^0.2.0-rc.2"
   },
-  "dependencies": {
-    "dsh-cockpit-core": "^0.1.0",
-    "dsh-cockpit-nav": "^0.1.1",
-    "dsh-cockpit-rail": "^0.1.1",
-    "dsh-cockpit-search": "^0.1.1",
-    "dsh-cockpit-theme": "^0.1.1",
-    "dsh-cockpit-composer": "^0.1.1",
-    "dsh-cockpit-autoresume": "^0.1.1"
-  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
