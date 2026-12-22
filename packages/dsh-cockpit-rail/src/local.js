@@ -307,26 +307,7 @@
       state.originals.clear();
     }
 // @@stmt:15
-    function railBindHostToggle(state, want) {
-      const host = want ? document.querySelector('[data-sidebar-toggle]') : null;
-      state.hostBinds = state.hostBinds || [];
-      for (let i = state.hostBinds.length - 1; i >= 0; i -= 1) {
-        const b = state.hostBinds[i];
-        if (b.el !== host) {
-          try { b.el.removeEventListener('mouseenter', b.enter); b.el.removeEventListener('mouseleave', b.leave); } catch (_) { /* ignore */ }
-          state.hostBinds.splice(i, 1);
-        }
-      }
-      if (!host) { state.hostEl = null; return; }
-      state.hostEl = host;
-      if (!state.hostBinds.some((b) => b.el === host)) {
-        const enter = () => railFlyHover(true);
-        const leave = () => railFlyHover(false);
-        host.addEventListener('mouseenter', enter);
-        host.addEventListener('mouseleave', leave);
-        state.hostBinds.push({ el: host, enter, leave });
-      }
-    }
+
 // @@stmt:16
     function railPatchFrame() {
       if (!railState) return;
@@ -334,24 +315,19 @@
       const btn = railState.btn;
       const legacy = railLegacyPresent();
       const qol = document.querySelector(RAIL.qolSel);
-      const master = readBoolPref(PREF_KEYS.railNav, true);
       const zeroOn = readBoolPref(PREF_KEYS.railZero, false);
       const narrowOn = readBoolPref(PREF_KEYS.railNarrow, true);
       const narrowPct = clampNum(readPref(PREF_KEYS.railNarrowPct, 67), 40, 100, 67);
       const railGapPx = clampNum(readPref(PREF_KEYS.railGap, 9), 2, 24, 9);
-      const flyOn = master;
       const show = !!el && !legacy && !qol && zeroOn;
       railMountButton(btn);
-      if (!el || legacy || !flyOn) railFlyClose(railState);
       if (!zeroOn && (!narrowOn || narrowPct >= 100)) railRestoreGrid(railState);
-      railBindHostToggle(railState, !zeroOn && flyOn && !!el && !legacy);
       const display = show ? '' : 'none';
       if (btn.style.display !== display) btn.style.display = display;
       const on = show ? '1' : '0';
       if (btn.dataset.on !== on) btn.dataset.on = on;
       const root = document.documentElement;
       if (root.classList.contains(RAIL.onClass) !== show) root.classList.toggle(RAIL.onClass, show);
-      if (railState.flyOpen) railFlyPosition(railState);
       const spacingActive = !zeroOn && !!el && !legacy;
       if (root.classList.contains(RAIL.spacingClass) !== spacingActive) root.classList.toggle(RAIL.spacingClass, spacingActive);
       if (spacingActive) root.style.setProperty('--dsh-cockpit-rail-gap', `${railGapPx}px`);
@@ -381,24 +357,11 @@
       const state = railState;
       railState = null;
       try { state.obs.disconnect(); } catch (_) { /* ignore */ }
-      if (state.flyOpenTimer) clearTimeout(state.flyOpenTimer);
-      if (state.flyCloseTimer) clearTimeout(state.flyCloseTimer);
-      if (state.onDocDown) document.removeEventListener('pointerdown', state.onDocDown, true);
-      if (state.onKey) document.removeEventListener('keydown', state.onKey);
-      for (const un of state.unsubs ?? []) { try { if (typeof un === 'function') un(); } catch (_) { /* ignore */ } }
-      try { if (state.flyEl) state.flyEl.remove(); } catch (_) { /* ignore */ }
-      state.flyEl = null;
-      try { document.getElementById(RAIL.flyId)?.remove(); } catch (_) { /* ignore */ }
       if (state.onResize) window.removeEventListener('resize', state.onResize);
       for (const cls of [RAIL.onClass, RAIL.narrowClass, RAIL.spacingClass]) {
         try { document.documentElement.classList.remove(cls); } catch (_) { /* ignore */ }
       }
       if (state.onDomReady) document.removeEventListener('DOMContentLoaded', state.onDomReady);
-      for (const b of state.hostBinds || []) {
-        try { b.el.removeEventListener('mouseenter', b.enter); b.el.removeEventListener('mouseleave', b.leave); } catch (_) { /* ignore */ }
-      }
-      state.hostBinds = [];
-      state.hostEl = null;
       railRestoreGrid(state);
       try { state.btn.remove(); } catch (_) { /* ignore */ }
     }
@@ -407,40 +370,13 @@
       if (railState) return;
       if (railLegacyPresent()) { console.log(LOG, 'rail: legacy dsh-rail-zero active, stand down'); return; }
       const btn = railEnsureButton();
-      btn.addEventListener('mouseenter', () => railFlyHover(true));
-      btn.addEventListener('mouseleave', () => railFlyHover(false));
-      try { document.getElementById(RAIL.flyId)?.remove(); } catch (_) { /* ignore */ }
       const obs = new MutationObserver(() => {
         try { railPatchFrame(); } catch (e) { console.warn(LOG, 'rail: patch failed:', e?.message ?? e); }
       });
       const onResize = () => {
         try { railPatchFrame(); } catch (e) { console.warn(LOG, 'rail: resize failed:', e?.message ?? e); }
       };
-      const onDocDown = (e) => {
-        const st = railState;
-        if (!st || !st.flyOpen) return;
-        const target = e.target;
-        if (st.btn && st.btn.contains(target)) return;
-        if (st.flyEl && st.flyEl.contains(target)) return;
-        railFlyClose(st);
-      };
-      const onKey = (e) => {
-        const st = railState;
-        if (!st || !st.flyOpen) return;
-        if (e.key === 'Escape') railFlyClose(st);
-      };
-      document.addEventListener('pointerdown', onDocDown, true);
-      document.addEventListener('keydown', onKey);
-      const unsubs = [];
-      const refresh = () => { if (railState && railState.flyOpen) railFlyRender(railState); };
-      for (const src of [sources && sources.workspaces, sources && sources.sessions, (() => { try { const u = readService(ctx, 'uiSession'); return u && u.sessionStatus; } catch (_) { return undefined; } })()]) {
-        if (src && typeof src.subscribe === 'function') {
-          try { unsubs.push(src.subscribe(refresh)); } catch (_) { /* ignore */ }
-        }
-      }
-      try { unsubs.push(viewSessionStore.subscribe(refresh)); } catch (_) { /* ignore */ }
-      if (typeof subscribePref === 'function') unsubs.push(subscribePref(refresh));
-      const state = { ctx, sources: sources || {}, obs, btn, originals: new Map(), onDomReady: null, onResize, onDocDown, onKey, unsubs, flyEl: null, flyOpen: false, flyOpenTimer: 0, flyCloseTimer: 0, hostEl: null, hostBinds: [] };
+      const state = { ctx, obs, btn, originals: new Map(), onDomReady: null, onResize };
       railState = state;
       window.addEventListener('resize', onResize);
       const start = () => {
@@ -458,12 +394,9 @@
     function installCollapsedRail(ctx) {
       const sources = railSources(ctx);
       const sync = () => {
-        const master = readBoolPref(PREF_KEYS.railNav, true);
         const narrowOn = readBoolPref(PREF_KEYS.railNarrow, true);
         const zeroOn = readBoolPref(PREF_KEYS.railZero, false);
-        const flyOn = master;
-        const needRail = zeroOn || flyOn;
-        if ((narrowOn && !zeroOn) || needRail) {
+        if (narrowOn || zeroOn) {
           railStart(ctx, sources);
           if (railState) railPatchFrame();
         } else railStop();

@@ -190,7 +190,11 @@
         }),
         h(Rows.ToggleRow, {
           titleKey: 'settings.railNav.title', descKey: 'settings.railNav.desc',
-          prefKey: PREF_KEYS.railNav, fallback: true, onToggle: (next) => setNavMaster('rail', next),
+          prefKey: PREF_KEYS.railNav, fallback: false, onToggle: (next) => setNavMaster('rail', next),
+        }),
+        h(Rows.ToggleRow, {
+          key: 'set-railflyout', titleKey: 'settings.railFlyout.title', descKey: 'settings.railFlyout.desc',
+          prefKey: PREF_KEYS.railFlyout, fallback: document.documentElement.dataset.platform === 'darwin' ? false : true,
         }),
         h(Rows.ToggleRow, {
           titleKey: 'settings.tabBar.title', descKey: 'settings.tabBar.desc',
@@ -349,10 +353,28 @@
 
     // 独立安装时的 3 个 head slot（照 suite/features/40.js registerSlots 前 3 项）。
     // 装 suite 时由 40.js 统一注册，这里让位不调用；本轮调用点仍在让位检查之后。
-    // 依赖符号：ctx/face/sources/sessionId/useSessionStatus/inputActions 均在 factory 作用域可用；
-    // sources 用 {} 空对象（如 40.js:2091），组件内 useSourceSnapshot(undefined) 走 store 兜底。
+    // 依赖符号：ctx/face/sources/sessionId/useSessionStatus/inputActions 均在 factory 作用域可用。
+    // 标题栏工作区名要拿到数据：照 suite/40.js:2091-2101 抓官方 sessions/workspaces list，
+    // 拿不到再回落 host 半 face.map()（store.load(face)）。sources 空对象会让工作区名渲染不出来。
     function registerNavHeadSlots(ctx) {
       const sources = {};
+      const grab = (name) => {
+        try {
+          const svc = ctx.get ? ctx.get(name) : ctx[name];
+          if (svc && svc.list && typeof svc.list.getSnapshot === 'function') sources[name] = svc.list;
+        } catch (_) { /* 未注入跳过 */ }
+      };
+      grab('sessions');
+      grab('workspaces');
+      // 官方 store 拿不到才首次拉 host 半（照 suite/40.js:2182）。face 惰性补：
+      // bindCore 时 core 的 state sync 可能尚未挂好，这里再取一次最新值。
+      if (!sources.sessions || !sources.workspaces) {
+        try {
+          const core = window.__dshCockpitCore;
+          face = (core && core.face) || window.__dshCockpitCoreFace || face;
+          if (face) store.load(face);
+        } catch (_) { /* ignore */ }
+      }
       // 1. 会话标题左侧：文件夹图标 → 工作区下拉
       try {
         claimSlot(ctx, `${NS}-workspace-menu`, () => {
@@ -472,6 +494,21 @@
       } catch (e) { /* 独立安装，继续 */ }
       startNavSyncs(ctx);
       registerNavHeadSlots(ctx);
+      // 收起态悬浮浮层（工作区/会话快切）：从 rail 物理搬入 nav，独立装 nav 时生效。
+      try {
+        const flySources = {};
+        const grabFly = (name) => {
+          try {
+            const svc = ctx.get ? ctx.get(name) : ctx[name];
+            if (svc && svc.list && typeof svc.list.getSnapshot === 'function') flySources[name] = svc.list;
+          } catch (_) { /* 未注入跳过 */ }
+        };
+        grabFly('sessions');
+        grabFly('workspaces');
+        installNavFlyout(ctx, flySources);
+      } catch (e) {
+        console.warn(LOG, 'flyout: setup failed:', e && e.message ? e.message : e);
+      }
       // 标签页分组（SessionTabBar）：独立装 nav 时也要可用。sources 用 {} 空对象
       // （如 40.js:2091），组件内 useSourceSnapshot(undefined) 走 store 兜底。
       // installSessionTabBar 是纯 DOM 注入（不占 slot），颜色钩子调用点全在 try/catch 内。

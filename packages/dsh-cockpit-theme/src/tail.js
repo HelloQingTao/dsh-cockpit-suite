@@ -233,10 +233,6 @@
           },
         }),
         h(Rows.ToggleRow, {
-          key: 'set-railflyout', titleKey: 'settings.railFlyout.title', descKey: 'settings.railFlyout.desc',
-          prefKey: PREF_KEYS.railFlyout, fallback: document.documentElement.dataset.platform === 'darwin' ? false : true,
-        }),
-        h(Rows.ToggleRow, {
           key: 'set-railnarrow', titleKey: 'settings.railNarrow.title', descKey: 'settings.railNarrow.desc',
           prefKey: PREF_KEYS.railNarrow, fallback: true,
           onToggle: (next) => {

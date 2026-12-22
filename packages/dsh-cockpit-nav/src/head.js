@@ -56,6 +56,10 @@ window.__ModuleLoader__.load({
       usePref = core.usePref || usePref;
       store = core.store || store; useStoreData = core.useStoreData || useStoreData;
       useSourceSnapshot = core.useSourceSnapshot || useSourceSnapshot;
+      // 标题栏工作区下拉的 host 半兜底（official store 拿不到时 store.load(face) 用）。
+      // core 暴露 get face()；core 的 state sync 是 async，bindCore 时可能还没就绪，
+      // 故这里先取一次，tail.js 抓 sources 时再惰性补一次。
+      face = core.face || window.__dshCockpitCoreFace || face;
       mainViewSessionId = core.mainViewSessionId || mainViewSessionId;
       owningWorkspaceId = core.owningWorkspaceId || owningWorkspaceId;
       recentWorkspaceIdOf = core.recentWorkspaceIdOf || recentWorkspaceIdOf;

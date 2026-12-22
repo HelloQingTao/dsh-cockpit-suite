@@ -558,12 +558,18 @@
         });
       }, []);
 
-      // 视图会话变化（含左侧栏点开会话）→ 自动补标签并激活
+      // 视图会话变化（含左侧栏点开会话）→ 自动补标签并激活。
+      // 独立装兜底：viewSessionStore 只在会话菜单 slot 挂载时写入；若该 slot 未渲染
+      // （首次安装 / 空白 hero 态），值会一直是 null → 零页签 → 整条标签栏隐藏 → 一片空白。
+      // 这里在官方 store 就绪后用 mainViewSessionId(sessSnap) 兜底写首个页签，保证
+      // 「点开标签导航就有当前会话标签」。next!==prev 防重复写循环。
       useEffect(() => {
         const mark = (sid) => { if (sid) touchedRef.current.set(sid, Date.now()); };
-        mark(viewSessionStore.value);
-        return viewSessionStore.subscribe(() => {
-          const sid = viewSessionStore.value;
+        const currentSid = () => {
+          if (viewSessionStore.value) return viewSessionStore.value;
+          try { return mainViewSessionId(sessSnap); } catch (_) { return null; }
+        };
+        const addSid = (sid) => {
           if (!sid) return;
           mark(sid);
           setState((prev) => {
@@ -571,8 +577,11 @@
             if (next !== prev) writePref(PREF_KEYS.tabBarState, next);
             return next;
           });
-        });
-      }, []);
+        };
+        // 挂载即补（subscribe 首次回放即调；这里显式再调一次防「发布早于订阅」丢失）
+        addSid(currentSid());
+        return viewSessionStore.subscribe(() => addSid(currentSid()));
+      }, [sessSnap]);
 
       // 超限自动淘汰：严格守上限（当前激活标签永不关）。
       // 三级优先：长久未使用（本次未点开过且非运行）→ 已完成/空闲（已点开且非运行）→ 运行/待处理（LRU）。

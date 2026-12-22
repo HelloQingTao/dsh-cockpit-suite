@@ -2130,7 +2130,10 @@ window.__ModuleLoader__.load({
       rail: PREF_KEYS.railNav,
       tab: PREF_KEYS.tabBar,
     };
-    const NAV_MASTER_DEFAULTS = { nav: true, rail: true, tab: false };
+    // 首次安装（空 state）默认只开标题栏导航：rail/tab 默认关，三导航互斥只生效一个。
+    // 只影响没有存档值的新用户；已存档（用过/改过设置）的用户值由 normalizeNavMasters
+    // 的 present-only 策略保留，绝不覆盖。
+    const NAV_MASTER_DEFAULTS = { nav: true, rail: false, tab: false };
     function setNavMaster(kind, next) {
       const selfKey = NAV_MASTER_KEYS[kind];
       if (!selfKey) return;
@@ -2296,6 +2299,7 @@ window.__ModuleLoader__.load({
     }
 
     /** 焦点刷新：只从 profile state 拉取差异灌入内存 + 广播，不碰 localStorage。 */
+
     async function refreshFromHost(face) {
       if (!face || typeof face.getState !== 'function') return;
       // 有尚未推上去的本地改动时先落盘、本次跳过，避免用旧 host 值覆盖本地新值
