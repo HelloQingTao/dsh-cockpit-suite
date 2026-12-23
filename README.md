@@ -21,17 +21,13 @@ DSH Cockpit bundles the whole cockpit upgrade into a single plugin. Install it o
 | Area | What you get |
 | --- | --- |
 | Navigation & tabs | Title-bar workspace/session switcher, browser-like tabs, session background colors, message jump arrows, side-by-side sessions |
-| Task capsule & input box | Todo capsule, queue vault, image draft retention, input border & material, hide official model groups |
+| Task capsule & input box | Todo capsule, queue vault, image draft retention, `[图片N]` position markers, input border & material, hide official model groups |
 | Sidebar rail | Rail cleanup, collapsed hover quick-switch, narrow rail |
 | Theme & wallpapers | 8 color themes, 8 brand kits, 6 pixel / 3 dot-grid / 6 gradient / uploaded wallpapers, textures, glow, material library |
 | Search & quotes | In-session search, Ctrl+H workspace search, double-Shift file search, selection quotes |
 | Auto-resume | Restart / rate-limit / abnormal-end recovery with configurable windows |
 | Built-in companions | Image Lightbox+ and Markdown rich-text fences, installed automatically |
 | Plugin gallery | One-click install for more plugins from Settings → Cockpit → More plugins |
-
-**What's new**
-- **Plugin gallery** — browse and add more plugins in one place from Settings → Cockpit → More plugins.
-- **Image position markers** — images added in the composer are auto-numbered as `[图片N]` in the message text; deleting one renumbers the rest.
 
 ## Install
 
@@ -275,17 +271,13 @@ DSH Cockpit 把整套驾驶舱增强打包成一个插件。装一次，导航�
 | 模块 | 包含功能 |
 | --- | --- |
 | 导航与标签页 | 标题栏工作区/会话切换、浏览器式多标签、会话底色、消息跳转箭头、并排会话 |
-| 任务胶囊与输入框 | 待办胶囊、队列保险箱、图片草稿保留、输入框材质与边框、隐藏官方模型组 |
+| 任务胶囊与输入框 | 待办胶囊、队列保险箱、图片草稿保留、`[图片N]` 位置标记、输入框材质与边框、隐藏官方模型组 |
 | 侧栏清轨 | 收起清轨、悬浮快切、窄轨模式 |
 | 主题与壁纸 | 8 套主题配色、8 套品牌套装、6 像素 / 3 点阵 / 6 渐变 / 个人上传壁纸、质感、发光、材质库 |
 | 搜索与引用 | 会话内搜索、Ctrl+H 工作区搜索、双击 Shift 文件名搜索、划词引用 |
 | 自动继续 | 重启 / 限流 / 异常三种自动继续，窗口与次数可调 |
 | 内置配套插件 | 图片灯箱、Markdown 富文本围栏，随套件自动安装 |
 | 插件画廊 | 设置 → Cockpit → 更多插件，一键安装更多插件 |
-
-**新增功能**
-- **插件画廊** —— 在「设置 → Cockpit → 更多插件」里一屏浏览并添加更多插件。
-- **图片位置标记** —— 在输入框添加图片后，正文自动按顺序标 `[图片N]`，删掉一张其余顺延重编号。
 
 ### 安装
 
