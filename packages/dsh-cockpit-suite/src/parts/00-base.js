@@ -86,6 +86,13 @@ window.__ModuleLoader__.load({
     } catch (e) {
       console.warn(LOG, 'react-dom unavailable — 浮层留在原地渲染:', e?.message ?? e);
     }
+    // React 19 起 createRoot 从 react-dom 主入口移到 react-dom/client，标签条根需要它。
+    let ReactDOMClient = null;
+    try {
+      const client = require('react-dom/client');
+      if (client && typeof client.createRoot === 'function') ReactDOMClient = client;
+    } catch (e) { /* fall back to legacy react-dom.createRoot below */ }
+    if (!ReactDOMClient && ReactDOM && typeof ReactDOM.createRoot === 'function') ReactDOMClient = ReactDOM;
 
     // ---------- i18n（zh/en 双语文案表） ----------
 
@@ -291,6 +298,10 @@ window.__ModuleLoader__.load({
         'capsule.unpin': 'Unpin (hover to expand)',
         'capsule.allDone': 'All tasks done',
         'capsule.noActive': 'To do',
+        'capsule.timelineTitle': 'Task timeline',
+        'capsule.openTimeline': 'Open timeline',
+        'capsule.elapsed': 'Elapsed',
+        'capsule.progress': 'Progress',
         'capsule.status.completed': 'Completed',
         'capsule.status.inProgress': 'In progress',
         'capsule.status.pending': 'To do',
@@ -534,6 +545,7 @@ window.__ModuleLoader__.load({
         'avatar.note': 'Changes apply instantly. Custom avatars stay on this device.',
         'avatar.width.title': 'Max width',
         'avatar.width.desc': 'How wide a message can grow.',
+        'avatar.width.fill': 'Full width',
         'avatar.width.wide': 'More content',
         'avatar.width.standard': 'Standard',
         'avatar.glass.title': 'Glass bubble',
@@ -932,6 +944,10 @@ window.__ModuleLoader__.load({
         'capsule.unpin': '取消固定（悬浮展开）',
         'capsule.allDone': '全部完成',
         'capsule.noActive': '待办',
+        'capsule.timelineTitle': '任务时间线',
+        'capsule.openTimeline': '打开时间线',
+        'capsule.elapsed': '用时',
+        'capsule.progress': '进度',
         'capsule.status.completed': '已完成',
         'capsule.status.inProgress': '进行中',
         'capsule.status.pending': '待开始',
@@ -1175,6 +1191,7 @@ window.__ModuleLoader__.load({
         'avatar.note': '改动即时生效，自定义头像只存在本机。',
         'avatar.width.title': '最大宽度',
         'avatar.width.desc': '气泡最多能占多宽。',
+        'avatar.width.fill': '铺满宽度',
         'avatar.width.wide': '更多内容',
         'avatar.width.standard': '标准',
         'avatar.glass.title': '玻璃气泡',
@@ -1631,6 +1648,20 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // 宿主未 inject uiSession 时，readService 返回的懒代理要到访问 .sessionStatus 时才抛
+    // "cannot get property \"uiSession.sessionStatus\" without inject"；统一走安全探测。
+    function readUiSessionService(ctx) {
+      try {
+        const uis = readService(ctx, 'uiSession');
+        return uis && uis.sessionStatus ? uis : null;
+      } catch (_) { return null; }
+    }
+
+    function readUiSessionStatuses(ctx) {
+      const uis = readUiSessionService(ctx);
+      return uis && typeof uis.sessionStatus.getSnapshot === 'function' ? uis.sessionStatus.getSnapshot() : null;
+    }
+
     function openWorkspace(ctx, workspaceId) {
       const ui = readService(ctx, 'uiWorkspace');
       if (ui && typeof ui.openWorkspace === 'function') {
@@ -2044,14 +2075,11 @@ window.__ModuleLoader__.load({
     }
     // 草稿期写外观键：只进内存、即时预览，不落盘
     function setDraftValue(key, value) {
-      let raw;
-      try { raw = JSON.stringify(value); } catch { raw = null; }
-      if (raw === undefined) raw = 'null';
       let readKey = key;
       if (effectiveDark() && hostRawState.has(key + DARK_SUFFIX)) readKey = key + DARK_SUFFIX;
       const committed = hostRawState.get(readKey);
       // 改回当前生效值 → 视为无改动
-      if (committed === raw || (committed == null && raw === 'null')) draftMap.delete(key);
+      if (committed === value || (committed == null && value == null)) draftMap.delete(key);
       else draftMap.set(key, value);
       draftDirty = draftMap.size > 0;
       emitPref(key); // 即时预览：各 apply 按 key 重绘，readPref 命中草稿
@@ -2098,10 +2126,20 @@ window.__ModuleLoader__.load({
         // 首屏 hostRawState 尚未同步时短暂用 fallback，startStateSync 完成后 emitPref 重绘为权威值。
         const raw = hostRawState.get(readKey);
         if (raw === null || raw === undefined) return fallback;
-        return JSON.parse(raw);
+        return raw;
       } catch {
         return fallback;
       }
+    }
+
+    // 兼容旧版双重序列化写坏的落盘值：'true'/'false' → 布尔，'"xxx"' → 'xxx'。
+    function normalizeHostValue(v) {
+      if (v === 'true') return true;
+      if (v === 'false') return false;
+      if (typeof v === 'string' && v.length >= 2 && v.startsWith('"') && v.endsWith('"')) {
+        try { return JSON.parse(v); } catch { /* ignore */ }
+      }
+      return v;
     }
 
     // 布尔型 pref 兜底：localStorage 被写成非布尔时不能让 aria-checked 之类拿到脏值
@@ -2160,20 +2198,23 @@ window.__ModuleLoader__.load({
 
     /** 真正落盘单个 pref（不广播）。Save 批量写入时用它，写完后统一 emitPref() 一次性重绘。 */
     function commitPrefQuiet(key, value) {
-      let raw;
+      // hostRawState 与 pendingStatePatch 统一存原始值，只有 localStorage 写缓存存 JSON 文本；
+      // flushStatePatch 只做一次 JSON.stringify，避免宿主落盘后变成「值的 JSON 文本」字符串。
+      const raw = value;
+      let cached;
       try {
-        raw = JSON.stringify(value);
+        cached = JSON.stringify(value);
       } catch {
-        raw = null;
+        cached = null;
       }
-      if (raw === undefined) raw = 'null';
+      if (cached === undefined) cached = 'null';
       const cur = hostRawState.get(key);
       if (cur !== undefined && cur === raw) {
-        try { lsSetItem(key, raw === null ? 'null' : raw); } catch { /* ignore */ }
+        try { lsSetItem(key, cached === null ? 'null' : cached); } catch { /* ignore */ }
         return;
       }
       try {
-        lsSetItem(key, raw === null ? 'null' : raw);
+        lsSetItem(key, cached === null ? 'null' : cached);
       } catch {
         // 隐私模式 / 超配额（大图）写不进本地：不致命，profile 侧仍会保存
       }
@@ -2271,7 +2312,13 @@ window.__ModuleLoader__.load({
         : [];
 
       // 只以 profile state 为准灌入内存并广播；不写 localStorage，也不做反向迁移
-      for (const k of hostKeys) hostRawState.set(k, state[k]);
+      // 旧版双重序列化会把布尔/字符串写成值的 JSON 文本，这里还原并顺手回写洗盘。
+      for (const k of hostKeys) {
+        const original = state[k];
+        const normalized = normalizeHostValue(original);
+        hostRawState.set(k, normalized);
+        if (normalized !== original) queueStatePatch(k, normalized);
+      }
       // 权威值已就绪：置位后再广播，侧栏复原逻辑在 emitPref 回调里就能读到正确的收起态。
       stateSynced = true;
       for (const k of hostKeys) emitPref(k);
@@ -2299,8 +2346,10 @@ window.__ModuleLoader__.load({
       const state = res && res.ok && res.state;
       if (!state) return;
       for (const k of Object.keys(state)) {
-        const raw = state[k];
-        if (raw === null || raw === undefined) continue;
+        const original = state[k];
+        if (original === null || original === undefined) continue;
+        const raw = normalizeHostValue(original);
+        if (raw !== original) queueStatePatch(k, raw);
         if (hostRawState.get(k) === raw) continue;
         hostRawState.set(k, raw);
         emitPref(k);
@@ -2773,46 +2822,66 @@ window.__ModuleLoader__.load({
     // 需求：会话管理两个独立开关（默认关），打开后模型选择器里对应分组整体消失
     // （列表不可选、不可切换），效果等同没那个供应商。仅过滤选择器展示：正在用
     // 该模型的会话不受影响，运行时请求路由不拦。
-    // 宿主事实（0.2.2-rc.1 实测）：模型菜单分组是 section[data-menu-group]，模型
-    // 条目 span 带 data-provider-id="deepseek-account" / "deepseek-official"
-    // （dsh-client-ui-model-selection ModelSelect 渲染）；列表容器类名 _7KE1Ra_groups
-    // 为 CSS Modules 哈希，用 [class*=] 稳定后缀匹配（与导航箭头选择器同一约定）。
-    // Chromium 支持 :has()，可从条目反选整组；菜单每次开关都重渲染，样式表常驻
-    // 即自动生效，无需 MutationObserver。
+    // 宿主事实（0.3.0-rc.4 实测）：聊天模型菜单已切到 command popupSelect
+    // （dsh-client-ui-commands PopupSelectView + primitives MenuGroup），分组是
+    // section[role=group][data-menu-group]，标题在 > [data-menu-group-heading]，
+    // 选项 div[role=option] 不再带 data-provider-id；旧版 ModelSelect 条目仍带
+    // data-provider-id。因此按稳定的分组标题文本给 section 打 data 标，CSS
+    // 只用稳定属性隐藏，不硬编码宿主 CSS Modules 哈希类名。
+    // Chromium 支持 :has()，旧版可按 data-provider-id 反选整组；菜单每次重渲染
+    // 都由常驻 MutationObserver 补打标，样式表常驻即自动生效。
     const MODEL_HIDE_STYLE_ID = `${NS}-model-hide-style`;
-    // 设置页 Models 卡片：dsh-client-ui-settings-models 的卡片 DOM 没有 provider id，
-    // 只能靠 displayName 文本识别（.zGbnIq_rowCard 内 span[class*=rowName]，名称是
-    // provider 注册时的静态英文名、不走 t()，已核 dsh-llm-deepseek-account:132 与
-    // dsh-llm-deepseek-api-key:109）。用 JS 给卡片打 data 标，CSS 按 data 标隐藏。
+    // 设置页 Models 卡片与模型菜单分组都没有 provider id，只能靠展示名文本识别
+    // （注册名见 dsh-llm-deepseek-account / dsh-llm-deepseek-api-key；账号菜单
+    // 标题走 provider.account 本地化）。用 JS 打 data 标，CSS 按 data 标隐藏。
     const CARD_HIDE_ATTR = `data-${NS}-provider`;
     const PROVIDER_CARD_NAMES = {
-      // zh 界面下 Account 卡显示「DeepSeek 账号」（用户实拍），en 显示 "DeepSeek Account"
-      'deepseek-account': ['DeepSeek Account', 'DeepSeek 账号'],
-      'deepseek-official': ['DeepSeek'],
+      // 官方注册 displayName 为 "DeepSeek API"（旧版/菜单曾显示 "DeepSeek"）
+      'deepseek-account': ['DeepSeek 账号', 'DeepSeek Account'],
+      'deepseek-official': ['DeepSeek API', 'DeepSeek'],
     };
+    function providerTagOfName(name) {
+      for (const [id, names] of Object.entries(PROVIDER_CARD_NAMES)) {
+        if (names.indexOf(name) !== -1) return id;
+      }
+      return '';
+    }
     function tagSettingsProviderCards() {
       // 卡片是 li.zGbnIq_rowCard（诊断9 实测；不带标签限定防宿主改标签名）
       const cards = document.querySelectorAll('[class*="rowCard"]');
       if (!cards.length) return;
       cards.forEach((card) => {
         const name = ((card.querySelector('span[class*="rowName"]') || {}).textContent || '').trim();
-        let tag = '';
-        for (const [id, names] of Object.entries(PROVIDER_CARD_NAMES)) {
-          if (names.indexOf(name) !== -1) { tag = id; break; }
-        }
+        const tag = providerTagOfName(name);
         if (tag) card.setAttribute(CARD_HIDE_ATTR, tag);
         else if (card.hasAttribute(CARD_HIDE_ATTR)) card.removeAttribute(CARD_HIDE_ATTR);
       });
     }
-    // 卡片由 React 渲染（进设置页/切页签才挂载），常驻 MutationObserver + rAF 节流
-    // 补打标；扫描只查 [class*=rowCard]，无卡片即刻返回，流式输出期间开销可忽略。
+    function tagModelMenuGroups() {
+      const groups = document.querySelectorAll('section[data-menu-group]');
+      if (!groups.length) return;
+      groups.forEach((group) => {
+        const heading = group.querySelector(':scope > [data-menu-group-heading]')
+          || group.querySelector('[data-menu-group-heading]');
+        const name = ((heading || {}).textContent || '').trim();
+        const tag = providerTagOfName(name);
+        if (tag) group.setAttribute(CARD_HIDE_ATTR, tag);
+        else if (group.hasAttribute(CARD_HIDE_ATTR)) group.removeAttribute(CARD_HIDE_ATTR);
+      });
+    }
+    function tagModelHideTargets() {
+      tagSettingsProviderCards();
+      tagModelMenuGroups();
+    }
+    // 卡片与菜单分组由 React 渲染（进设置页/打开模型菜单才挂载），常驻
+    // MutationObserver + rAF 节流补打标；无目标即刻返回，开销可忽略。
     let cardTagScheduled = false;
     function scheduleTagProviderCards() {
       if (cardTagScheduled) return;
       cardTagScheduled = true;
       requestAnimationFrame(() => {
         cardTagScheduled = false;
-        tagSettingsProviderCards();
+        tagModelHideTargets();
       });
     }
     let cardTagObserver = null;
@@ -2824,11 +2893,13 @@ window.__ModuleLoader__.load({
     function modelHideRuleText() {
       const rules = [];
       if (readBoolPref(PREF_KEYS.hideAccountModels, false)) {
-        rules.push('[class*="_7KE1Ra_groups"] section[data-menu-group]:has([data-provider-id="deepseek-account"])');
+        rules.push('section[data-menu-group]:has([data-provider-id="deepseek-account"])');
+        rules.push(`section[data-menu-group][${CARD_HIDE_ATTR}="deepseek-account"]`);
         rules.push(`[class*="rowCard"][${CARD_HIDE_ATTR}="deepseek-account"]`);
       }
       if (readBoolPref(PREF_KEYS.hideOfficialModels, false)) {
-        rules.push('[class*="_7KE1Ra_groups"] section[data-menu-group]:has([data-provider-id="deepseek-official"])');
+        rules.push('section[data-menu-group]:has([data-provider-id="deepseek-official"])');
+        rules.push(`section[data-menu-group][${CARD_HIDE_ATTR}="deepseek-official"]`);
         rules.push(`[class*="rowCard"][${CARD_HIDE_ATTR}="deepseek-official"]`);
       }
       if (!rules.length) return '';
@@ -2836,7 +2907,7 @@ window.__ModuleLoader__.load({
     }
     function syncModelHide() {
       if (typeof document === 'undefined') return;
-      tagSettingsProviderCards();
+      tagModelHideTargets();
       ensureCardTagObserver();
       const css = modelHideRuleText();
       let el = document.getElementById(MODEL_HIDE_STYLE_ID);
@@ -6124,7 +6195,7 @@ window.__ModuleLoader__.load({
       const groupRunningView = (props) => h(SidebarGroupRunning, {
         sessionId: props && props.sessionId,
         sidebarRight,
-        uiSession: readService(scope, 'uiSession') || readService(rootCtx, 'uiSession'),
+        uiSession: readUiSessionService(scope) || readUiSessionService(rootCtx),
       });
       safeEffect('dsh-cockpit: side-by-side group running indicator', () => slots.inject('sidebar.session.row.leading', () => slots.register(
         { name: 'sidebar.session.row.leading', id: `${NS}-mirror-group-running`, order: 40 },
@@ -6552,6 +6623,26 @@ html[data-dsk-spin="sweep"] [data-row-key^="session:"] svg[data-state="ongoing"]
 html[data-dsk-spin="sweep"] [data-row-key^="session:"] svg[data-state="ongoing"] circle:nth-of-type(2){opacity:0;}
 html[data-dsk-spin="pulse"] [data-row-key^="session:"] svg[data-state="ongoing"] circle:nth-of-type(1){stroke:currentColor;opacity:1;stroke-width:3;transform-box:fill-box;transform-origin:center;animation:${NS}-spin-pulse 1.4s ease-in-out infinite;}
 html[data-dsk-spin="pulse"] [data-row-key^="session:"] svg[data-state="ongoing"] circle:nth-of-type(2){opacity:0;}
+/* 宿主 0.3.0-rc.4 起 StateDot 的 ongoing 由 svg circle 改为 span[data-state="ongoing"] + CSS 环
+   （spinnerTrack / spinnerRotor / spinnerClip / spinnerArc）；沿用上面同一套 --spin-* 变量，
+   把 SVG 的 stroke-width/dasharray 语义映射到 border-width/border-style，旧 svg 规则保留兜底。 */
+html[data-dsk-spin] [data-row-key^="session:"] span[data-state="ongoing"]{color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 82%,white);}
+html[data-dsk-spin] [data-row-key^="session:"] span[data-state="ongoing"] > span:first-child{border-width:calc(var(--spin-track-width,2.4)*1px);border-color:var(--spin-track-color,currentColor);opacity:var(--spin-track-opacity,.25);}
+html[data-dsk-spin] [data-row-key^="session:"] span[data-state="ongoing"] > span:nth-child(2) > span > span{border-width:calc(var(--spin-arc-width,2.4)*1px);border-color:var(--spin-arc-color,currentColor);opacity:var(--spin-arc-opacity,1);filter:var(--spin-arc-filter,none);}
+html[data-dsk-spin="dual"] [data-row-key^="session:"] span[data-state="ongoing"] > span:first-child{border-color:currentColor;}
+html[data-dsk-spin="halo"] [data-row-key^="session:"] span[data-state="ongoing"] > span:nth-child(2) > span > span{border-color:currentColor;}
+html[data-dsk-spin="beads"] [data-row-key^="session:"] span[data-state="ongoing"] > span:first-child{opacity:0;}
+html[data-dsk-spin="beads"] [data-row-key^="session:"] span[data-state="ongoing"] > span:nth-child(2) > span > span{border-color:currentColor;border-style:dotted;border-width:calc(var(--spin-track-width,3.4)*1px);opacity:1;animation:none;}
+html[data-dsk-spin="gap"] [data-row-key^="session:"] span[data-state="ongoing"] > span:first-child{opacity:0;}
+html[data-dsk-spin="gap"] [data-row-key^="session:"] span[data-state="ongoing"] > span:nth-child(2) > span[data-side="left"] > span{opacity:0;}
+html[data-dsk-spin="gap"] [data-row-key^="session:"] span[data-state="ongoing"] > span:nth-child(2) > span[data-side="right"] > span{border-color:currentColor currentColor transparent transparent;border-width:calc(var(--spin-track-width,3.4)*1px);opacity:1;animation:none;}
+html[data-dsk-spin="comet"] [data-row-key^="session:"] span[data-state="ongoing"] > span:nth-child(2) > span > span{border-width:calc(var(--spin-arc-width,3)*1px);}
+html[data-dsk-spin="breath"] [data-row-key^="session:"] span[data-state="ongoing"] > span:first-child{animation:${NS}-spin-breathe 1.6s ease-in-out infinite;}
+html[data-dsk-spin="breath"] [data-row-key^="session:"] span[data-state="ongoing"] > span:nth-child(2) > span > span{opacity:0;}
+html[data-dsk-spin="sweep"] [data-row-key^="session:"] span[data-state="ongoing"] > span:first-child{opacity:.18;}
+html[data-dsk-spin="sweep"] [data-row-key^="session:"] span[data-state="ongoing"] > span:nth-child(2) > span > span{border-color:currentColor;border-style:dashed;opacity:1;animation:${NS}-spin-breathe 1.8s ease-in-out infinite;}
+html[data-dsk-spin="pulse"] [data-row-key^="session:"] span[data-state="ongoing"] > span:first-child{transform-box:fill-box;transform-origin:center;animation:${NS}-spin-pulse 1.4s ease-in-out infinite;}
+html[data-dsk-spin="pulse"] [data-row-key^="session:"] span[data-state="ongoing"] > span:nth-child(2) > span > span{opacity:0;}
 .${NS}-capsule-count{flex:none;background:none;padding:0;font-family:inherit;font-size:var(--dsw-font-xxs-12-font-size,12px);line-height:20px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary);}
 /* 视觉隐藏：给读屏的状态文案（listitem 不能用 aria-label） */
 .${NS}-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
@@ -6571,6 +6662,26 @@ html[data-dsk-spin="pulse"] [data-row-key^="session:"] svg[data-state="ongoing"]
 .${NS}-capsule-item[data-status="completed"] .${NS}-capsule-item-icon{color:var(--dsw-alias-state-success-primary);}
 .${NS}-capsule-item-text{min-width:0;flex:1;overflow-wrap:anywhere;word-break:break-word;white-space:normal;color:var(--dsw-alias-label-secondary);}
 .${NS}-capsule-item[data-status="completed"] .${NS}-capsule-item-text{text-decoration:line-through;text-decoration-color:var(--dsw-alias-border-l2,rgba(128,128,128,.5));}
+/* 时间线接管（当前会话有任务树时）：胶囊在原基础上补用时、分段进度条与百分比 */
+.${NS}-capsule[data-mode="timeline"]{max-width:min(360px,calc(100vw - 32px));}
+.${NS}-capsule-mini[data-mode="timeline"]{gap:6px;padding-inline-end:8px;}
+.${NS}-capsule-time,.${NS}-capsule-percent{flex:none;font-size:11px;line-height:20px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary);}
+.${NS}-capsule-bar{flex:none;display:inline-flex;width:54px;height:5px;border-radius:99px;overflow:hidden;background:var(--dsw-alias-border-l2,rgba(128,128,128,.3));}
+.${NS}-capsule-bar-seg{height:100%;transition:width .25s ease;}
+.${NS}-capsule-bar-seg[data-state="done"]{background:var(--dsw-alias-state-success-primary,#3fb950);}
+.${NS}-capsule-bar-seg[data-state="active"]{background:var(--dsw-alias-state-business-primary,#4f8cff);}
+.${NS}-capsule-bar-seg[data-state="blocked"]{background:var(--dsw-alias-state-warning-primary,#d29922);}
+.${NS}-capsule-panel[data-mode="timeline"]{width:max-content;min-width:calc(100% + 16px);max-width:calc(100vw - 32px);}
+.${NS}-capsule-panel-bar{margin:0 8px 8px;height:6px;width:auto;}
+.${NS}-capsule-head-time,.${NS}-capsule-head-percent{flex:none;font-size:11px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary);}
+.${NS}-capsule-head-time{margin-left:auto;}
+.${NS}-capsule-panel[data-mode="timeline"] .${NS}-capsule-head-title{flex:none;white-space:nowrap;}
+.${NS}-capsule-head-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:0;padding:0;border:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.35));border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;}
+.${NS}-capsule-head-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12));color:var(--dsw-alias-label-primary);}
+.${NS}-capsule-item[data-status="active"] .${NS}-capsule-item-icon{color:var(--dsw-alias-state-business-primary,#4f8cff);}
+.${NS}-capsule-item[data-status="done"] .${NS}-capsule-item-icon{color:var(--dsw-alias-state-success-primary);}
+.${NS}-capsule-item[data-status="done"] .${NS}-capsule-item-text{text-decoration:line-through;text-decoration-color:var(--dsw-alias-border-l2,rgba(128,128,128,.5));}
+.${NS}-capsule-item-pct{flex:none;font-size:11px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary);}
 /* 悬浮安全区：面板展开时用 10px 伪桥补住胶囊与面板之间的 8px 缝隙，指针平移进面板时不触发 mouseleave；再叠加 200ms 关闭延时双保险 */
 .${NS}-capsule-anchor[data-expanded="true"]::after{content:"";position:absolute;left:0;right:0;top:100%;height:10px;}
 /* 截断项悬浮提示：沿用宿主 tooltip 观感——用主题 surface token（明暗自适配、足够不透明），不玻璃化以免太透影响可读 */
@@ -7565,8 +7676,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const sessSnap = src.sessions && typeof src.sessions.getSnapshot === 'function' ? src.sessions.getSnapshot() : null;
       // 会话状态 Map<id,{running,pendingInteraction,completionUnread}>：与「会话下拉/标签页」同源，
       // 优先于 sessSnap.running，保证浮层左侧状态标识（运行中旋转圈）实时准确。
-      const uis = readService(state.ctx, 'uiSession');
-      const statuses = uis && uis.sessionStatus && typeof uis.sessionStatus.getSnapshot === 'function' ? uis.sessionStatus.getSnapshot() : null;
+      // 可选状态源不可中断浮层渲染（否则内容为空、只剩 padding 的矮框）。
+      const statuses = readUiSessionStatuses(state.ctx);
       const data = store.data;
       const official = !!(wsSnap && wsSnap.phase === 'ready');
       const currentId = viewSessionStore.value ?? mainViewSessionId(sessSnap);
@@ -7801,17 +7912,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       if (el.style.maxHeight !== maxPx) el.style.maxHeight = maxPx;
     }
 
-    // 收起态悬浮唤出：mac 桌面版默认关闭（宿主 seat 的展开按钮已够用，不再硬塞第二个入口）；
-    // 其它平台沿用旧默认（常开）。用户可在设置里手动打开，绝不强制出现。
-    function railFlyoutDefault() {
-      return document.documentElement.dataset.platform === 'darwin' ? false : true;
-    }
-
     function railFlyOpen(state) {
       if (!state || railState !== state) return;
+      // 悬浮唤出完全随「侧边栏导航」：开则开、关则关，不再有独立开关或设置项。
       if (!readBoolPref(PREF_KEYS.railNav, true)) return;
-      // 悬浮唤出是独立开关；mac 默认关（见 railFlyoutDefault）。
-      if (!readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault())) return;
       const zeroOn = readBoolPref(PREF_KEYS.railZero, false);
       if (zeroOn) {
         // 清轨开启：兜底按钮可见、或已把唤出绑到宿主收起图标时，才允许悬停唤出。
@@ -7823,8 +7927,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       }
       const el = railFlyEnsure(state);
       state.flyOpen = true;
-      railFlyRender(state);
-      railFlyPosition(state);
+      try { railFlyRender(state); } catch (e) { console.warn(LOG, 'rail: flyout render failed:', e?.message ?? e); }
+      try { railFlyPosition(state); } catch (e) { console.warn(LOG, 'rail: flyout position failed:', e?.message ?? e); }
       if (el.dataset.on !== '1') el.dataset.on = '1';
       try { refreshFlyoutContrast(el); } catch (e) { /* ignore */ }
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { try { refreshFlyoutContrast(el); } catch (e) { /* ignore */ } });
@@ -7843,7 +7947,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     function railFlyHover(inside) {
       const state = railState;
       if (!state) return;
-      if (!readBoolPref(PREF_KEYS.railNav, true) || !readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault())) {
+      if (!readBoolPref(PREF_KEYS.railNav, true)) {
         railFlyClose(state);
         return;
       }
@@ -7886,6 +7990,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     // 清轨关闭时，把悬停唤出绑到宿主自带的「展开」入口。
     // 桌面端收起＝整列隐藏，此时可见入口是 [data-sidebar-opener]（HeaderLeadingControls）；
     // 列内的 [data-sidebar-toggle] 在被隐藏的列里、hover 不触发。故优先用 railOpenControl()。
+    // 双保险：document 级 pointerover/pointerout 委托（railStart）+ 当前锚点单点 mouseenter/mouseleave；
     // React 可能重建该节点，所以每轮按需解绑/重绑（幂等，不重复挂监听）。
     function railBindHostToggle(state, want) {
       const host = want ? railOpenControl() : null;
@@ -7924,7 +8029,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const narrowOn = readBoolPref(PREF_KEYS.railNarrow, true);
       const narrowPct = clampNum(readPref(PREF_KEYS.railNarrowPct, 67), 40, 100, 67);
       const railGapPx = clampNum(readPref(PREF_KEYS.railGap, 9), 2, 24, 9);
-      const flyOn = master && readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault());
+      const flyOn = master;
       const isDarwin = document.documentElement.dataset.platform === 'darwin';
       const hostToggle = railOpenControl();
       // 旧包或 qol 汉堡在场 → 隐藏兜底按钮，避免出现两个展开入口。
@@ -8002,6 +8107,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         try { b.el.removeEventListener('mouseenter', b.enter); b.el.removeEventListener('mouseleave', b.leave); } catch (_) { /* ignore */ }
       }
       state.hostBinds = [];
+      if (state.onDocPointerOver) document.removeEventListener('pointerover', state.onDocPointerOver, true);
+      if (state.onDocPointerOut) document.removeEventListener('pointerout', state.onDocPointerOut, true);
+      state.hoverZone = null;
       state.hostEl = null;
       railRestoreGrid(state);
       try { state.btn.remove(); } catch (_) { /* ignore */ }
@@ -8050,11 +8158,39 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       };
       document.addEventListener('pointerdown', onDocDown, true);
       document.addEventListener('keydown', onKey);
+      // document 级事件委托：宿主 [data-sidebar-opener] 会被 React/Tooltip 重建或包裹，
+      // 单点 mouseenter 容易漏绑；用冒泡的 pointerover/pointerout + closest 命中当前节点即可。
+      const hoverSel = '[data-sidebar-opener],[data-sidebar-toggle],#' + RAIL.flyId;
+      const onDocPointerOver = (e) => {
+        const st = railState;
+        if (!st || st !== state) return;
+        const t = e.target;
+        if (!t || typeof t.closest !== 'function') return;
+        const zone = t.closest(hoverSel);
+        if (!zone || st.hoverZone === zone) return;
+        if (st.hoverZone && typeof st.hoverZone.contains === 'function' && st.hoverZone.contains(zone)) return;
+        st.hoverZone = zone;
+        railFlyHover(true);
+      };
+      const onDocPointerOut = (e) => {
+        const st = railState;
+        if (!st || st !== state || !st.hoverZone) return;
+        const to = e.relatedTarget;
+        if (to && typeof st.hoverZone.contains === 'function' && st.hoverZone.contains(to)) return;
+        if (to && typeof to.closest === 'function' && to.closest(hoverSel)) return;
+        st.hoverZone = null;
+        railFlyHover(false);
+      };
+      document.addEventListener('pointerover', onDocPointerOver, true);
+      document.addEventListener('pointerout', onDocPointerOut, true);
       const unsubs = [];
       const refresh = () => {
         if (railState && railState.flyOpen) railFlyRender(railState);
       };
-      for (const src of [sources && sources.workspaces, sources && sources.sessions, (() => { const u = readService(ctx, 'uiSession'); return u && u.sessionStatus; })()]) {
+      // 可选订阅源不可中断整个轨道初始化（否则 hover 委托与浮层永远不会安装）。
+      const uis = readUiSessionService(ctx);
+      const sessionStatusSrc = uis ? uis.sessionStatus : null;
+      for (const src of [sources && sources.workspaces, sources && sources.sessions, sessionStatusSrc]) {
         if (src && typeof src.subscribe === 'function') {
           try { unsubs.push(src.subscribe(refresh)); } catch (_) { /* ignore */ }
         }
@@ -8063,7 +8199,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       try { unsubs.push(viewSessionStore.subscribe(refresh)); } catch (_) { /* ignore */ }
       prefListeners.add(refresh);
       unsubs.push(() => prefListeners.delete(refresh));
-      const state = { ctx, sources: sources || {}, obs, btn, originals: new Map(), onDomReady: null, onResize, onDocDown, onKey, unsubs, flyEl: null, flyOpen: false, flyOpenTimer: 0, flyCloseTimer: 0, hostEl: null, hostBinds: [] };
+      const state = { ctx, sources: sources || {}, obs, btn, originals: new Map(), onDomReady: null, onResize, onDocDown, onKey, onDocPointerOver, onDocPointerOut, unsubs, flyEl: null, flyOpen: false, flyOpenTimer: 0, flyCloseTimer: 0, hostEl: null, hostBinds: [], hoverZone: null };
       railState = state;
       window.addEventListener('resize', onResize);
       const start = () => {
@@ -8090,7 +8226,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         const master = readBoolPref(PREF_KEYS.railNav, true);
         const narrowOn = readBoolPref(PREF_KEYS.railNarrow, true);
         const zeroOn = readBoolPref(PREF_KEYS.railZero, false);
-        const flyOn = master && readBoolPref(PREF_KEYS.railFlyout, railFlyoutDefault());
+        const flyOn = master;
         const needRail = zeroOn || flyOn;
         if (narrowOn || needRail) {
           railStart(ctx, sources);
@@ -8582,6 +8718,15 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         h('path', { d: 'M21 8V5a2 2 0 0 0-2-2h-3' }),
         h('path', { d: 'M3 16v3a2 2 0 0 0 2 2h3' }),
         h('path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }),
+      );
+    }
+
+    function IconPanelRight(props) {
+      return h(
+        StrokeIcon,
+        props,
+        h('rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }),
+        h('path', { d: 'M15 3v18' }),
       );
     }
 
@@ -9482,11 +9627,137 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       return width > 0 ? (box.left + box.right) / 2 + width / 2 : 0;
     }
 
-    function Capsule({ useProjection, sessionId, inputActions }) {
+    // 时间线投影度量：与宿主 @deepseek-ai/dsh-timeline 的 measureAll 同算法（timeShare 加权、
+    // 分段归一化、status 聚合），保证胶囊进度/分段与宿主侧栏口径一致。
+    const TL_PROGRESS_STATES = ['done', 'active', 'pending', 'blocked'];
+    function emptyTimelineParts() {
+      return { done: { fraction: 0, leaves: 0, titles: [] }, active: { fraction: 0, leaves: 0, titles: [] }, pending: { fraction: 0, leaves: 0, titles: [] }, blocked: { fraction: 0, leaves: 0, titles: [] } };
+    }
+    function timelineRemainderState(status) {
+      return status === 'active' || status === 'blocked' ? status : 'pending';
+    }
+    function measureTimelineAll(tasks, withParts = false) {
+      const children = new Map();
+      for (const task of tasks) {
+        if (task.status === 'retired') continue;
+        const siblings = children.get(task.parent);
+        if (siblings === undefined) children.set(task.parent, [task]);
+        else siblings.push(task);
+      }
+      const result = new Map();
+      const visit = (id, mode) => {
+        const rows = children.get(id);
+        if (rows === undefined) return undefined;
+        const values = rows.map((task) => {
+          const value = visit(task.id, task.mode) ?? {
+            progress: task.status === 'done' ? 1 : (task.done?.[1] ? task.done[0] / task.done[1] : 0),
+            remaining: task.status === 'done' ? 0 : task.remaining,
+            status: task.status,
+          };
+          if (withParts && value.parts === undefined) {
+            value.parts = emptyTimelineParts();
+            value.parts.done.fraction = value.progress;
+            value.parts[timelineRemainderState(value.status)].fraction = 1 - value.progress;
+            const part = value.parts[value.status === 'done' ? 'done' : timelineRemainderState(value.status)];
+            part.leaves = 1;
+            part.titles = [task.title];
+          }
+          result.set(task.id, value);
+          return { task, value };
+        });
+        const largest = Math.max(...rows.map((task) => Number(task.timeShare) || 0), 0.0001);
+        const total = values.reduce((sum, { task }) => sum + (Number(task.timeShare) || 0) / largest, 0) || 1;
+        const states = values.map(({ value }) => value.status);
+        const status = states.every((s) => s === 'done') ? 'done'
+          : states.includes('active') ? 'active'
+            : states.includes('blocked') ? 'blocked'
+              : states.includes('paused') ? 'paused' : 'pending';
+        const durations = values.map(({ value }) => value.remaining ?? 0);
+        const value = {
+          progress: status === 'done' ? 1 : Math.min(.9999, values.reduce((sum, { task, value: item }) => sum + (Number(task.timeShare) || 0) / largest * item.progress, 0) / total),
+          remaining: values.some(({ value: item }) => item.remaining === null) ? null
+            : mode === 'parallel' ? Math.max(...durations) : durations.reduce((sum, d) => sum + d, 0),
+          status,
+        };
+        if (withParts) {
+          const parts = emptyTimelineParts();
+          for (const { task, value: item } of values) {
+            const childParts = item.parts;
+            for (const state of TL_PROGRESS_STATES) {
+              const part = childParts[state];
+              parts[state].fraction += (Number(task.timeShare) || 0) / largest / total * part.fraction;
+              parts[state].leaves += part.leaves;
+              parts[state].titles.push(...part.titles.slice(0, 6 - parts[state].titles.length));
+            }
+          }
+          parts.done.fraction = value.progress;
+          const rest = parts.active.fraction + parts.pending.fraction + parts.blocked.fraction;
+          for (const state of ['active', 'pending', 'blocked']) parts[state].fraction = rest === 0 ? 0 : parts[state].fraction / rest * (1 - value.progress);
+          if (rest === 0) parts[timelineRemainderState(status)].fraction = 1 - value.progress;
+          value.parts = parts;
+        }
+        result.set(id, value);
+        return value;
+      };
+      visit(null, 'serial');
+      return result;
+    }
+    function formatTimelineDuration(ms) {
+      const seconds = Math.max(0, Math.floor(ms / 1e3));
+      if (seconds < 60) return `${seconds}s`;
+      if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+      return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
+    }
+    function formatTimelinePercent(value, decimals = 1) {
+      const percent = Math.max(0, Math.min(1, value)) * 100;
+      return Math.min(percent, value < 1 ? 100 - 10 ** -decimals : 100).toFixed(decimals);
+    }
+    function renderTimelineBar(parts, progress, extraClass) {
+      const states = ['done', 'active', 'blocked', 'pending'];
+      const segs = parts
+        ? states.map((state) => h('span', {
+            key: state,
+            className: `${NS}-capsule-bar-seg`,
+            'data-state': state,
+            style: { width: `${Math.max(0, Math.min(1, parts[state]?.fraction || 0)) * 100}%` },
+          }))
+        : [h('span', {
+            key: 'done',
+            className: `${NS}-capsule-bar-seg`,
+            'data-state': 'done',
+            style: { width: `${Math.max(0, Math.min(1, progress)) * 100}%` },
+          })];
+      return h('span', {
+        className: `${NS}-capsule-bar${extraClass ? ` ${extraClass}` : ''}`,
+        role: 'progressbar',
+        'aria-valuemin': 0,
+        'aria-valuemax': 100,
+        'aria-valuenow': Math.round(Math.max(0, Math.min(1, progress)) * 100),
+      }, segs);
+    }
+
+    function Capsule({ useProjection, useSession, sessionId, inputActions }) {
       // 右键引用/划选引用要往本会话输入框插内容：stash session-scope 自动注入的 inputActions。
       useEffect(() => stashInputActions(sessionId, inputActions), [sessionId, inputActions]);
+      // 与宿主时间线 TreeView 一致：仅在「任务树 active 且会话运行中」时让用时随 now 增长，
+      // 否则停在 max(tree.createdAt, ...tasks.updatedAt)，避免胶囊与侧栏用时打架。
+      const running = typeof useSession === 'function' ? useSession((st) => !!(st && st.running)) : false;
       const enabled = usePref(PREF_KEYS.capsuleEnabled, true);
       const todos = (typeof useProjection === 'function' ? useProjection('todos') : null) ?? [];
+      // 时间线接管：当前会话的 useProjection('timeline') 有任务树就接管胶囊，
+      // 无树时继续走原 Todo 投影，保证新旧宿主/插件平滑共存。
+      const timelineView = typeof useProjection === 'function' ? useProjection('timeline') : null;
+      const timelineTree = timelineView && Array.isArray(timelineView.trees)
+        ? timelineView.trees.find((item) => item.id === timelineView.activeTreeId) || timelineView.trees[0]
+        : null;
+      const timelineMode = Boolean(timelineTree && Array.isArray(timelineTree.tasks));
+      const [nowTick, setNowTick] = useState(() => Date.now());
+      useEffect(() => {
+        if (!timelineMode || !running) return undefined;
+        setNowTick(Date.now());
+        const timer = setInterval(() => setNowTick(Date.now()), 1000);
+        return () => clearInterval(timer);
+      }, [timelineMode, timelineTree?.id, running]);
       // 展开态按会话隔离：每个 sessionId 一个 key，A 会话点开不会让 B 会话跟着开。
       // 用 usePref 订阅 key，切会话（key 变）会自动重读该会话自己的值，不残留也不串台。
       const variantKey = sessionId ? `${PREF_KEYS.capsuleVariant}.${sessionId}` : PREF_KEYS.capsuleVariant;
@@ -9641,11 +9912,24 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       );
 
       // 空态整壳消失（官方 TodoPanel 同款语义：没有活内容就不占位）
-      if (!enabled || todos.length === 0) return null;
-      const total = todos.length;
-      const done = todos.filter((x) => x.status === 'completed').length;
-      const active = todos.find((x) => x.status === 'in_progress');
-      const allDone = done === total;
+      if (!enabled || (!timelineMode && todos.length === 0)) return null;
+      const tl = timelineMode ? (() => {
+        const tasks = timelineTree.tasks.filter((x) => x.status !== 'retired');
+        const overall = measureTimelineAll(timelineTree.tasks, true).get(null)
+          || { progress: 0, status: 'pending', parts: null };
+        const createdAt = Number(timelineTree.createdAt) || 0;
+        const maxUpdated = timelineTree.tasks.reduce((m, x) => Math.max(m, Number(x.updatedAt) || 0), 0);
+        const working = overall.status === 'active' && running;
+        const observedAt = working ? nowTick : Math.max(createdAt, maxUpdated);
+        const elapsedMs = createdAt ? Math.max(0, observedAt - createdAt) : 0;
+        const activeTask = tasks.find((x) => x.status === 'active') || null;
+        const doneCount = tasks.filter((x) => x.status === 'done').length;
+        return { tasks, overall, elapsedMs, activeTask, doneCount };
+      })() : null;
+      const total = tl ? tl.tasks.length : todos.length;
+      const done = tl ? tl.doneCount : todos.filter((x) => x.status === 'completed').length;
+      const active = tl ? tl.activeTask : todos.find((x) => x.status === 'in_progress');
+      const allDone = tl ? tl.overall.status === 'done' : done === total;
       const togglePin = () => {
         // 点图标 = 在「固定展开」与「收起」间切换。悬浮时 pinned 仍为 false，
         // 所以第一次点击先「固定」（否则鼠标还悬着，一点就收，永远固定不上）。
@@ -9653,23 +9937,46 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         writePref(variantKey, 'panel');
       };
       const count = h('span', { className: `${NS}-capsule-count` }, `${done}/${total}`);
-      const StateIcon = active ? IconSpinner : allDone ? IconCheckCircle : IconListChecks;
+      const StateIcon = tl
+        ? (tl.overall.status === 'active' ? IconSpinner : allDone ? IconCheckCircle : IconListChecks)
+        : (active ? IconSpinner : allDone ? IconCheckCircle : IconListChecks);
+      const elapsedText = tl ? formatTimelineDuration(tl.elapsedMs) : '';
+      const percentText = tl ? `${formatTimelinePercent(tl.overall.progress)}%` : '';
+      const openTimeline = (e) => {
+        if (e) e.stopPropagation();
+        const sb = sidebarRightService;
+        if (!sb || !sessionId || typeof sb.openTabIn !== 'function') return;
+        const isOpen = typeof sb.mounted?.getSnapshot === 'function'
+          && sb.mounted.getSnapshot() === sessionId
+          && typeof sb.isExpanded === 'function' && sb.isExpanded()
+          && typeof sb.active === 'function' && sb.active()?.kind === 'timeline';
+        if (isOpen && typeof sb.toggleExpanded === 'function') sb.toggleExpanded();
+        else sb.openTabIn(sessionId, 'timeline');
+      };
+      const meta = tl
+        ? [
+            renderTimelineBar(tl.overall.parts, tl.overall.progress),
+            h('span', { key: 'pct', className: `${NS}-capsule-percent`, title: t('capsule.progress') }, percentText),
+          ]
+        : null;
       const capsule = h(
         'div',
         {
           className: `${NS}-capsule-anchor`,
+          'data-mode': tl ? 'timeline' : 'todo',
           'data-expanded': expanded ? 'true' : undefined,
           onMouseEnter: openHover,
           onMouseLeave: closeHover,
         },
         h(
           'div',
-          { className: `${NS}-capsule` },
+          { className: `${NS}-capsule`, 'data-mode': tl ? 'timeline' : 'todo' },
           h(
             'button',
             {
               type: 'button',
               className: `${NS}-capsule-mini`,
+              'data-mode': tl ? 'timeline' : 'todo',
               'data-state': active ? 'active' : allDone ? 'done' : 'idle',
               onClick: togglePin,
               'aria-expanded': expanded,
@@ -9687,9 +9994,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
             h(
               'span',
               { className: `${NS}-capsule-mini-text` },
-              active ? active.content : allDone ? t('capsule.allDone') : t('capsule.noActive'),
+              tl
+                ? (tl.activeTask ? tl.activeTask.title : allDone ? t('capsule.allDone') : timelineTree.title)
+                : (active ? active.content : allDone ? t('capsule.allDone') : t('capsule.noActive')),
             ),
             count,
+            meta,
           ),
         ),
         expanded
@@ -9698,8 +10008,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
               {
                 id: panelId,
                 className: `${NS}-capsule-panel`,
+                'data-mode': tl ? 'timeline' : 'todo',
                 role: 'group',
-                'aria-label': t('capsule.title'),
+                'aria-label': tl ? t('capsule.timelineTitle') : t('capsule.title'),
                 onMouseEnter: openHover,
                 onMouseLeave: closeHover,
               },
@@ -9707,40 +10018,56 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                 'div',
                 { className: `${NS}-capsule-head` },
                 h(IconListChecks, { className: `${NS}-capsule-head-icon` }),
-                h('span', { className: `${NS}-capsule-head-title` }, t('capsule.title')),
-                count,
+                h('span', { className: `${NS}-capsule-head-title` }, tl ? timelineTree.title : t('capsule.title')),
+                tl ? h('span', { className: `${NS}-capsule-head-time`, title: t('capsule.elapsed') }, elapsedText) : null,
+                tl ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: `${NS}-capsule-head-btn`,
+                    onClick: openTimeline,
+                    title: t('capsule.openTimeline'),
+                    'aria-label': t('capsule.openTimeline'),
+                  },
+                  h(IconPanelRight, { size: 14 }),
+                ) : count,
               ),
+              tl ? renderTimelineBar(tl.overall.parts, tl.overall.progress, `${NS}-capsule-panel-bar`) : null,
               h(
                 'ul',
                 { className: `${NS}-capsule-list`, role: 'list' },
-                todos.map((item, index) => {
+                (tl ? tl.tasks : todos).map((item, index) => {
+                  const status = tl ? item.status : item.status;
                   const ItemIcon =
-                    item.status === 'completed'
+                    status === 'completed' || status === 'done'
                       ? IconCheckCircle
-                      : item.status === 'in_progress'
+                      : status === 'in_progress' || status === 'active'
                         ? IconSpinner
                         : IconCircle;
                   return h(
                     'li',
                     {
-                      key: `${item.content}#${index}`,
+                      key: `${tl ? item.id ?? item.title : item.content}#${index}`,
                       className: `${NS}-capsule-item`,
-                      'data-status': item.status,
+                      'data-status': status,
                     },
                     // listitem 的可访问名在 ARIA 里被禁止用 aria-label，改为视觉隐藏的状态文本
                     h(
                       'span',
                       { className: `${NS}-sr-only` },
-                      t(STATUS_LABEL_KEY[item.status] ?? 'capsule.status.pending'),
+                      t(STATUS_LABEL_KEY[status === 'done' ? 'completed' : status === 'active' ? 'in_progress' : status] ?? 'capsule.status.pending'),
                     ),
                     h(ItemIcon, {
                       size: 14,
                       className:
-                        item.status === 'in_progress'
+                        status === 'in_progress' || status === 'active'
                           ? `${NS}-capsule-item-icon ${NS}-capsule-spinner`
                           : `${NS}-capsule-item-icon`,
                     }),
-                    h('span', { className: `${NS}-capsule-item-text` }, item.content),
+                    h('span', { className: `${NS}-capsule-item-text` }, tl ? item.title : item.content),
+                    tl && item.done && item.done[1] > 1 && status !== 'done'
+                      ? h('span', { className: `${NS}-capsule-item-pct` }, `${Math.round(item.done[0] / item.done[1] * 100)}%`)
+                      : null,
                   );
                 }),
               ),
@@ -10390,7 +10717,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         let raw = lsGetItem(key);
         if (!raw) raw = hostRawState.get(key) ?? null;
         if (!raw) return null;
-        const parsed = JSON.parse(raw);
+        // localStorage 缓存存 JSON 文本；hostRawState 统一存原始值，两种都要兼容
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
         if (!parsed || parsed.v !== QUEUE_VAULT_VERSION || !Array.isArray(parsed.items)) return null;
         return parsed;
       } catch {
@@ -10418,8 +10746,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         hostRawState.delete(key);
         queueStatePatch(key, null); // null → 宿主删掉该键
       } else {
-        hostRawState.set(key, raw);
-        queueStatePatch(key, raw);
+        let vaultObj = null;
+        try { vaultObj = JSON.parse(raw); } catch { /* ignore */ }
+        if (vaultObj !== null) {
+          hostRawState.set(key, vaultObj);
+          queueStatePatch(key, vaultObj);
+        }
       }
     }
 
@@ -15771,8 +16103,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         stampRightbarHeaderInk(panel, backingDark);
         return;
       }
-      // 采「实际绘制的那张壁纸」（提亮缓存版/原图），避免再套一层假提亮把暗壁纸误判成亮底。
-      const url = lastBgImageUrl() || readPref(PREF_KEYS.themeBgImage, '');
+      // 只认当前实际绘制在背景层上的壁纸（提亮缓存版/原图），不回退读可能残留的 themeBgImage。
+      const url = lastBgImageUrl();
       if (!url) {
         const vink = programmaticBgInk() || videoInk();
         if (vink) {
@@ -15786,7 +16118,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           stampRightbarHeaderInk(panel, darkWall);
           return;
         }
-        keepRightbarContrast(panel);
+        clearRightbarContrast(panel);
         return;
       }
       const vw = Math.max(1, window.innerWidth || 1);
@@ -15853,8 +16185,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       if (!isBackgroundVisible()) { clearPluginPanelContrast(panel); return; }
       const r = panel.getBoundingClientRect();
       if (!(r.width > 60 && r.height > 60)) { clearPluginPanelContrast(panel); return; }
-      // 采「实际绘制的那张壁纸」，与左右栏一致，避免假提亮把暗壁纸误判成亮底。
-      const url = lastBgImageUrl() || readPref(PREF_KEYS.themeBgImage, '');
+      // 只认当前实际绘制在背景层上的壁纸，与左右栏一致，不回退读可能残留的 themeBgImage。
+      const url = lastBgImageUrl();
       if (!url) {
         const vink = programmaticBgInk() || videoInk();
         if (vink) { panel.setAttribute('data-cx-pp', vink === 'light' ? 'dark' : 'light'); return; }
@@ -17185,7 +17517,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     let wechatResizeBound = false;
     function updateWechatBubbleMax() {
       try {
-        const pct = readPref(PREF_KEYS.avatarMaxWidth, 'wide') === 'standard' ? 65 : 78;
+        const maxWidthMode = readPref(PREF_KEYS.avatarMaxWidth, 'wide');
+        // 铺满宽度＝可用内侧轨道 100%（[data-chat-flow] 扣掉两侧 46px 头像槽），不超过对方气泡一侧；
+        // 仅抬上限，不强制 width:100%，短消息仍按内容收缩。
+        const pct = maxWidthMode === 'fill' ? 100 : (maxWidthMode === 'standard' ? 65 : 78);
         // 取「可见」消息列里最宽的一条，并扣掉两侧 46px 内边距，得到真正可用的内容宽度；
         // 避免命中隐藏列/旧列导致比例失真，也保证会话打开/缩放后即时重算。
         let areaW = 0;
@@ -17995,6 +18330,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           h('div', { className: `${NS}-set-row-desc` }, t('avatar.width.desc')),
         ),
         h('div', { style: { display: 'flex', gap: '8px', flexShrink: '0' } },
+          opt('fill', 'avatar.width.fill'),
           opt('wide', 'avatar.width.wide'),
           opt('standard', 'avatar.width.standard'),
         ),
@@ -19179,13 +19515,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                   },
                 }),
                 h(ToggleRow, {
-                  key: 'set-railflyout',
-                  titleKey: 'settings.railFlyout.title',
-                  descKey: 'settings.railFlyout.desc',
-                  prefKey: PREF_KEYS.railFlyout,
-                  fallback: document.documentElement.dataset.platform === 'darwin' ? false : true,
-                }),
-                h(ToggleRow, {
                   key: 'set-railnarrow',
                   titleKey: 'settings.railNarrow.title',
                   descKey: 'settings.railNarrow.desc',
@@ -19765,6 +20094,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     }
 
     let __dskTabMenuCloseMirror = null;
+    // 时间线胶囊展开面板的「打开时间线」按钮复用宿主 sidebarRight（打开/折叠 timeline 页签）
+    let sidebarRightService = null;
     function trashTabSession(sessionId, title) {
       try {
         const body = JSON.stringify({ op: 'trash', sessionId: sessionId, title: title || '' });
@@ -19783,6 +20114,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     function registerTabMenuActions(ctx) {
       ctx.inject(['sidebarRight'], (scope) => {
         const sidebarRight = scope && scope.sidebarRight;
+        sidebarRightService = sidebarRight || null;
         const closeMirrorTabs = (sessionId) => {
           try {
             const list = sidebarRight && typeof sidebarRight.tabsIn === 'function' ? sidebarRight.tabsIn(sessionId) : [];
@@ -20902,6 +21234,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           (props) => {
             return h(Capsule, {
               useProjection: props && props.useProjection,
+              useSession: props && props.useSession,
               sessionId: props && props.sessionId,
               inputActions: props && props.inputActions,
             });
@@ -20967,6 +21300,36 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         };
       });
       ctx.effect(() => disposeTodoSlot, 'dsh-cockpit: hide official todo slot');
+
+      // 3b2. 顶掉宿主输入框上方的官方时间线进度条（conversation.input.dock id:'timeline'）：
+      // 由胶囊接管展示（图标 + 当前任务 + 用时 + 分段进度条 + 百分比 + 展开任务树）。
+      // 胶囊总开关关闭时注销，把该格还给官方 dock。
+      const disposeTimelineSlot = ctx.slots.inject('conversation.input.dock', () => {
+        let disposeEntry = null;
+        const sync = () => {
+          try {
+            const want = readBoolPref(PREF_KEYS.capsuleEnabled, true);
+            if (want && !disposeEntry) {
+              disposeEntry = ctx.slots.register(
+                { name: 'conversation.input.dock', id: 'timeline', priority: -1, label: 'Cockpit (hide official timeline)' },
+                () => null,
+              );
+            } else if (!want && disposeEntry) {
+              disposeEntry();
+              disposeEntry = null;
+            }
+          } catch (e) {
+            console.warn(LOG, 'hide official timeline failed:', e?.message ?? e);
+          }
+        };
+        sync();
+        prefListeners.add(sync);
+        return () => {
+          prefListeners.delete(sync);
+          if (disposeEntry) disposeEntry();
+        };
+      });
+      ctx.effect(() => disposeTimelineSlot, 'dsh-cockpit: hide official timeline slot');
 
       // 3c. 队列保险箱：conversation.input.dock 是 list 槽，按 id 去重，
       //     再注册一个不同 id 的条目即可与 'todo' 顶替项、官方 'queue' 并存。
@@ -21895,8 +22258,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         try { ro = new ResizeObserver(measure); ro.observe(el); } catch (e) { ro = null; }
         return () => { try { if (ro) ro.disconnect(); } catch (e) { /* 忽略 */ } };
       }, []);
-      const uiSessionSvc = readService(ctx, 'uiSession');
-      const statusMap = useSourceSnapshot(uiSessionSvc && uiSessionSvc.sessionStatus);
+      const uiSessionSvc = readUiSessionService(ctx);
+      const statusMap = useSourceSnapshot(uiSessionSvc ? uiSessionSvc.sessionStatus : null);
       const statusOf = (sid) => {
         const st = statusMap && typeof statusMap.get === 'function' ? statusMap.get(sid) : null;
         if (st) {
@@ -22560,11 +22923,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           }
         }
         if (!root) {
-          if (!ReactDOM || typeof ReactDOM.createRoot !== 'function') {
+          if (!ReactDOMClient || typeof ReactDOMClient.createRoot !== 'function') {
             console.warn(LOG, 'tabbar: ReactDOM.createRoot unavailable');
             return false;
           }
-          root = ReactDOM.createRoot(hostEl);
+          root = ReactDOMClient.createRoot(hostEl);
           root.render(h(SessionTabBar, { ctx, sources, mirrorStore }));
         }
         // 标签条确保挂载/重定位后，把侧栏已算好的对比度极性镜像过来（壁纸/主题变化时 applySidebarContrast 也会再调）。
