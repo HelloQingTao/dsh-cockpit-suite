@@ -14,10 +14,23 @@ The cockpit upgrade for DeepSeek Harness: session navigation, input-box enhancem
 
 DSH Cockpit bundles the whole cockpit upgrade into a single plugin. Install it once and every feature — navigation, input box, sidebar, theme, search, auto-resume — is there, with compatible versions pinned together. No piecemeal installs, no version drift.
 
-**Companion plugins** are separate (not bundled): `dsh-image-lightbox-plus` (image lightbox) and `dsh-markdown-fence` (render markdown as rich text). Cockpit works with them once installed; install them yourself if you want those features.
+**Built-in companions**: `dsh-image-lightbox-plus` (image lightbox) and `dsh-markdown-fence` (render markdown as rich text) are bundled and installed automatically — no extra setup needed.
+
+## At a glance
+
+| Area | What you get |
+| --- | --- |
+| Navigation & tabs | Title-bar workspace/session switcher, browser-like tabs, session background colors, message jump arrows, side-by-side sessions |
+| Task capsule & input box | Todo capsule, queue vault, image draft retention, input border & material, hide official model groups |
+| Sidebar rail | Rail cleanup, collapsed hover quick-switch, narrow rail |
+| Theme & wallpapers | 8 color themes, 8 brand kits, 6 pixel / 3 dot-grid / 6 gradient / uploaded wallpapers, textures, glow, material library |
+| Search & quotes | In-session search, Ctrl+H workspace search, double-Shift file search, selection quotes |
+| Auto-resume | Restart / rate-limit / abnormal-end recovery with configurable windows |
+| Built-in companions | Image Lightbox+ and Markdown rich-text fences, installed automatically |
+| Plugin gallery | One-click install for more plugins from Settings → Cockpit → More plugins |
 
 **What's new**
-- **Plugin gallery** — browse and add companion plugins in one place from Settings → Cockpit → More plugins.
+- **Plugin gallery** — browse and add more plugins in one place from Settings → Cockpit → More plugins.
 - **Image position markers** — images added in the composer are auto-numbered as `[图片N]` in the message text; deleting one renumbers the rest.
 
 ## Install
@@ -255,10 +268,23 @@ For a resale license or business cooperation, contact the author at hellocta@fox
 
 DSH Cockpit 把整套驾驶舱增强打包成一个插件。装一次，导航、输入框、侧栏、主题、搜索、自动继续全都有，版本相容、开箱即用——不用逐个安装，也不会版本不齐。
 
-**配套插件**是独立的（不内置）：`dsh-image-lightbox-plus`（图片灯箱）、`dsh-markdown-fence`（把 markdown 渲染成富文本）。装上后 Cockpit 即可联动，需要的话请自行安装。
+**内置配套插件**：`dsh-image-lightbox-plus`（图片灯箱）、`dsh-markdown-fence`（把 markdown 渲染成富文本）随套件自动安装，开箱即用，无需额外操作。
+
+### 功能一览
+
+| 模块 | 包含功能 |
+| --- | --- |
+| 导航与标签页 | 标题栏工作区/会话切换、浏览器式多标签、会话底色、消息跳转箭头、并排会话 |
+| 任务胶囊与输入框 | 待办胶囊、队列保险箱、图片草稿保留、输入框材质与边框、隐藏官方模型组 |
+| 侧栏清轨 | 收起清轨、悬浮快切、窄轨模式 |
+| 主题与壁纸 | 8 套主题配色、8 套品牌套装、6 像素 / 3 点阵 / 6 渐变 / 个人上传壁纸、质感、发光、材质库 |
+| 搜索与引用 | 会话内搜索、Ctrl+H 工作区搜索、双击 Shift 文件名搜索、划词引用 |
+| 自动继续 | 重启 / 限流 / 异常三种自动继续，窗口与次数可调 |
+| 内置配套插件 | 图片灯箱、Markdown 富文本围栏，随套件自动安装 |
+| 插件画廊 | 设置 → Cockpit → 更多插件，一键安装更多插件 |
 
 **新增功能**
-- **插件画廊** —— 在「设置 → Cockpit → 更多插件」里一屏浏览并添加配套插件。
+- **插件画廊** —— 在「设置 → Cockpit → 更多插件」里一屏浏览并添加更多插件。
 - **图片位置标记** —— 在输入框添加图片后，正文自动按顺序标 `[图片N]`，删掉一张其余顺延重编号。
 
 ### 安装

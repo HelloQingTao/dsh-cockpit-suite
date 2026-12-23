@@ -4,7 +4,7 @@ The all-in-one Cockpit upgrade for DeepSeek Harness: navigation, input box, side
 
 **English** | [中文](#中文)
 
-> This is a single, self-contained plugin — no companion packages needed. See the [root README](../../README.md) for full feature previews.
+> This is a single, self-contained plugin — image lightbox and rich-text markdown fences are built in, no extra installs needed. See the [root README](../../README.md) for full feature previews.
 
 **What it solves:**
 - Want the whole cockpit upgrade but you have to install and configure each plugin one by one — one install gives you the full set, ready out of the box.
@@ -30,7 +30,7 @@ dsh plugin --profile <profile> add dsh-cockpit-suite
 - Theme colors, preset themes, wallpapers, textures and effects
 - In-session search, workspace content search and snippet quotes
 - Auto-resume after restart / rate limit / abnormal end
-- Works with `dsh-image-lightbox-plus` / `dsh-markdown-fence` if you install them separately
+- Built-in: `dsh-image-lightbox-plus` (image lightbox) and `dsh-markdown-fence` (rich-text markdown fences) — installed automatically
 
 ## Settings
 
@@ -56,7 +56,7 @@ See [LICENSE](./LICENSE).
 
 Cockpit 全家桶：导航、输入框、侧栏、主题、搜索、自动继续一次装齐。
 
-> 这是一个自包含的单插件，无需 companion 包。完整功能预览见[根 README](../../README.md)。
+> 这是一个自包含的单插件，内置图片灯箱与 Markdown 富文本围栏，无需额外安装。完整功能预览见[根 README](../../README.md)。
 
 **解决什么：**
 - 想要一整套驾驶舱增强，却要逐个插件安装、逐个配置——一次装齐，开箱即用。
@@ -82,7 +82,7 @@ dsh plugin --profile <profile> add dsh-cockpit-suite
 - 主题色、预设主题、壁纸、质感与特效
 - 会话内搜索、工作区内容搜索与引用
 - 重启 / 限流 / 异常三种自动继续
-- 另装 `dsh-image-lightbox-plus` / `dsh-markdown-fence` 即可获得图片灯箱与 Markdown 卡片增强
+- 内置图片灯箱 `dsh-image-lightbox-plus` 与 Markdown 富文本围栏 `dsh-markdown-fence`，随套件自动安装
 
 ### 设置
 
