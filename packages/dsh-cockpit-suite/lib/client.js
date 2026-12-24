@@ -3695,7 +3695,7 @@ window.__ModuleLoader__.load({
         list = document.createElement('div');
         list.className = `${NS}-nav-history-list`;
         const EDIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
-        const JUMP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>';
+        const JUMP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>';
         messages.forEach((text, idx) => {
           const row = document.createElement('div');
           row.className = `${NS}-nav-history-item`;
@@ -7067,7 +7067,7 @@ html:root .${NS}-nav-arrows[data-cx-nav="dark"] .${NS}-nav-arrow{color:#12141a!i
 .${NS}-nav-history-pop[data-on="1"]{display:flex;}
 .${NS}-nav-history-head{flex:none;padding:4px 8px 6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-nav-history-list{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px;}
-.${NS}-nav-history-item{flex:none;width:100%;display:flex;align-items:center;gap:4px;text-align:left;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;line-height:1.4;padding:5px 5px 5px 9px;border-radius:var(--dsw-radius-sm,8px);}
+.${NS}-nav-history-item{box-sizing:border-box;flex:none;width:100%;display:flex;align-items:center;gap:4px;text-align:left;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;line-height:1.4;padding:5px 5px 5px 9px;border-radius:var(--dsw-radius-sm,8px);}
 .${NS}-nav-history-item-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}
 .${NS}-nav-history-item-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,#8e8e94);cursor:pointer;}
 .${NS}-nav-history-item-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.16));color:var(--dsw-alias-label-primary,#ececf0);}
