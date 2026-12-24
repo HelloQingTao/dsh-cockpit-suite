@@ -1,6 +1,6 @@
 {
   "name": "dsh-cockpit-suite",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "description": "DSH 驾驶舱（Web UI）：工作区/会话快切 + 任务胶囊 + 队列保险箱 + 主题/导航/搜索增强",
   "main": "./lib/index.js",
