@@ -254,6 +254,8 @@ window.__ModuleLoader__.load({
         'navHistory.title': 'Messages you sent',
         'navHistory.empty': 'No messages sent yet',
         'navHistory.image': '[Image message]',
+        'navHistory.edit': 'Take back into the composer to re-edit',
+        'navHistory.jump': 'Jump to the matching bubble',
         'settings.railNav.title': 'Sidebar navigation',
         'settings.railNav.desc': 'Navigate through the sidebar: hover the expand control on the collapsed left rail to reveal workspaces and sessions.',
         'settings.railZero.title': 'Hide the rail when the left sidebar is collapsed',
@@ -900,6 +902,8 @@ window.__ModuleLoader__.load({
         'navHistory.title': '我发过的消息',
         'navHistory.empty': '还没有发过消息',
         'navHistory.image': '[图片消息]',
+        'navHistory.edit': '取回输入框重新编辑',
+        'navHistory.jump': '跳转到对应气泡',
         'settings.railNav.title': '侧边栏导航',
         'settings.railNav.desc': '从侧边栏导航：侧边栏收起后，鼠标悬浮左侧轨道上的展开入口即可唤出工作区与会话列表。',
         'settings.railZero.title': '收起左侧边栏时隐藏轨道',
@@ -3625,6 +3629,38 @@ window.__ModuleLoader__.load({
     let navHistoryCloseTimer = null;
     let navHistoryPinned = false;
 
+    /** 历史弹框「跳转」：定位到第 idx 条（旧→新序）我发的消息气泡；不足时自动加载更早历史页。 */
+    async function navHistoryJumpTo(contentEl, idx) {
+      const scroller = navScroller(contentEl);
+      if (!scroller || idx < 0) return false;
+      const sid = navSessionIdFor(contentEl);
+      let rows = navRowsFor(scroller, contentEl);
+      let guard = 0;
+      // 目标还没渲染进 DOM（更早的历史没加载）就逐页 loadOlder，直到够到 / 到头 / 防御上限。
+      while (idx >= rows.length && guard++ < 60) {
+        const svc = readService(moduleCtx, 'sessions');
+        let sess = null;
+        let es = null;
+        try {
+          const binding = svc && typeof svc.binding === 'function' && sid ? svc.binding(sid) : null;
+          sess = binding && binding.session;
+          es = binding && binding.eventSource;
+        } catch (_) { sess = null; es = null; }
+        if (!sess || typeof sess.loadOlder !== 'function' || !es || typeof es.getSnapshot !== 'function') break;
+        let snap = null;
+        try { snap = es.getSnapshot(); } catch (_) { snap = null; }
+        if (!snap || !snap.hasMore) break;
+        try { await sess.loadOlder(); } catch (_) { break; }
+        rows = navRowsFor(scroller, contentEl);
+      }
+      if (idx >= rows.length) return false;
+      const row = rows[idx];
+      if (!row || !row.isConnected) return false;
+      navScrollRow(scroller, row, false);
+      navArrowsPinTarget(scroller, row); // 宿主吸底窗口内再钉几次，防内容前插被拉回底部
+      return true;
+    }
+
     function navEnsureHistoryPop() {
       if (navHistoryPop && navHistoryPop.isConnected) return navHistoryPop;
       const pop = document.createElement('div');
@@ -3658,16 +3694,42 @@ window.__ModuleLoader__.load({
       } else {
         list = document.createElement('div');
         list.className = `${NS}-nav-history-list`;
-        messages.forEach((text) => {
-          const row = document.createElement('button');
-          row.type = 'button';
+        const EDIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
+        const JUMP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>';
+        messages.forEach((text, idx) => {
+          const row = document.createElement('div');
           row.className = `${NS}-nav-history-item`;
-          row.textContent = text;
-          row.title = text;
-          row.addEventListener('click', () => {
+          const txt = document.createElement('span');
+          txt.className = `${NS}-nav-history-item-txt`;
+          txt.textContent = text;
+          txt.title = text;
+          txt.addEventListener('click', () => {
             navReplaceComposerText(navComposerEditable(contentEl), text, navSessionIdFor(contentEl));
             closeNavHistory(true);
           });
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = `${NS}-nav-history-item-btn`;
+          editBtn.innerHTML = EDIT_ICON;
+          editBtn.title = t('navHistory.edit');
+          editBtn.setAttribute('aria-label', t('navHistory.edit'));
+          editBtn.addEventListener('click', () => {
+            navReplaceComposerText(navComposerEditable(contentEl), text, navSessionIdFor(contentEl));
+            closeNavHistory(true);
+          });
+          const jumpBtn = document.createElement('button');
+          jumpBtn.type = 'button';
+          jumpBtn.className = `${NS}-nav-history-item-btn`;
+          jumpBtn.innerHTML = JUMP_ICON;
+          jumpBtn.title = t('navHistory.jump');
+          jumpBtn.setAttribute('aria-label', t('navHistory.jump'));
+          jumpBtn.addEventListener('click', () => {
+            closeNavHistory(true);
+            navHistoryJumpTo(contentEl, idx);
+          });
+          row.appendChild(txt);
+          row.appendChild(editBtn);
+          row.appendChild(jumpBtn);
           list.appendChild(row);
         });
         pop.appendChild(list);
@@ -6857,6 +6919,10 @@ header.${NS}-extras-collapsed [data-slot="conversation.session.header.actions"] 
 .${NS}-plugin-card-repo{font-size:11px;color:var(--dsw-alias-state-business-primary,#4f8cff);text-decoration:none;}
 .${NS}-plugin-card-note{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
 .${NS}-plugin-card-foot{display:flex;justify-content:flex-end;margin-top:2px;}
+.${NS}-plugin-install{flex:none;appearance:none;-webkit-appearance:none;border:.5px solid color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 45%,transparent);border-radius:999px;background:transparent;color:var(--dsw-alias-state-business-primary,#4f8cff);font-family:inherit;font-size:12px;line-height:18px;padding:2px 12px;cursor:pointer;}
+.${NS}-plugin-install:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 12%,transparent);}
+.${NS}-plugin-install:active{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4f8cff) 20%,transparent);}
+.${NS}-plugin-install:disabled{opacity:.55;cursor:default;}
 .${NS}-plugin-ext-toggle{padding:3px 10px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.28));border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary,#c9c9cf);font-size:12px;line-height:18px;cursor:pointer;transition:background .12s;}
 .${NS}-plugin-ext-toggle:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.14));}
 .${NS}-plugin-ext{display:flex;flex-direction:column;margin-top:4px;padding-top:4px;border-top:1px solid var(--dsw-alias-border-l2,rgba(128,128,128,.28));}
@@ -7001,7 +7067,11 @@ html:root .${NS}-nav-arrows[data-cx-nav="dark"] .${NS}-nav-arrow{color:#12141a!i
 .${NS}-nav-history-pop[data-on="1"]{display:flex;}
 .${NS}-nav-history-head{flex:none;padding:4px 8px 6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#c9c9cf);}
 .${NS}-nav-history-list{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px;}
-.${NS}-nav-history-item{flex:none;width:100%;text-align:left;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;line-height:1.4;padding:7px 9px;border-radius:var(--dsw-radius-sm,8px);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.${NS}-nav-history-item{flex:none;width:100%;display:flex;align-items:center;gap:4px;text-align:left;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;line-height:1.4;padding:5px 5px 5px 9px;border-radius:var(--dsw-radius-sm,8px);}
+.${NS}-nav-history-item-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}
+.${NS}-nav-history-item-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,#8e8e94);cursor:pointer;}
+.${NS}-nav-history-item-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.16));color:var(--dsw-alias-label-primary,#ececf0);}
+.${NS}-nav-history-item-btn svg{width:14px;height:14px;}
 .${NS}-nav-history-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.16));}
 .${NS}-nav-history-empty{padding:14px 10px;text-align:center;font-size:12px;color:var(--dsw-alias-label-tertiary,#8e8e94);}
 /* 历史弹框文案守卫：弹出层是 body 级菜单玻璃，压在深壁纸/正文上时标题(secondary)、条目(primary)、空态(tertiary)会发灰。
