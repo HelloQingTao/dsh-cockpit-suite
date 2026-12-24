@@ -15644,11 +15644,21 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       try {
         if (!isBackgroundVisible()) return null;
         const bgPref = String(readPref(PREF_KEYS.themeBgPreset, 'aurora'));
+        const darkTheme = !!(document.body && document.body.hasAttribute('data-ds-dark-theme'));
+        // distro: 前缀：底色是 THEME_PRESETS bg.light/dark 末尾的氛围 hex，静态极性直接查表。
+        // 此前漏判 distro → 采样退化到 backdropInkBehindEl 的 DOM 逐层合成，极性随内容漂移 →
+        // 守卫反复翻转 = 侧栏刻度闪烁（用户 2026-12-24 报）。
+        if (bgPref.startsWith('distro:')) {
+          const hit = THEME_PRESETS.find((p) => p.id === bgPref.slice(7) && p.bg);
+          if (!hit) return null;
+          const l = lastHexLuma(darkTheme ? hit.bg.dark : hit.bg.light);
+          if (!Number.isFinite(l)) return null;
+          return l < 0.45 ? 'light' : 'dark';
+        }
         if (!THEME_DOT_PRESETS.some((p) => p.id === bgPref)) return null;
         if (bgPref === 'dots-dark') return 'light';
         if (bgPref === 'dots-light') return 'dark';
         // dots-tint：底色随主题（浅主题=浅底→深墨，深主题=深底→白墨）
-        const darkTheme = !!(document.body && document.body.hasAttribute('data-ds-dark-theme'));
         return darkTheme ? 'light' : 'dark';
       } catch (e) { return null; }
     }
