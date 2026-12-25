@@ -16325,8 +16325,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const distroHit = typeof bgPref === 'string' && bgPref.startsWith('distro:')
         ? THEME_PRESETS.find((p) => p.id === bgPref.slice(7) && p.bg) : null;
       const preset = distroHit ? null : THEME_BG_PRESETS.find((p) => p.id === bgPref);
+      // 与 applyThemeBackgroundNow L17176-17178 同口径：点阵预设不画 themeBgImage，
+      // 守卫也必须把 dotHit 排除，否则残留旧壁纸 URL 会被采样、误判成暗底 → 白字压点阵浅底。
+      const dotHit = (!distroHit && !preset) ? THEME_DOT_PRESETS.find((p) => p.id === bgPref) : null;
       const pixelHit = (!distroHit && !preset) ? THEME_PIXEL_PRESETS.find((p) => p.id === bgPref) : null;
-      const image = preset || distroHit || pixelHit ? '' : readPref(PREF_KEYS.themeBgImage, '');
+      const image = preset || distroHit || dotHit || pixelHit ? '' : readPref(PREF_KEYS.themeBgImage, '');
       // 与 paintBgVeil 同步的亮度安全带：dark 要够暗(≤LMAX)、light 要够亮(≥LMIN)。
       const LMIN = 0.62, LMAX = 0.22, VCAP = 0.72;
       const veilDark = (L, overall) => {
@@ -17491,23 +17494,34 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const _fxNow = readThemeFx();
       const _dkNow = document.body.hasAttribute('data-ds-dark-theme');
       if (_fxNow === 'solid') {
-        // 「默认实底」：把表面 token 全部锁回宿主不透明原值 baseOpaque，撤掉所有玻璃模糊/半透明。
+        // 「默认实底」：普通壁纸下把表面 token 锁回宿主不透明原值 baseOpaque，撤掉玻璃模糊/半透明。
+        // 但点阵/像素预设是整屏无缝图案（z-index:-1），若同样锁死不透明，标签栏/侧栏/输入座会盖出
+        // 一条纯白（浅宿主）/纯黑（深宿主），点阵无法贯通到顶部；这类图案预设改用跟随活变量
+        // --cx-opaque-surface 的极薄纱，既保留点阵可见性，又随宿主/暗底极性翻转。
         // 注意：真实侧栏/主区表面是走 token（--dsw-alias-bg-base / --dsw-specific-sidebar-fill 等）
         // 派生的，宿主 [data-slot="sidebar"] 只是 0 尺寸占位 → 必须改 token 才能真正变实底。
         const _tokSelS = _dkNow ? 'html:root body[data-ds-dark-theme]' : 'html:root body:not([data-ds-dark-theme])';
+        const _bgPrefNow = String(readPref(PREF_KEYS.themeBgPreset, ''));
+        const _patternNow = isBackgroundVisible() && (
+          THEME_DOT_PRESETS.some((p) => p.id === _bgPrefNow)
+          || THEME_PIXEL_PRESETS.some((p) => p.id === _bgPrefNow)
+        );
+        const _veil = (a) => `color-mix(in srgb,var(--cx-opaque-surface,${baseOpaque}) ${a}%,transparent)`;
+        const _chrome = _patternNow ? _veil(12) : baseOpaque;
         css += _tokSelS + '{'
-          + `--dsw-alias-bg-base:${baseOpaque}!important;`
-          + `--dsw-alias-bg-layer-1:${baseOpaque}!important;`
-          + `--dsw-alias-bg-layer-2:${baseOpaque}!important;`
-          + `--dsw-alias-bg-overlay:${baseOpaque}!important;`
-          + `--dsw-specific-sidebar-fill:${baseOpaque}!important;}`;
-        css += `${THEME_FX_SURFACES}{background-color:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
-          + `${THEME_PLUGIN_GLASS_SELS}{background-color:${baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
+          + `--dsw-alias-bg-base:${_chrome}!important;`
+          + `--dsw-alias-bg-layer-1:${_patternNow ? _veil(20) : baseOpaque}!important;`
+          + `--dsw-alias-bg-layer-2:${_patternNow ? _veil(72) : baseOpaque}!important;`
+          + `--dsw-alias-bg-overlay:${_patternNow ? _veil(82) : baseOpaque}!important;`
+          + `--dsw-specific-sidebar-fill:${_patternNow ? 'transparent' : baseOpaque}!important;}`;
+        css += `${THEME_FX_SURFACES}{background-color:${_chrome}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
+          + `${THEME_PLUGIN_GLASS_SELS}{background-color:${_patternNow ? _veil(72) : baseOpaque}!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
           + `${THEME_FX_POPUP}{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`;
         // 宿主真实侧栏是 CSS Modules 哈希类（如 hHd-Xa_root），自身底色带 ~24% alpha、不跟 token 走，
         // 只锁 token 仍会透出壁纸 → 按本文件既有惯例用语义段 [class*="sidebarCol"] 直接铺不透明底。
-        css += `html:root [class*="sidebarCol"]{background-color:${baseOpaque}!important;}`
-          + `html:root .${NS}-tabbar,html:root .${NS}-tabbar-host{background-color:${baseOpaque}!important;}`;
+        css += `html:root [class*="sidebarCol"]{background-color:${_chrome}!important;}`
+          + `html:root .${NS}-tabbar,html:root .${NS}-tabbar-host{background-color:${_patternNow ? 'transparent' : baseOpaque}!important;${_patternNow ? 'background-image:none!important;' : ''}}`
+          + ( _patternNow ? `html:root [data-slot="conversation.session.header"]{background-color:${_veil(12)}!important;background-image:none!important;}` : '');
       } else {
       const _dk = _dkNow;
       const _baseA = _dk ? 50 : 84;
