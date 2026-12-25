@@ -544,7 +544,6 @@ window.__ModuleLoader__.load({
         'avatar.peer.desc': 'Defaults to the whale logo.',
         'avatar.change': 'Change',
         'avatar.reset': 'Reset',
-        'avatar.note': 'Changes apply instantly. Custom avatars stay on this device.',
         'avatar.width.title': 'Max width',
         'avatar.width.desc': 'How wide a message can grow.',
         'avatar.width.fill': 'Full width',
@@ -556,10 +555,20 @@ window.__ModuleLoader__.load({
         'avatar.glass.blur': 'Blur',
         'avatar.glass.left.title': 'Left bubble glass',
         'avatar.glass.left.desc': 'Frosted glass on the assistant bubble.',
+        'avatar.bubbleStyle.title': 'Bubble material',
+        'avatar.bubbleStyle.desc': '',
+        'materialStyle.glass': 'Glass',
+        'materialStyle.glass.gpu': 'GPU 高 · 模糊',
+        'materialStyle.solidShadow': 'Solid + depth',
+        'materialStyle.solidShadow.gpu': 'GPU 低 · 阴影',
+        'materialStyle.solidFlat': 'Solid (flat)',
+        'materialStyle.solidFlat.gpu': 'GPU 最低',
+        'composer.glassStyle.title': 'Composer material',
+        'composer.glassStyle.desc': '',
         'avatar.glass.right.title': 'My bubble glass',
-        'avatar.glass.right.desc': 'Frosted glass on your own messages.',
+        'avatar.glass.right.desc': 'Apply the material above to your own messages (independent toggle).',
         'avatar.glass.surfaces.title': 'Glass on all cards',
-        'avatar.glass.surfaces.desc': 'Apply the same frosted glass to tool cards, code blocks and other solid surfaces.',
+        'avatar.glass.surfaces.desc': 'Apply the material above to tool cards, code blocks and other solid surfaces.',
         'theme.color.violet': 'Purple',
         'theme.color.red': 'Red',
         'theme.color.amber': 'Orange',
@@ -1192,7 +1201,6 @@ window.__ModuleLoader__.load({
         'avatar.peer.desc': '默认使用鲸鱼 logo。',
         'avatar.change': '更换',
         'avatar.reset': '恢复默认',
-        'avatar.note': '改动即时生效，自定义头像只存在本机。',
         'avatar.width.title': '最大宽度',
         'avatar.width.desc': '气泡最多能占多宽。',
         'avatar.width.fill': '铺满宽度',
@@ -1204,10 +1212,20 @@ window.__ModuleLoader__.load({
         'avatar.glass.blur': '模糊',
         'avatar.glass.left.title': '左侧气泡玻璃',
         'avatar.glass.left.desc': '给 AI（左侧）气泡加磨砂玻璃。',
+        'avatar.bubbleStyle.title': '气泡材质',
+        'avatar.bubbleStyle.desc': '',
+        'materialStyle.glass': '玻璃气泡',
+        'materialStyle.glass.gpu': 'GPU 高 · 模糊',
+        'materialStyle.solidShadow': '实色深影',
+        'materialStyle.solidShadow.gpu': 'GPU 低 · 阴影',
+        'materialStyle.solidFlat': '实色平',
+        'materialStyle.solidFlat.gpu': 'GPU 最低',
+        'composer.glassStyle.title': '输入框材质',
+        'composer.glassStyle.desc': '',
         'avatar.glass.right.title': '我的气泡玻璃',
-        'avatar.glass.right.desc': '给我自己发的消息加磨砂玻璃。',
+        'avatar.glass.right.desc': '给我自己发的消息套用上方材质（开关独立）。',
         'avatar.glass.surfaces.title': '所有卡片也套玻璃',
-        'avatar.glass.surfaces.desc': '工具卡、代码块等所有实底表面套用同款磨砂玻璃。',
+        'avatar.glass.surfaces.desc': '工具卡、代码块等所有实底表面套用上方材质（开关独立）。',
         'theme.color.violet': '紫色',
         'theme.color.red': '红色',
         'theme.color.amber': '橙色',
@@ -1882,6 +1900,8 @@ window.__ModuleLoader__.load({
       avatarBubbleAlpha: `${NS}.avatarBubbleAlpha`,
       avatarBubbleBlur: `${NS}.avatarBubbleBlur`,
       avatarGlassLeft: `${NS}.avatarGlassLeft`,
+      avatarBubbleStyle: `${NS}.avatarBubbleStyle`,
+      composerGlassStyle: `${NS}.composerGlassStyle`,
       avatarGlassRight: `${NS}.avatarGlassRight`,
       glassSurfaces: `${NS}.glassSurfaces`,
       themeSeen: `${NS}.themeSeen`,
@@ -2150,6 +2170,118 @@ window.__ModuleLoader__.load({
     function readBoolPref(key, fallback) {
       const value = readPref(key, fallback);
       return typeof value === 'boolean' ? value : fallback;
+    }
+
+    /* ===== 气泡 / 输入框「玻璃 vs 实色」互斥覆盖层 =====
+     * 主题效果层用 !important 给气泡/输入框强写 blur(10~22px)，只改 wechatAvatarCss 会被回弹成「假开关」。
+     * 这里在 html 根挂 data-ck-bubble-left / data-ck-user-bubble / data-ck-card-surfaces / data-ck-composer，
+     * 再用更高特异性统一压过：
+     *   - glass：不挂属性，完全沿用原玻璃配方；
+     *   - solidShadow：实色 + 玻璃气泡同款深度阴影 + 无 backdrop-filter；
+     *   - solidFlat：实色平（宿主默认），无阴影无 blur。
+     * 「我的气泡玻璃」「所有卡片也套玻璃」开关保持独立，但材质统一跟随 avatarBubbleStyle 三选一。
+     * 我的气泡实色档必须保留主题色底 + label-primary-foreground 白字，不能刷成 --dsw-specific-bubble 浅底。
+     * 老配置 avatarGlassLeft=false 自动迁移到 solidFlat，保持旧观感。 */
+    function readLeftBubbleStyle() {
+      const raw = readPref(PREF_KEYS.avatarBubbleStyle, null);
+      if (raw === 'glass' || raw === 'solidShadow' || raw === 'solidFlat') return raw;
+      return readPref(PREF_KEYS.avatarGlassLeft, undefined) === false ? 'solidFlat' : 'glass';
+    }
+    function readComposerGlassStyle() {
+      const raw = readPref(PREF_KEYS.composerGlassStyle, null);
+      return raw === 'solidShadow' || raw === 'solidFlat' ? raw : 'glass';
+    }
+    function syncMaterialGateAttrs() {
+      const root = document.documentElement;
+      if (!root) return;
+      const b = readLeftBubbleStyle();
+      if (b === 'glass') root.removeAttribute('data-ck-bubble-left');
+      else root.setAttribute('data-ck-bubble-left', b);
+      // 右侧气泡门控不依赖 avatarGlassRight：实色档下它也要保住主题色底 + 白字，
+      // 否则左侧实色组一旦误命中用户气泡就会白字压白底。
+      if (b !== 'glass') root.setAttribute('data-ck-user-bubble', '1');
+      else root.removeAttribute('data-ck-user-bubble');
+      if (b !== 'glass' && readBoolPref(PREF_KEYS.glassSurfaces, true)) root.setAttribute('data-ck-card-surfaces', '1');
+      else root.removeAttribute('data-ck-card-surfaces');
+      const c = readComposerGlassStyle();
+      if (c === 'glass') root.removeAttribute('data-ck-composer');
+      else root.setAttribute('data-ck-composer', c);
+    }
+    const MATERIAL_OVERRIDE_STYLE_ID = `${NS}-material-override`;
+    function applyMaterialOverrideNow(changedKey) {
+      if (changedKey
+        && changedKey !== PREF_KEYS.avatarBubbleStyle
+        && changedKey !== PREF_KEYS.avatarGlassLeft
+        && changedKey !== PREF_KEYS.avatarGlassRight
+        && changedKey !== PREF_KEYS.composerGlassStyle
+        && changedKey !== PREF_KEYS.themeEnabled
+        && changedKey !== PREF_KEYS.themeEffect
+        && changedKey !== PREF_KEYS.themeBgEnabled
+        && changedKey !== PREF_KEYS.themeBgPreset
+        && changedKey !== PREF_KEYS.themeBgOpacity
+        && changedKey !== PREF_KEYS.themeBgBlur
+        && changedKey !== PREF_KEYS.composerMask
+        && changedKey !== PREF_KEYS.themeComposerBorder
+        && changedKey !== PREF_KEYS.themeBubbleMaterial
+        && changedKey !== PREF_KEYS.themeBubbleBg
+          && changedKey !== PREF_KEYS.glassSurfaces) return;
+      syncWallPolarity();
+      syncMaterialGateAttrs();
+      const B = 'html:root[data-ck-bubble-left]';
+      const U = 'html:root[data-ck-user-bubble][data-ck-bubble-left]';
+      const S = 'html:root[data-ck-card-surfaces][data-ck-bubble-left]';
+      const C = 'html:root[data-ck-composer]';
+      const solid = 'var(--dsw-specific-bubble,#f0f0f5)';
+      const themeBubbleOn = readBoolPref(PREF_KEYS.themeBubbleBg, true);
+      const userSolid = themeBubbleOn ? 'var(--dsw-alias-button-primary-fill)' : solid;
+      const userFg = themeBubbleOn ? 'color:var(--dsw-alias-label-primary-foreground)!important;' : '';
+      const shadow = 'box-shadow:0 6px 20px rgba(31,35,48,.10),inset 0 1px 0 rgba(255,255,255,.55)!important;';
+      const darkShadow = 'box-shadow:0 6px 20px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.08)!important;';
+      const noBlur = 'backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background-image:none!important;';
+      const leftSels = [
+        // 用户气泡也带 WECHAT_MD_CLS（markWechatTargets 给所有会话 markdown 都挂），必须排除
+        `.${WECHAT_MD_CLS}:not([data-message-bubble])`,
+        '[data-presented-files-row] [data-presented-file]',
+        '[data-question-reply] > div:first-child > div:first-child',
+        '[data-question-key] > section',
+      ];
+      const cardSels = [
+        '[data-changed-files]', '[data-slot="tool.call.toolview"] [class*="diffBody"]',
+        '[class*="readBody"]', '[class*="ioCard"]', '[data-inspect]',
+        '[data-code-wrap]', '[data-context-injection-body]',
+        'img[class*="image" i]:not([class*="imageAlt" i])',
+      ];
+      const userSels = ['[data-message-bubble]'];
+      const groupCss = (root, sels, body) => sels.map((s) => `${root} ${s}{${body}}`).join('');
+      const darkPrefix = (root) => root.replace('html:root', 'html:root[data-ck-bubble-left="solidShadow"]') + ' body[data-ds-dark-theme] ';
+      const solidGroups = (root, sels, fill, border, tail) =>
+        groupCss(root, sels, `background-color:${fill}!important;border-color:${border}!important;`)
+        + (tail || '');
+      const shadowGroups = (root, sels, sh) =>
+        sels.map((s) => `${root}[data-ck-bubble-left="solidShadow"] ${s}{${sh}}`).join('');
+      const flatGroups = (root, sels) =>
+        groupCss(`${root}[data-ck-bubble-left="solidFlat"]`, sels, 'box-shadow:none!important;');
+      const darkGroups = (root, sels) =>
+        sels.map((s) => `${darkPrefix(root)}${s}{background-color:#2a2c34!important;${darkShadow}}`).join('');
+      const leftBorder = 'rgba(255,255,255,.6)';
+      const css = groupCss(B, leftSels, noBlur)
+        + solidGroups(B, leftSels, solid, leftBorder, `${B} .${WECHAT_MD_CLS}:not([data-message-bubble])::after{border-right-color:${solid}!important;}`)
+        + groupCss(U, userSels, noBlur)
+        + `${U} [data-message-bubble]{background-color:${userSolid}!important;${userFg}border-color:transparent!important;}`
+        + `${U} [data-message-bubble]::after{border-left-color:${userSolid}!important;}`
+        + groupCss(S, cardSels, noBlur)
+        + solidGroups(S, cardSels, solid, leftBorder)
+        + shadowGroups(B, leftSels, shadow)
+        + shadowGroups(U, userSels, shadow)
+        + shadowGroups(S, cardSels, shadow)
+        + flatGroups(B, leftSels) + flatGroups(U, userSels) + flatGroups(S, cardSels)
+        + darkGroups(B, leftSels) + darkGroups(S, cardSels)
+        + `${C} [data-composer-card]::before{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
+        // 只把底色设成不透明，不清 background-image —— themeTexture（拉丝/噪点等）与玻璃正交，必须保留
+        + `${C} [data-composer-card]{background-color:${readBaseOpaque()}!important;}`
+        // 深影只在非 hover 时施加，hover 交给 themeGlow 的光晕，避免 !important 把发光压掉
+        + `${C}[data-ck-composer="solidShadow"] [data-composer-card]:not(:hover){${shadow}}`;
+      setStyleById(MATERIAL_OVERRIDE_STYLE_ID, css);
     }
 
     // 三个导航总开关互斥：标题栏导航 / 侧边栏导航 / 标签页导航同一时刻只允许一个生效。
@@ -5538,12 +5670,23 @@ window.__ModuleLoader__.load({
       };
       document.addEventListener('dblclick', onDblClick, true);
       schedule(300);
-      // 兜底轮询：分栏增删/宿主重渲染时 ResizeObserver 不一定报，隔 1.5s 量一次最稳。
-      const poll = setInterval(run, 1500);
+      // 兜底改事件化：body 级 childList 观察分栏增删/宿主重渲染（含移除），
+      // 只挑相关节点才防抖重测，不再挂 1.5s 常驻轮询。
+      const paneHit = (n) => n && n.nodeType === 1
+        && (n.matches?.('[data-dockkit-pane],[data-dockkit-divider]') || n.querySelector?.('[data-dockkit-pane],[data-dockkit-divider]'));
+      const paneMo = typeof MutationObserver === 'function' ? new MutationObserver((muts) => {
+        for (const m of muts) {
+          let hit = false;
+          for (const n of m.addedNodes) { if (paneHit(n)) { hit = true; break; } }
+          if (!hit) for (const n of m.removedNodes) { if (paneHit(n)) { hit = true; break; } }
+          if (hit) { schedule(300); return; }
+        }
+      }) : null;
+      try { if (paneMo) paneMo.observe(document.body, { childList: true, subtree: true }); } catch { /* 忽略 */ }
       return () => {
         document.removeEventListener('dblclick', onDblClick, true);
         if (timer) clearTimeout(timer);
-        clearInterval(poll);
+        try { if (paneMo) paneMo.disconnect(); } catch { /* 忽略 */ }
         if (ro) { try { ro.disconnect(); } catch { /* 忽略 */ } }
       };
     }
@@ -5603,7 +5746,7 @@ window.__ModuleLoader__.load({
         let col = null;
         try { col = document.querySelector('[class*="sidebarCol"]'); } catch { /* 忽略 */ }
         if (!col) return;
-        if (!restored) restore(); // 若首屏因未同步/未挂载没复原成，靠 400ms 轮询补一次
+        if (!restored) restore(); // 若首屏因未同步/未挂载没复原成，靠 RO/MO/boot 守卫补一次
         const width = Math.round(col.getBoundingClientRect().width);
         if (width === lastWidth) return;
         lastWidth = width;
@@ -5628,17 +5771,23 @@ window.__ModuleLoader__.load({
         }, 280);
       };
       const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+      let watchedCol = null;
       const watch = () => {
         try {
           const col = document.querySelector('[class*="sidebarCol"]');
-          if (ro && col) ro.observe(col);
+          if (ro && col && col !== watchedCol) {
+            if (watchedCol) { try { ro.unobserve(watchedCol); } catch { /* 忽略 */ } }
+            ro.observe(col); // observe 自带一次初始回调，正好量一次宽度
+            watchedCol = col;
+          }
         } catch { /* 忽略 */ }
       };
       watch();
       const lateTimer = setTimeout(watch, 900);
-      // React 可能把 sidebarCol 节点整个换掉（收/展时重渲染），ResizeObserver 会跟着失效，
-      // 所以再挂一个低频轮询兜底：宽度一变就重算等分。
-      const pollTimer = setInterval(measure, 400);
+      // React 可能把 sidebarCol 节点整个换掉（收/展时重渲染），ResizeObserver 会跟着失效：
+      // 用 body 级 childList 变化触发重挂 RO（回调只有一次 querySelector，比常驻轮询便宜得多）。
+      const colMo = typeof MutationObserver === 'function' ? new MutationObserver(watch) : null;
+      try { if (colMo) colMo.observe(document.body, { childList: true, subtree: true }); } catch { /* 忽略 */ }
       const onResize = () => { lastWidth = -1; measure(); };
       try { window.addEventListener('resize', onResize); } catch { /* 忽略 */ }
       return () => {
@@ -5646,7 +5795,7 @@ window.__ModuleLoader__.load({
         clearTimeout(restoreSafety);
         try { prefListeners.delete(onPrefForRestore); } catch { /* 忽略 */ }
         clearTimeout(lateTimer);
-        clearInterval(pollTimer);
+        try { if (colMo) colMo.disconnect(); } catch { /* 忽略 */ }
         try { window.removeEventListener('resize', onResize); } catch { /* 忽略 */ }
         if (saveTimer) clearTimeout(saveTimer);
         if (ro) { try { ro.disconnect(); } catch { /* 忽略 */ } }
@@ -6400,6 +6549,9 @@ header.${NS}-tabbar-on [class*="crumbCurrent"]{display:none!important;}
    ${NS}-hdr 由 HeaderExtras 在所有会话页 header 上维护；onerow 是标签页导航的旧类，保留兜底。 */
 header.${NS}-hdr,header.${NS}-onerow{border-bottom:none!important;}
 .${NS}-tabbar-host{flex:0 0 auto;width:100%;min-width:0;z-index:3;}
+/* 标签行空白区复用宿主 data-window-drag 拖拽契约；标签/按钮/浮层明确 no-drag（2026-12-25） */
+html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag]{-webkit-app-region:drag;}
+html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] button,html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] [role="tab"],html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] input,html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] .${NS}-tabmenu,html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] .${NS}-tabbar-glider{-webkit-app-region:no-drag;}
 /* 并行会话：全宽合并页签条（跨主区+所有并排列，置顶第一行） */
 /* 高度与「非 unified 自然文档流」的标签条严格一致(=25px：min-height24+1px 底边)，
    切换有/无右栏的会话时标签条与下方内容不再上下弹跳(用户 2026-11-15 反馈)。
@@ -7368,6 +7520,7 @@ html.${NS}-glass-on [data-row-key^="session:"].${NS}-glass-row.${NS}-tinted-row{
 .${NS}-theme-pv-accent{width:38%;background:var(--pv-accent-l);}
 body[data-ds-dark-theme] .${NS}-theme-pv-accent{background:var(--pv-accent-d);}
 .${NS}-theme-card-label{font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary,#888);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.${NS}-theme-card-sub{font-size:10px;line-height:14px;color:var(--dsw-alias-label-tertiary,#999);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
 /* 效果预览卡（fx / 质感 / 背景预设共用框架）：预览区画真实材质小样 */
 .${NS}-fx-pv{box-sizing:border-box;width:100%;height:56px;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative;}
 .${NS}-fx-pv-canvas{box-sizing:border-box;width:100%;height:100%;background:color-mix(in srgb,var(--dsw-alias-bg-layer-3,#ffffff) 42%,transparent);backdrop-filter:blur(8px) saturate(115%);-webkit-backdrop-filter:blur(8px) saturate(115%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-border-l2,rgba(128,128,128,.25)) 40%,transparent);display:flex;align-items:center;justify-content:center;position:relative;}
@@ -7377,6 +7530,9 @@ body[data-ds-dark-theme] .${NS}-fx-solid-block{background:var(--dsw-alias-label-
 /* 输入框边框小样：默认=宿主细描边（内阴影模拟），虚线=主题色虚线 */
 .${NS}-cb-sample{box-sizing:border-box;width:64%;height:44%;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:inset 0 0 0 1px rgba(128,128,128,.4);}
 .${NS}-cb-sample-dashed{box-shadow:none;border:1.5px dashed var(--dsw-alias-brand-primary,#4c8dff);}
+.${NS}-bs-sample{box-sizing:border-box;width:66%;height:48%;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:inset 0 0 0 1px rgba(128,128,128,.4);}
+.${NS}-bs-glass{background:color-mix(in srgb,var(--dsw-alias-bg-layer-3,#fff) 52%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 16px rgba(31,35,48,.10),inset 0 1px 0 rgba(255,255,255,.55);}
+.${NS}-bs-solidShadow{box-shadow:0 6px 20px rgba(31,35,48,.18),inset 0 1px 0 rgba(255,255,255,.55);}
 .${NS}-cb-solid{box-shadow:none;border:1.5px solid var(--dsw-alias-brand-primary,#4c8dff);}
 .${NS}-cb-dotted{box-shadow:none;border:1.5px dotted var(--dsw-alias-brand-primary,#4c8dff);}
 .${NS}-cb-glow{box-shadow:0 0 10px color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 50%,transparent);border:1.5px solid var(--dsw-alias-brand-primary,#4c8dff);}
@@ -9825,8 +9981,19 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       useEffect(() => {
         if (!timelineMode || !running) return undefined;
         setNowTick(Date.now());
-        const timer = setInterval(() => setNowTick(Date.now()), 1000);
-        return () => clearInterval(timer);
+        let timer = null;
+        const start = () => { if (timer == null) timer = setInterval(() => setNowTick(Date.now()), 1000); };
+        const stop = () => { if (timer != null) { clearInterval(timer); timer = null; } };
+        const onVis = () => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') stop();
+          else { setNowTick(Date.now()); start(); }
+        };
+        if (typeof document === 'undefined' || document.visibilityState !== 'hidden') start();
+        try { if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis); } catch (e) { /* ignore */ }
+        return () => {
+          stop();
+          try { if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis); } catch (e) { /* ignore */ }
+        };
       }, [timelineMode, timelineTree?.id, running]);
       // 展开态按会话隔离：每个 sessionId 一个 key，A 会话点开不会让 B 会话跟着开。
       // 用 usePref 订阅 key，切会话（key 变）会自动重读该会话自己的值，不残留也不串台。
@@ -10023,12 +10190,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         if (isOpen && typeof sb.toggleExpanded === 'function') sb.toggleExpanded();
         else sb.openTabIn(sessionId, 'timeline');
       };
-      const meta = tl
-        ? [
-            renderTimelineBar(tl.overall.parts, tl.overall.progress),
-            h('span', { key: 'pct', className: `${NS}-capsule-percent`, title: t('capsule.progress') }, percentText),
-          ]
-        : null;
+      // 用户 2026-12-25 要求：右上角任务胶囊不显示进度条与 100.0% 百分比，只留「✓ 全部完成 9/9」。
+      const meta = null;
       const capsule = h(
         'div',
         {
@@ -10102,7 +10265,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                   h(IconPanelRight, { size: 14 }),
                 ) : count,
               ),
-              tl ? renderTimelineBar(tl.overall.parts, tl.overall.progress, `${NS}-capsule-panel-bar`) : null,
+              // 展开面板同样不显示进度条（用户 2026-12-25「全做」）
+              null,
               h(
                 'ul',
                 { className: `${NS}-capsule-list`, role: 'list' },
@@ -10383,17 +10547,16 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         const mo = new MutationObserver(schedule);
         // 侧栏胶囊、预览 tab 等由别的插件异步挂进来，childList/subtree 变化也要重量
         mo.observe(el, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
-        // 宿主 header 本身宽度常不变（ResizeObserver 不触发），补：窗口 resize + 兜底轮询
+        // 宿主 header 宽度常不变（ResizeObserver 不触发），补窗口 resize；不再挂常驻轮询，
+        // 视图容量复探由 RO/MO/resize 事件顺带触发。
         const onResize = () => schedule();
         window.addEventListener('resize', onResize);
-        const iv = setInterval(schedule, 800);
         [120, 400, 900, 1600].forEach((t) => setTimeout(schedule, t));
         return () => {
           if (raf) cancelAnimationFrame(raf);
           if (ro) ro.disconnect();
           mo.disconnect();
           window.removeEventListener('resize', onResize);
-          clearInterval(iv);
           const cur = headerEl();
           if (cur) {
             cur.classList.remove(`${NS}-onerow`, `${NS}-onerow-collapsed`);
@@ -11362,8 +11525,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         };
         let unsub = null;
         try { if (typeof session.subscribe === 'function') unsub = session.subscribe(check); } catch (_) {}
-        const iv = setInterval(check, 600);
-        return () => { if (typeof unsub === 'function') { try { unsub(); } catch (_) {} } clearInterval(iv); };
+        // 兜底事件化：回到前台补查一次（subscribe 断连/系统休眠漏报时不丢停止事件），不再常驻轮询。
+        const onVis = () => { if (typeof document === 'undefined' || document.visibilityState === 'visible') check(); };
+        try { if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis); } catch (_) {}
+        return () => {
+          if (typeof unsub === 'function') { try { unsub(); } catch (_) {} }
+          try { if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis); } catch (_) {}
+        };
       }, [sessionId]);
 
       // 给队列行注入 ↺ 取回 / ▶ 立即运行 两个按钮（与 ⑂ 分叉、🛡 盾牌 同款插件式注入）
@@ -13673,9 +13841,14 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // 这里绝不能再把它的 background-color 覆盖成 bg-base——否则深色主题下 bg-base≈#151517
       // 而文字取 label-primary-foreground≈#0f1115 → 黑字压黑底看不清。仅在主题色气泡关闭时才铺 bg-base 玻璃。
       const themeBubbleOn = readBoolPref(PREF_KEYS.themeBubbleBg, true);
-      let out = `html:root .${NS}-md-bubble{${bg}${bf}}`
-        + `html:root .${NS}-md-bubble::after{border-right-color:color-mix(in srgb,${base} 30%,transparent)!important;}`;
-      if (!themeBubbleOn) {
+      // 左侧气泡材质三选一：选实色档时不生成玻璃样式，避免与覆盖层两套真相并存
+      const glassLeft = readLeftBubbleStyle() === 'glass';
+      const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, false);
+      let out = glassLeft
+        ? `html:root .${NS}-md-bubble{${bg}${bf}}`
+          + `html:root .${NS}-md-bubble::after{border-right-color:color-mix(in srgb,${base} 30%,transparent)!important;}`
+        : '';
+      if (!themeBubbleOn && glassRight) {
         out += `html:root [data-message-bubble]{${bg}${bf}}`
           + `html:root [data-message-bubble]::after{border-left-color:color-mix(in srgb,${base} 30%,transparent)!important;}`;
       }
@@ -13693,7 +13866,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // 气泡更「像玻璃」：斜向高光带 + 更明显的浮雕。
       const img = 'background-image:linear-gradient(118deg,rgba(255,255,255,.20),rgba(255,255,255,0) 42%,rgba(255,255,255,.12) 68%,rgba(255,255,255,0)),url("' + m.strong + '")!important;'
         + 'background-size:100% 100%,' + m.size + '!important;background-repeat:no-repeat,repeat!important;';
-      const glassLeft = readBoolPref(PREF_KEYS.avatarGlassLeft, true);
+      const glassLeft = readLeftBubbleStyle() === 'glass';
       const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, false);
       const themeBubbleOn = readBoolPref(PREF_KEYS.themeBubbleBg, true);
       const glassSurfaces = readBoolPref(PREF_KEYS.glassSurfaces, true);
@@ -13729,6 +13902,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         && changedKey !== PREF_KEYS.themeBgBlur
         && changedKey !== PREF_KEYS.avatarGlassLeft
         && changedKey !== PREF_KEYS.avatarGlassRight
+        && changedKey !== PREF_KEYS.avatarBubbleStyle
         && changedKey !== PREF_KEYS.glassSurfaces
         && changedKey !== PREF_KEYS.themeBubbleBg) return;
       setStyleById(THEME_BUBBLE_MATERIAL_STYLE_ID, bubbleMaterialCss(resolveBubbleMaterial()));
@@ -15283,10 +15457,94 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       } catch { /* ignore */ }
     }
 
-    // 读取「不透明主题底色」（bg-base 的官方原值：浅 #fff / 深 #151517）。
+    // 暗底模式表面极性（2026-12-25 用户报「点阵·炭黑 + 浅色宿主 → 输入框/右栏/胶囊/标签全白」）：
+    // 程序化深色壁纸与宿主深浅主题是两套正交状态。文案守卫 programmaticBgInk() 已给暗底翻浅字，
+    // 但 readBaseOpaque() 只看 body[data-ds-dark-theme] 取实底 → 浅色宿主下实色补偿面全白 = 白字压白底。
+    // 统一以背景极性为准：暗底时实底取深灰，并用 html[data-ck-wall="dark"] 同步翻字面与残留浅色 token。
+    const DARK_WALL_SURFACE = '#202127';
+    const WALL_DARK_STYLE_ID = `${NS}-wall-dark`;
+    function isDarkWallPolarity() {
+      try {
+        if (programmaticBgInk() === 'light') return true;
+        return !!(document.querySelector('[data-cx-rb="dark"]') || document.querySelector('[data-cx-side="dark"]'));
+      } catch { return false; }
+    }
+    function syncWallPolarity() {
+      const root = document.documentElement;
+      if (!root) return false;
+      const on = !!isBackgroundVisible() && isDarkWallPolarity();
+      if (on) root.setAttribute('data-ck-wall', 'dark');
+      else root.removeAttribute('data-ck-wall');
+      const css = on ? [
+        // 令牌同时挂 html 根与 body：宿主浮层 portal 可能挂在 body 外，读不到 body 上的令牌。
+        // 注意：整组令牌必须在同一个 {} 规则体内，提前闭合会让后面的声明变成游离 token 被 CSS 解析器整段丢弃。
+        `html:root[data-ck-wall="dark"]:not([data-ds-dark-theme]),html:root[data-ck-wall="dark"] body:not([data-ds-dark-theme]){`,
+        '--dsw-specific-bubble:#24252b!important;',
+        '--dsw-specific-bubble-highlight:#2c2d34!important;',
+        // 原生下拉/右键菜单：底在 ::before{background:var(--dsw-specific-menu)}，
+        // 而 --dsw-specific-menu 在部分主题映射下 = var(--dsw-menu-surface-fill)（浅色 rgba(252,253,254,.7)），两个都要压深
+        '--dsw-specific-menu:rgba(34,36,44,.94)!important;',
+        '--dsw-menu-surface-fill:rgba(34,36,44,.92)!important;',
+        '--dsw-alias-menu-group-header-fill:rgba(48,50,60,.95)!important;',
+        '--dsw-specific-input-major:rgba(255,255,255,.08)!important;',
+        '--dsw-specific-input-minor:rgba(255,255,255,.06)!important;',
+        '--dsw-alias-interactive-bg-hover:rgba(255,255,255,.10)!important;',
+        '--dsw-alias-interactive-bg-active:rgba(255,255,255,.16)!important;',
+        '--dsw-alias-scrollbar-bg-l2:rgba(255,255,255,.22)!important;',
+        '--dsw-alias-scrollbar-hover-l2:rgba(255,255,255,.34)!important;',
+        '--dsw-alias-label-primary:#f5f3ef!important;',
+        '--dsw-alias-label-secondary:rgba(245,243,239,.90)!important;',
+        '--dsw-alias-label-tertiary:rgba(245,243,239,.74)!important;',
+        '--dsw-alias-label-quaternary:rgba(245,243,239,.62)!important;',
+        '--dsw-alias-label-dimmed:rgba(245,243,239,.55)!important;',
+        '--dsw-alias-label-primary-inverted:#353638!important;',
+        // 宿主浮层/卡片/选区动作条仍吃浅色主题 bg 令牌（如 --dsw-alias-button-floating-fill=白），
+        // 与上面翻浅的 label 撞成「白底白字」→ 暗底模式下整组 bg/border 令牌一并翻深
+        '--dsw-alias-bg-base:#202127!important;',
+        '--dsw-alias-bg-layer-1:#24252b!important;',
+        '--dsw-alias-bg-layer-2:#2a2c34!important;',
+        '--dsw-alias-bg-layer-3:#30323c!important;',
+        '--dsw-alias-bg-elevated:#2a2c34!important;',
+        '--dsw-alias-bg-module-platform:#202127!important;',
+        '--dsw-alias-button-floating-fill:rgba(34,36,44,.96)!important;',
+        '--dsw-alias-button-floating-hover:rgba(255,255,255,.14)!important;',
+        '--dsw-alias-button-elevated-fill:#2a2c34!important;',
+        '--dsw-alias-border-l1:rgba(255,255,255,.14)!important;',
+        '--dsw-alias-border-l2:rgba(255,255,255,.20)!important;',
+        '--dsw-alias-border-l3:rgba(255,255,255,.28)!important;',
+        '--dsw-alias-bg-document-selection:rgba(91,140,255,.38)!important;}',
+        // capsule 基础样式还有 background-image:linear-gradient(var(--dsw-specific-menu),...)，
+        // portal 在 body 外时该变量取宿主浅色值 → 白渐变盖住深 background-color，需一并清掉
+        `html:root[data-ck-wall="dark"] .${NS}-capsule,html:root[data-ck-wall="dark"] .${NS}-capsule-panel,`,
+        `html:root[data-ck-wall="dark"] .${NS}-tabbar,html:root[data-ck-wall="dark"] .${NS}-tabbar-host{background-color:${DARK_WALL_SURFACE}!important;background-image:none!important;}`,
+        // 启动期偏好异步加载时 applyMaterialOverrideNow 可能第一次算到浅底，这里兜底强制实色深底
+        `html:root[data-ck-wall="dark"] [data-composer-card],html:root[data-ck-wall="dark"] [class*="sidebarCol"]{background-color:${DARK_WALL_SURFACE}!important;}`,
+        // 宿主 message-quotes 的「引用文本」选区浮条（[data-selection-action-bar]）可能挂在 body 外，
+        // 直接按稳定锚点压深底 + 浅字，避免白底白字
+        `html:root[data-ck-wall="dark"] [data-selection-action-bar]{background-color:rgba(34,36,44,.96)!important;background-image:none!important;}`,
+        `html:root[data-ck-wall="dark"] [data-selection-action-bar] button{color:#f5f3ef!important;}`,
+        'html:root[data-ck-wall="dark"] [data-sidebar-right-panel]{--dsw-alias-bg-layer-1:rgba(36,38,46,.86)!important;--dsw-alias-bg-layer-2:rgba(42,44,52,.90)!important;--dsw-alias-bg-layer-3:rgba(48,50,60,.90)!important;--dsw-alias-bg-elevated:rgba(36,38,46,.90)!important;}',
+        'html:root[data-ck-wall="dark"] [data-sidebar-right-panel] [class*="tabHost" i]:not([class*="tabHostHeader" i]):not([class*="tabHostBody" i]){background-color:rgba(32,33,39,.62)!important;}',
+        // 会话正文里的行内代码/代码块同样吃宿主浅色 token（--dsw-alias-markdown-inline-code ≈ #fafafa），
+        // 暗底模式下只翻 label 会变「浅字压浅底」白块 → 与 [data-cx-rb="dark"] 同款深玻璃 + 浅色色板
+        'html:root[data-ck-wall="dark"] :not(pre)>code{background-color:rgba(255,255,255,.13)!important;border-color:rgba(255,255,255,.20)!important;color:#f5f3ef!important;}',
+        'html:root[data-ck-wall="dark"] pre.shiki.css-variables{background-color:transparent!important;--shiki-foreground:#e6edf3;--shiki-token-comment:#8b949e;--shiki-token-keyword:#ff7b72;--shiki-token-string:#a5d6ff;--shiki-token-string-expression:#7ee787;--shiki-token-function:#d2a8ff;--shiki-token-constant:#79c0ff;--shiki-token-parameter:#ffa657;--shiki-token-punctuation:#c9d1d9;--shiki-token-link:#58a6ff;}',
+        // MenuSurface 浮层（模型选择器下拉带 data-model-menu、通用 MenuSurface 带 data-menu-material="translucent"）：
+        // 它的可视底色画在内部子层（宿主 .Osz1Ea_material{background:var(--dsw-menu-surface-fill)}，无 !important），
+        // 只挂 body/html 的 --dsw-menu-surface-fill 经 Portal 祖先链会断链退回宿主浅色 rgba(252,253,254,.7) → 灰底白字。
+        // 这里直接在稳定锚点自身钉死变量，并同时兜底本体与首位子材质层（不依赖易变的哈希类名）。
+        'html:root[data-ck-wall="dark"] [data-menu-material],html:root[data-ck-wall="dark"] [data-model-menu]{--dsw-menu-surface-fill:rgba(34,36,44,.92)!important;--dsw-specific-menu:rgba(34,36,44,.94)!important;}',
+        'html:root[data-ck-wall="dark"] [data-menu-material]{background-color:rgba(34,36,44,.92)!important;background-image:none!important;}',
+        'html:root[data-ck-wall="dark"] [data-menu-material] > [aria-hidden="true"]:first-child{background:rgba(34,36,44,.92)!important;}',
+      ].join('') : '';
+      setStyleById(WALL_DARK_STYLE_ID, css);
+      return on;
+    }
+    // 读取「不透明主题底色」（bg-base 的官方原值：浅 #fff / 深 #151517；暗底模式取深灰）。
     // 关键点：bg-base 定义在 body 上（html 为空）；本插件随后会把 body 的 bg-base 改成半透明玻璃，
     // 所以读取时要临时禁用本插件 styleEl，才能拿到未被覆盖的官方底色。
     function readBaseOpaque() {
+      if (isDarkWallPolarity()) return DARK_WALL_SURFACE;
       const el = document.getElementById(THEME_BG_STYLE_ID);
       const was = el ? el.disabled : false;
       if (el) el.disabled = true;
@@ -16179,7 +16437,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         clearRightbarContrast(panel);
         // 衬底生效：面板文案交给衬底即可；但按钮墨色必须按衬底极性补一道，
         // 否则 refreshHeaderColors 采裸壁纸给的白墨会残留在衬底上→按钮隐形（2026-12-12）。
-        const backingDark = !!(typeof document !== 'undefined' && document.body && document.body.hasAttribute('data-ds-dark-theme'));
+        const backingDark = isDarkWallPolarity() || !!(typeof document !== 'undefined' && document.body && document.body.hasAttribute('data-ds-dark-theme'));
         stampRightbarHeaderInk(panel, backingDark);
         return;
       }
@@ -16196,6 +16454,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           }
           panel.style.setProperty('--dsw-alias-label-primary-inverted', labels.inverted);
           stampRightbarHeaderInk(panel, darkWall);
+          syncWallPolarity();
           return;
         }
         clearRightbarContrast(panel);
@@ -16222,6 +16481,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         }
         panel.style.setProperty('--dsw-alias-label-primary-inverted', labels.inverted);
         stampRightbarHeaderInk(panel, darkWall);
+        syncWallPolarity();
       });
     }
     function scheduleRightbarContrast() {
@@ -16490,11 +16750,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       }
       if (!nav) return;
       var r = nav.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1 || !isBackgroundVisible()) { nav.removeAttribute('data-cx-turnrail'); return; }
+      if (!isBackgroundVisible()) { cxClearInk(nav, 'data-cx-turnrail'); return; }
+      if (r.width < 1 || r.height < 1) return;
       var ink = null;
       try { ink = sampleWallBehindEl(nav); } catch (e) { ink = null; }
       if (!ink) { try { ink = backdropInkBehindEl(nav); } catch (e) { ink = null; } }
-      if (ink) nav.setAttribute('data-cx-turnrail', ink); else nav.removeAttribute('data-cx-turnrail');
+      cxApplyInk(nav, 'data-cx-turnrail', ink); // 采样失败保留上次极性（粘滞迟滞）
     }
 
     /** 整幅壁纸的「全局墨色极性」：与 refreshHeaderColors 的 forceWhite/判据同款，
@@ -16650,7 +16911,34 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
      * - 输入卡：[data-composer-card] 仍走原「浅底反色兜底」(data-cx-onlight)。
      */
     let composerDockRAF = 0;
+    let composerDockTimer = 0;
     let composerDockTrackingBound = false;
+    // 主题/壁纸相关偏好 key（与 applyThemeBackgroundNow 的关注清单一致）：任一变化触发对比度重算。
+    const THEME_GUARD_PREFS = new Set([
+      PREF_KEYS.themeEnabled, PREF_KEYS.themeEffect, PREF_KEYS.themeBgEnabled, PREF_KEYS.themePresetsEnabled,
+      PREF_KEYS.themeBgPreset, PREF_KEYS.themeBgImage, PREF_KEYS.themeBgOpacity, PREF_KEYS.themeBgBlur,
+      PREF_KEYS.themeBgLiveId, PREF_KEYS.themeBgLiveMeta, PREF_KEYS.themeBgImageVeil, PREF_KEYS.themeBgVideoVeil,
+      PREF_KEYS.rightbarBacking, PREF_KEYS.themeDotSpacing, PREF_KEYS.themeDotOpacity, PREF_KEYS.composerMask,
+      PREF_KEYS.glassSurfaces, PREF_KEYS.avatarBubbleAlpha, PREF_KEYS.avatarBubbleBlur, PREF_KEYS.sidebarEdgeGuard,
+    ].filter(Boolean));
+    // 墨色粘滞迟滞：与上次一致不写 DOM；采样失败(null)保留上次极性；连续 2 次不同才翻转；
+    // 只有背景真正关闭才由调用方 cxClearInk 摘标记回落宿主默认。
+    // immediate=true 用于静态查表（distro/点阵/videoInk），跳过迟滞立即翻转。
+    const cxInkSticky = new WeakMap();
+    function cxApplyInk(el, attr, ink, immediate) {
+      if (!el) return;
+      if (immediate) { cxInkSticky.delete(el); if (ink) el.setAttribute(attr, ink); else el.removeAttribute(attr); return; }
+      if ((ink || null) === (el.getAttribute(attr) || null)) { cxInkSticky.delete(el); return; }
+      const st = cxInkSticky.get(el);
+      if (st && st.attr === attr && st.cand === (ink || null)) {
+        st.strikes += 1;
+        if (st.strikes >= 2) { cxInkSticky.delete(el); if (ink) el.setAttribute(attr, ink); else el.removeAttribute(attr); }
+      } else {
+        cxInkSticky.set(el, { attr, cand: ink || null, strikes: 1 });
+      }
+    }
+    function cxClearInk(el, attr) { if (!el) return; cxInkSticky.delete(el); el.removeAttribute(attr); }
+    let onDialogInkThemeChange = null;
     function updateComposerContrast() {
       if (typeof document === 'undefined') return;
       const on = isBackgroundVisible();
@@ -16665,7 +16953,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           const r = dock.getBoundingClientRect();
           if (!url) {
             const vink = programmaticBgInk() || videoInk();
-            if (vink) { dock.setAttribute('data-cx-fg', vink); dock.removeAttribute('data-cx-onlight'); applied = true; }
+            if (vink) { cxApplyInk(dock, 'data-cx-fg', vink, true); cxClearInk(dock, 'data-cx-onlight'); applied = true; }
           }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
             const lr = layer.getBoundingClientRect();
@@ -16688,14 +16976,15 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                 const bgL = relLuminance(comp.r, comp.g, comp.b);
                 const cWhite = (TB_LIGHT_L + 0.05) / (bgL + 0.05);
                 const cDark = (bgL + 0.05) / (TB_DARK_L + 0.05);
-                dock.setAttribute('data-cx-fg', cDark > cWhite ? 'dark' : 'light');
-                dock.removeAttribute('data-cx-onlight');
+                cxApplyInk(dock, 'data-cx-fg', cDark > cWhite ? 'dark' : 'light');
+                cxClearInk(dock, 'data-cx-onlight');
                 applied = true;
               }
             }
           }
         }
-        if (!applied) { dock.removeAttribute('data-cx-fg'); dock.removeAttribute('data-cx-onlight'); }
+        if (!on) { cxClearInk(dock, 'data-cx-fg'); cxClearInk(dock, 'data-cx-onlight'); }
+        // 背景开着但采样失败：保留上次极性不摘标记（粘滞迟滞，防打字/滚动闪烁）。
       }
       // ---- 输入卡占位文案：自适应墨色（同款，采输入卡玻璃自身 alpha 合成底色）----
       const cardEl = document.querySelector('[data-composer-card]');
@@ -16710,7 +16999,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           const r = sampleEl.getBoundingClientRect();
           if (!url) {
             const vink = programmaticBgInk() || videoInk();
-            if (vink) { cardEl.setAttribute('data-cx-ph', vink); cardEl.setAttribute('data-cx-text', vink); phApplied = true; }
+            if (vink) { cxApplyInk(cardEl, 'data-cx-ph', vink, true); cxApplyInk(cardEl, 'data-cx-text', vink, true); phApplied = true; }
           }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
             const lr = layer.getBoundingClientRect();
@@ -16732,20 +17021,21 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                 const cWhite = (TB_LIGHT_L + 0.05) / (bgL + 0.05);
                 const cDark = (bgL + 0.05) / (TB_DARK_L + 0.05);
                 const ink = cDark > cWhite ? 'dark' : 'light';
-                cardEl.setAttribute('data-cx-ph', ink);
+                cxApplyInk(cardEl, 'data-cx-ph', ink);
                 // 正文字（实际输入区）与占位符共用同一判定，补上原来只守卫占位符的缺口
-                cardEl.setAttribute('data-cx-text', ink);
+                cxApplyInk(cardEl, 'data-cx-text', ink);
                 phApplied = true;
               }
             }
           }
         }
-        if (!phApplied) { cardEl.removeAttribute('data-cx-ph'); cardEl.removeAttribute('data-cx-text'); }
+        if (!on) { cxClearInk(cardEl, 'data-cx-ph'); cxClearInk(cardEl, 'data-cx-text'); }
+        // 背景开着但采样失败：保留上次极性不摘标记。
       }
       // ---- 输入卡：原浅底反色兜底 ----
       const cards = [document.querySelector('[data-composer-card]')].filter(Boolean);
       for (const el of cards) {
-        if (!on) { el.removeAttribute('data-cx-onlight'); continue; }
+        if (!on) { cxClearInk(el, 'data-cx-onlight'); continue; }
         const r = el.getBoundingClientRect();
         if (r.width < 10 || r.height < 4) continue;
         const ys = r.top + r.height * 0.5;
@@ -16765,8 +17055,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
             break;
           }
         }
-        const lum = wSum ? lumSum / wSum : 0;
-        if (lum > 0.6) el.setAttribute('data-cx-onlight', ''); else el.removeAttribute('data-cx-onlight');
+        if (!wSum) continue; // 采样失败（下方无实底）：保留上次极性
+        cxApplyInk(el, 'data-cx-onlight', lumSum / wSum > 0.6 ? '1' : null);
       }
       // 新会话 hero（标题/工作区/创造模式）文案守卫：跟输入框同一轮调度刷新（scroll/resize + 800ms 轮询）。
       try { refreshHeroContrast(); } catch (e) { /* ignore */ }
@@ -16787,13 +17077,23 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       if (typeof window === 'undefined') return;
       if (!composerDockTrackingBound) {
         composerDockTrackingBound = true;
-        const schedule = () => {
-          if (composerDockRAF) return;
-          composerDockRAF = requestAnimationFrame(() => { composerDockRAF = 0; try { updateComposerContrast(); } catch (e) { /* ignore */ } });
+        let lastRun = 0;
+        const runNow = () => { lastRun = Date.now(); try { updateComposerContrast(); } catch (e) { /* ignore */ } };
+        const schedule = (throttleMs) => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return; // 隐藏页不采样
+          if (composerDockRAF || composerDockTimer) return;
+          const due = throttleMs ? lastRun + throttleMs - Date.now() : 0;
+          if (due > 0) { composerDockTimer = setTimeout(() => { composerDockTimer = 0; schedule(throttleMs); }, due); return; }
+          composerDockRAF = requestAnimationFrame(() => { composerDockRAF = 0; runNow(); });
         };
-        window.addEventListener('scroll', schedule, true);
-        window.addEventListener('resize', schedule);
-        window.setInterval(schedule, 800);
+        window.addEventListener('scroll', () => schedule(200), true); // 滚动 200ms 节流（原先每帧一次）
+        window.addEventListener('resize', () => schedule(0));
+        try { prefListeners.add((key) => { if (!key || THEME_GUARD_PREFS.has(key)) schedule(0); }); } catch (e) { /* ignore */ }
+        try {
+          if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(0); });
+          }
+        } catch (e) { /* ignore */ }
       }
       try { updateComposerContrast(); } catch (e) { /* ignore */ }
     }
@@ -16825,6 +17125,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         && changedKey !== PREF_KEYS.avatarBubbleBlur
         && changedKey !== PREF_KEYS.sidebarEdgeGuard) return;
       const on = isBackgroundVisible();
+      syncWallPolarity();
       let layer = document.getElementById(THEME_BG_LAYER_ID);
       let styleEl = document.getElementById(THEME_BG_STYLE_ID);
       if (!on) {
@@ -17301,10 +17602,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       try { applyPluginPanelContrast(); } catch (e) { /* ignore */ }
       try { ensureRightbarContrastObserver(); } catch (e) { /* ignore */ }
       try { ensureComposerDockTracking(); } catch (e) { /* ignore */ }
+      try { if (typeof onDialogInkThemeChange === 'function') onDialogInkThemeChange(); } catch (e) { /* ignore */ }
       try { ensureAnalysisPanelObserver(); } catch (e) { /* ignore */ }
       try { scheduleAnalysisPanels(); } catch (e) { /* ignore */ }
     }
     function removeThemeBackground() {
+      try { if (typeof onDialogInkThemeChange === 'function') onDialogInkThemeChange(); } catch (e) { /* ignore */ }
       document.getElementById(THEME_BG_LAYER_ID)?.remove();
       document.getElementById(THEME_BG_STYLE_ID)?.remove();
       document.getElementById(THEME_BG_VEIL_ID)?.remove();
@@ -17414,14 +17717,17 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // 但保底更实一点（+20，60~95%），确保白字在浅背景上仍清晰可读。
       const themeBubbleOn = readBoolPref(PREF_KEYS.themeBubbleBg, true);
       const uaPct = Math.max(60, Math.min(95, Math.round(alpha * 100) + 20));
-      // 左右气泡的玻璃质感各自独立开关（默认都开）；关闭后回落到实色气泡。
-      const glassLeft = readBoolPref(PREF_KEYS.avatarGlassLeft, true);
+      // 左侧气泡材质三选一（glass / solidShadow / solidFlat），互斥；老配置 avatarGlassLeft=false 映射到 solidFlat。
+      // 右侧气泡玻璃独立开关，默认关。
+      const bubbleStyle = readLeftBubbleStyle();
+      const glassLeft = bubbleStyle === 'glass';
+      const solidShadow = bubbleStyle === 'solidShadow';
       const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, false);
       // 助手气泡按开关在「玻璃」与「实色（宿主默认气泡色）」之间切换。
       const mdBg = glassLeft ? ('rgba(255,255,255,' + alpha + ')') : 'var(--dsw-specific-bubble,#f0f0f5)';
       const mdFx = glassLeft ? ('-webkit-backdrop-filter:blur(' + blur + 'px) saturate(160%);backdrop-filter:blur(' + blur + 'px) saturate(160%);') : '';
-      const mdBorder = glassLeft ? 'border:1px solid rgba(255,255,255,.6);' : 'border:1px solid transparent;';
-      const mdShadow = glassLeft ? 'box-shadow:0 6px 20px rgba(31,35,48,.10),inset 0 1px 0 rgba(255,255,255,.55);' : '';
+      const mdBorder = glassLeft || solidShadow ? 'border:1px solid rgba(255,255,255,.6);' : 'border:1px solid transparent;';
+      const mdShadow = glassLeft || solidShadow ? 'box-shadow:0 6px 20px rgba(31,35,48,.10),inset 0 1px 0 rgba(255,255,255,.55);' : '';
       const mdTail = glassLeft ? ('rgba(255,255,255,' + tailA + ')') : 'var(--dsw-specific-bubble,#f0f0f5)';
       // ⚠️ 玻璃效果必须跟随全局设置（用户 2026-11-22 明确）：提问卡/回显卡的背景就用全局气泡玻璃 mdBg，
       //    不在这里单独抬高不透明度；可读性只靠**文字色**处理（见下方规则）。
@@ -17677,7 +17983,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       } catch { /* noop */ }
     }
     function applyWechatAvatarsNow(changedKey) {
-      if (changedKey && changedKey !== PREF_KEYS.avatarWechat && changedKey !== PREF_KEYS.avatarMe && changedKey !== PREF_KEYS.avatarPeer && changedKey !== PREF_KEYS.avatarMaxWidth && changedKey !== PREF_KEYS.avatarBubbleAlpha && changedKey !== PREF_KEYS.avatarBubbleBlur && changedKey !== PREF_KEYS.avatarGlassLeft && changedKey !== PREF_KEYS.avatarGlassRight && changedKey !== PREF_KEYS.themeBubbleBg && changedKey !== PREF_KEYS.themeColor && changedKey !== PREF_KEYS.themeEnabled) return;
+      if (changedKey && changedKey !== PREF_KEYS.avatarWechat && changedKey !== PREF_KEYS.avatarMe && changedKey !== PREF_KEYS.avatarPeer && changedKey !== PREF_KEYS.avatarMaxWidth && changedKey !== PREF_KEYS.avatarBubbleAlpha && changedKey !== PREF_KEYS.avatarBubbleBlur && changedKey !== PREF_KEYS.avatarGlassLeft && changedKey !== PREF_KEYS.avatarBubbleStyle && changedKey !== PREF_KEYS.avatarGlassRight && changedKey !== PREF_KEYS.themeBubbleBg && changedKey !== PREF_KEYS.themeColor && changedKey !== PREF_KEYS.themeEnabled) return;
       const on = readBoolPref(PREF_KEYS.avatarWechat, true);
       if (!on) { stopWechatObserver(); applyWechatAvatarStyle(null); clearWechatTargets(); return; }
       const mePref = readPref(PREF_KEYS.avatarMe, '');
@@ -17853,7 +18159,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
 
     /** 效果预览卡：卡内画真实材质小样（毛玻璃=真 backdrop-filter 糊彩晕、噪点=真贴图），
      *  选中 accent 描边。预览内容由 children 提供（fx/texture/背景预设共用框架）。 */
-    function EffectCard({ active, label, onPick, children }) {
+    function EffectCard({ active, label, sub, onPick, children }) {
       return h('button', {
         type: 'button', className: `${NS}-theme-card ${NS}-fx-card`,
         'data-active': active ? '1' : '0',
@@ -17862,6 +18168,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       },
         h('span', { className: `${NS}-fx-pv`, 'aria-hidden': 'true' }, children),
         h('span', { className: `${NS}-theme-card-label` }, label),
+        sub ? h('span', { className: `${NS}-theme-card-sub` }, sub) : null,
       );
     }
 
@@ -18417,12 +18724,41 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       );
     }
 
-    /** 玻璃气泡：左右各自独立的开/关 + 透明度 / 模糊 两个滑杆（默认即当前效果 52% / 18px）。 */
+    const MATERIAL_STYLE_OPTIONS = [
+      { id: 'glass', labelKey: 'materialStyle.glass', gpuKey: 'materialStyle.glass.gpu' },
+      { id: 'solidShadow', labelKey: 'materialStyle.solidShadow', gpuKey: 'materialStyle.solidShadow.gpu' },
+      { id: 'solidFlat', labelKey: 'materialStyle.solidFlat', gpuKey: 'materialStyle.solidFlat.gpu' },
+    ];
+    /** 材质三选一卡片行：glass / solidShadow / solidFlat 互斥，预览卡同步呈现观感。 */
+    function GlassStyleCards({ keyPrefix, titleKey, descKey, prefKey, fallback }) {
+      const cur = usePref(prefKey, fallback);
+      return h('div', { className: `${NS}-set-row`, style: { flexDirection: 'column', alignItems: 'stretch', gap: '6px' } },
+        h('div', { style: { minWidth: '0' } },
+          h('div', { className: `${NS}-set-row-title` }, t(titleKey)),
+          descKey ? h('div', { className: `${NS}-set-row-desc` }, t(descKey)) : null,
+        ),
+        h('div', { className: `${NS}-theme-cards ${NS}-fx-cards ${NS}-fx-cards-3` },
+          MATERIAL_STYLE_OPTIONS.map((o) =>
+            h(EffectCard, {
+              key: `${keyPrefix}-${o.id}`, active: cur === o.id, label: t(o.labelKey),
+              sub: t(o.gpuKey),
+              onPick: () => writePref(prefKey, o.id),
+            },
+              h('span', { className: `${NS}-fx-pv-canvas` },
+                h('span', { className: `${NS}-bs-sample ${NS}-bs-${o.id}` })),
+            )),
+        ),
+      );
+    }
+
+    /** 玻璃气泡：左侧气泡材质三选一 + 右侧玻璃独立开/关 + 透明度 / 模糊 两个滑杆。 */
     function GlassRows() {
       const alpha = usePref(PREF_KEYS.avatarBubbleAlpha, 52);
       const blur = usePref(PREF_KEYS.avatarBubbleBlur, 18);
-      const glassL = usePref(PREF_KEYS.avatarGlassLeft, true);
-      const glassR = usePref(PREF_KEYS.avatarGlassRight, false);
+      // 必须订阅三选一 pref，否则切到玻璃档时父组件不重渲染、滑杆仍被上次的 glassL 隐藏
+      const bubbleStyle = usePref(PREF_KEYS.avatarBubbleStyle, readLeftBubbleStyle());
+      const glassL = bubbleStyle === 'glass';
+      const glassR = readBoolPref(PREF_KEYS.avatarGlassRight, false);
       return h('div', { className: `${NS}-glass-group` },
         h('div', { className: `${NS}-set-row`, style: { flexDirection: 'column', alignItems: 'stretch', gap: '2px' } },
           h('div', { style: { minWidth: '0' } },
@@ -18430,13 +18766,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
             h('div', { className: `${NS}-set-row-desc` }, t('avatar.glass.desc')),
           ),
         ),
-        h(ToggleRow, {
-          key: 'avatar-glass-left',
-          titleKey: 'avatar.glass.left.title',
-          descKey: 'avatar.glass.left.desc',
-          prefKey: PREF_KEYS.avatarGlassLeft,
-          fallback: true,
-          descClamp: true,
+        h(GlassStyleCards, {
+          keyPrefix: 'avatar-bubble-style',
+          titleKey: 'avatar.bubbleStyle.title',
+          descKey: 'avatar.bubbleStyle.desc',
+          prefKey: PREF_KEYS.avatarBubbleStyle,
+          fallback: readLeftBubbleStyle(),
         }),
         h(ToggleRow, {
           key: 'avatar-glass-right',
@@ -18454,13 +18789,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           fallback: true,
           descClamp: true,
         }),
-        h(MaterialSelectRow, {
+        (glassL || glassR) ? h(MaterialSelectRow, {
           key: 'bubble-material',
           titleKey: 'bubble.material.title',
           descKey: 'bubble.material.desc',
           prefKey: PREF_KEYS.themeBubbleMaterial,
           resolve: resolveBubbleMaterial,
-        }),
+        }) : null,
         (glassL || glassR) ? h('div', { style: { padding: '2px 0 4px' } },
           h('div', { className: `${NS}-bg-slider-row` },
             h('span', { className: `${NS}-bg-slider-label`, style: { width: '84px' } }, t('avatar.glass.alpha')),
@@ -18571,7 +18906,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           descClamp: true,
         }),
         enabled ? h(GlassRows, { key: 'avatar-glass' }) : null,
-        h('div', { className: `${NS}-set-row-desc`, style: { marginTop: '10px' } }, t('avatar.note')),
       );
     }
 
@@ -19165,11 +19499,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       }, [face]);
       useEffect(() => {
         galleryRefresh();
-        // 设置弹框每次打开都重拉：用户在插件管理处装/停了包，回到这里能看到最新状态。
-        const tick = () => { const v = window.__dshCockpitSettingsOpenTick; if (v !== lastOpenTick) { lastOpenTick = v; galleryRefresh(); } };
-        let lastOpenTick = window.__dshCockpitSettingsOpenTick;
-        const timer = setInterval(tick, 800);
-        return () => clearInterval(timer);
+        // 打开即拉一次；外部入口（插件管理处装/停包后）可直调 window.__dshCockpitGalleryRefresh()。
+        // 不再挂 800ms 常驻轮询（原 __dshCockpitSettingsOpenTick 全仓无人写入，属死轮询）。
+        window.__dshCockpitGalleryRefresh = galleryRefresh;
+        return () => { try { delete window.__dshCockpitGalleryRefresh; } catch (e) { /* ignore */ } };
       }, [galleryRefresh]);
       const galleryToggle = useCallback((pkg, next) => {
         let p;
@@ -19725,6 +20058,13 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
                   titleKey: 'composer.material.title',
                   descKey: 'composer.material.desc',
                   prefKey: PREF_KEYS.themeComposerMaterial,
+                }),
+                h(GlassStyleCards, {
+                  keyPrefix: 'composer-glass-style',
+                  titleKey: 'composer.glassStyle.title',
+                  descKey: 'composer.glassStyle.desc',
+                  prefKey: PREF_KEYS.composerGlassStyle,
+                  fallback: 'glass',
                 }),
                 // 材质独立：默认关 → 输入卡默认跟随全局质感；打开才只显示上面选的材质
                 h(ToggleRow, {
@@ -21555,6 +21895,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       //      不依赖 WebSocket 重连事件（宿主未必提供），用轻量本地 RPC 轮询兜底，3s 一次足够在手感上无感。
       let lastBootId = null;
       const checkBoot = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return; // 后台页不探测，回前台由 onForeground 补查
         if (!readBoolPref(PREF_KEYS.draftRepair, true)) return;
         if (!face || typeof face.bootInfo !== 'function') return;
         Promise.resolve()
@@ -21720,6 +22061,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         prefListeners.add(applyThemeComposerBorderNow);
         prefListeners.add(applyBubbleMaterialNow);
         prefListeners.add(applyComposerMaterialNow);
+        prefListeners.add(applyMaterialOverrideNow);
         prefListeners.add(applyRailGlassBackingNow);
         prefListeners.add(applyThemeComposerChipNow);
         // 动态壁纸元数据列表由宿主同步过来时，先刷新内存再重绘（跨客户端换壁纸即时生效）
@@ -21751,6 +22093,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           applyThemeTextureNow(); // 质感层（柔光/噪点/纸质）同上
           applyThemeComposerBorderNow(); // 输入框边框样式（默认/虚线框）
           applyThemeComposerChipNow(); // 输入框底部按钮材质（玻璃芯片/跟随背景/保持原样）
+          applyMaterialOverrideNow();
           migrateThemeBgVisibility(); // 「可见度」语义升级：旧值<60 抬到 80（一次性）
           applyThemeBackgroundNow(); // 全图背景层同上（依赖 fx 状态决定玻璃归属）
           applyThemeBubbleNow(); // 我的消息气泡主题底色（独立开关）
@@ -22976,6 +23319,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           hostEl = document.createElement('div');
           hostEl.className = `${NS}-tabbar-host`;
           hostEl.setAttribute('data-dsh-cockpit', 'tabbar');
+          // 复用宿主 macOS 窗口拖拽契约：空白区可拖窗口，内部标签/按钮由宿主 no-drag 规则自动排除
+          hostEl.setAttribute('data-window-drag', 'tabbar');
         }
         const center = document.querySelector('[class*="centerCol"]');
         const frame = center ? center.parentElement : null;
@@ -23135,6 +23480,108 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
 }
 `;
 
+    /**
+     * 流式感知玻璃降级（A 档，GPU 归因实测后加）：
+     * 实测同窗口活跃轮次 glass ON GPU 43~50% vs glass OFF 0.0~0.1%，静止时两者都回落到 ~0~2%。
+     * 因此只在「任一会话运行中」关闭大面积 backdrop-filter，并用宿主不透明底色补偿，
+     * 运行结束 1.2s 后恢复玻璃（防流式分片间隙反复切换）。停用/卸载时完整还原。
+     */
+    function installPerfGlassGuard(ctx, sources) {
+      const STYLE_ID = `${NS}-perf-glass`;
+      const DELAY = 1200;
+      let timer = null;
+      let active = false;
+      let styleEl = null;
+      const PERF_ROOT = 'html:root[data-ck-perf="on"]';
+      const selList = (list) => list.map((s) => `${PERF_ROOT} ${s}`).join(',');
+
+      const buildCss = () => {
+        const opaque = readBaseOpaque();
+        const surfaces = [
+          '[class*="sidebarCol"]',
+          '[data-slot="sidebar"]>div:first-child',
+          '[data-slot="conversation.session.header"]',
+          '[data-slot="rightbar"]',
+          '[data-composer-card]',
+          '[role="dialog"]', '[data-radix-popper-content-wrapper] > *',
+          `.${NS}-tabbar`, `.${NS}-tabbar-host`,
+          `.${NS}-md-bubble`, '[data-message-bubble]',
+          ...THEME_PLUGIN_GLASS_LIST,
+        ];
+        // 通用兜底：清掉所有 backdrop-filter（含 ::before/::after），与归因实验 EXP-GLASS-OFF 同源。
+        // 主题容器 ::before 特异性达 (0,3,3)，再单列一组高特异性选择器压过；
+        // 本 style 每次激活都 append 到 head 末尾，同级 !important 也稳定胜出。
+        const noBlur = `${selList(['*', '*::before', '*::after'])}${selList([
+          '[data-slot="sidebar"]>div:first-child::before',
+          '[data-composer-card]::before',
+          '.skp-popover::before', 'section.skp-panel::before', '.skp-modal::before',
+        ])}{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`;
+        return `/* 流式活跃期：大 blur 置 none + 不透明底色补偿；静止 1.2s 后恢复玻璃 */`
+          + noBlur
+          + `${selList(surfaces)}{background-color:${opaque}!important;}`
+          + `${selList(['.skp-popover::before','section.skp-panel::before','.skp-modal::before'])}{background:var(--dsw-specific-menu,${opaque})!important;}`;
+      };
+
+      const setActive = (on) => {
+        if (on === active) return;
+        active = on;
+        if (on) {
+          if (!styleEl) {
+            styleEl = document.createElement('style');
+            styleEl.id = STYLE_ID;
+            document.head.append(styleEl);
+          }
+          styleEl.textContent = buildCss();
+          document.head.append(styleEl);
+          document.documentElement.setAttribute('data-ck-perf', 'on');
+        } else {
+          document.documentElement.removeAttribute('data-ck-perf');
+          if (styleEl) { styleEl.remove(); styleEl = null; }
+        }
+      };
+
+      const check = () => {
+        let running = false;
+        try {
+          const statusMap = readUiSessionStatuses(ctx);
+          if (statusMap && typeof statusMap.values === 'function') {
+            for (const st of statusMap.values()) if (st && st.running === true) { running = true; break; }
+          }
+          if (!running && sources && sources.sessions && typeof sources.sessions.getSnapshot === 'function') {
+            const snap = sources.sessions.getSnapshot();
+            if (snap && snap.byId) {
+              for (const row of Object.values(snap.byId)) if (row && row.running === true) { running = true; break; }
+            }
+          }
+        } catch (e) { /* ignore */ }
+        if (running) {
+          if (timer) { clearTimeout(timer); timer = null; }
+          setActive(true);
+        } else if (active && !timer) {
+          timer = setTimeout(() => { timer = null; setActive(false); }, DELAY);
+        }
+      };
+
+      const unsubs = [];
+      try {
+        const uis = readUiSessionService(ctx);
+        if (uis && uis.sessionStatus && typeof uis.sessionStatus.subscribe === 'function') {
+          unsubs.push(uis.sessionStatus.subscribe(check));
+        }
+      } catch (e) { /* ignore */ }
+      try {
+        if (sources && sources.sessions && typeof sources.sessions.subscribe === 'function') {
+          unsubs.push(sources.sessions.subscribe(check));
+        }
+      } catch (e) { /* ignore */ }
+      check();
+      return () => {
+        if (timer) clearTimeout(timer);
+        setActive(false);
+        for (const u of unsubs) { try { if (typeof u === 'function') u(); } catch (e) { /* ignore */ } }
+      };
+    }
+
     function installDialogInkGuard(ctx) {
       if (typeof window === 'undefined' || typeof document === 'undefined') return;
       if (window.__ckDialogInkInstalled) return;
@@ -23230,6 +23677,14 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
         for (let i = 0; i < panels.length; i++) {
           const panel = panels[i];
           if (panel.offsetWidth < 480 || panel.offsetHeight < 360) continue;
+          if (!panelMoBound.has(panel)) {
+            panelMoBound.add(panel);
+            try {
+              const pmo = new MutationObserver(schedule);
+              pmo.observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+              panelMos.push(pmo);
+            } catch (e) { /* ignore */ }
+          }
           const bg = parseColor(getComputedStyle(panel).backgroundColor);
           if (!bg) continue;
           let er, eg, eb;
@@ -23296,15 +23751,42 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
         }
       }
       let deb = 0;
-      const schedule = () => { if (deb) return; deb = setTimeout(() => { deb = 0; refresh(); }, 120); };
+      const schedule = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (deb) return;
+        deb = setTimeout(() => { deb = 0; refresh(); }, 120);
+      };
+      // 事件化触发源（替代 260ms 常驻轮询）：
+      // ① body childList 里出现/消失 [role=dialog]（流式渲染等无关变化零成本跳过）
+      // ② 已开面板内部渲染/开关翻动（逐面板 subtree MO，防抖收敛）
+      // ③ resize / 回到前台 ④ 主题壁纸变化（onDialogInkThemeChange，由 applyThemeBackgroundNow/removeThemeBackground 触发）
+      const dialogHit = (n) => n && n.nodeType === 1
+        && (n.getAttribute?.('role') === 'dialog' || (typeof n.querySelector === 'function' && n.querySelector('[role="dialog"]')));
+      const bodyMo = typeof MutationObserver === 'function' ? new MutationObserver((muts) => {
+        for (const m of muts) {
+          if (m.type !== 'childList') continue;
+          let hit = false;
+          for (const n of m.addedNodes) { if (dialogHit(n)) { hit = true; break; } }
+          if (!hit) for (const n of m.removedNodes) { if (dialogHit(n)) { hit = true; break; } }
+          if (hit) { schedule(); return; }
+        }
+      }) : null;
+      const panelMos = [];
+      const panelMoBound = new WeakSet();
+      try { if (bodyMo) bodyMo.observe(document.body, { childList: true, subtree: true }); } catch (e) { /* ignore */ }
+      const onVis = () => { if (typeof document === 'undefined' || document.visibilityState === 'visible') schedule(); };
+      try { document.addEventListener('visibilitychange', onVis); } catch (e) { /* ignore */ }
+      onDialogInkThemeChange = schedule;
       refresh();
       [300, 900, 1800, 3000].forEach((d) => setTimeout(refresh, d));
       try { window.addEventListener('resize', schedule, { passive: true }); } catch (e) { /* ignore */ }
-      const iv = setInterval(refresh, 260);
       if (ctx && typeof ctx.effect === 'function') {
         ctx.effect(() => () => {
-          clearInterval(iv);
+          try { if (bodyMo) bodyMo.disconnect(); } catch (e) { /* ignore */ }
+          for (const pmo of panelMos) { try { pmo.disconnect(); } catch (e) { /* ignore */ } }
           window.removeEventListener('resize', schedule);
+          try { document.removeEventListener('visibilitychange', onVis); } catch (e) { /* ignore */ }
+          if (onDialogInkThemeChange === schedule) onDialogInkThemeChange = null;
           if (deb) { clearTimeout(deb); deb = 0; }
         }, 'dsh-cockpit: dialog ink guard');
       }
@@ -23367,6 +23849,12 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
           installSessionTabBar(ctx, sources);
         } catch (e) {
           console.warn(LOG, 'tabbar: setup failed:', e?.message ?? e);
+        }
+        // 流式感知玻璃降级：仅会话运行期关闭大面积 backdrop-filter 并补不透明底色，静止 1.2s 后恢复。
+        try {
+          installPerfGlassGuard(ctx, sources);
+        } catch (e) {
+          console.warn(LOG, 'perf glass guard: setup failed:', e?.message ?? e);
         }
         // header 对比度守卫常驻钩子（与标签条解耦）：修「tabBar 关闭时右上角/右栏图标不翻白」。
         // 只要有静态壁纸就生效，不依赖会话标签条是否开启。
