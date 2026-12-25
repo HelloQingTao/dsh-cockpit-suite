@@ -15506,6 +15506,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         '--dsw-alias-bg-layer-3:#30323c!important;',
         '--dsw-alias-bg-elevated:#2a2c34!important;',
         '--dsw-alias-bg-module-platform:#202127!important;',
+        // 外观选择卡（AppearanceRow .themeCube）选中态底色走 appearance-selected-fill（浅色下 = button-ghost-active-fill = #ebeef2），
+        // 不压深会与上面翻浅的 label-primary 撞成「白字压白底」（设置里「跟随系统」看着像一块白板）
+        '--dsw-alias-appearance-selected-fill:rgba(255,255,255,.14)!important;',
+        '--dsw-alias-appearance-selected-border:rgba(255,255,255,.24)!important;',
         '--dsw-alias-button-floating-fill:rgba(34,36,44,.96)!important;',
         '--dsw-alias-button-floating-hover:rgba(255,255,255,.14)!important;',
         '--dsw-alias-button-elevated-fill:#2a2c34!important;',
