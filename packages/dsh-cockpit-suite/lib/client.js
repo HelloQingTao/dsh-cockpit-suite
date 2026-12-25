@@ -2278,7 +2278,8 @@ window.__ModuleLoader__.load({
         + darkGroups(B, leftSels) + darkGroups(S, cardSels)
         + `${C} [data-composer-card]::before{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`
         // 只把底色设成不透明，不清 background-image —— themeTexture（拉丝/噪点等）与玻璃正交，必须保留
-        + `${C} [data-composer-card]{background-color:${readBaseOpaque()}!important;}`
+        // 底色走 --cx-opaque-surface 活变量（readBaseOpaque() 仅作兜底），壁纸极性翻转不需重建本样式
+        + `${C} [data-composer-card]{background-color:var(--cx-opaque-surface,${readBaseOpaque()})!important;}`
         // 深影只在非 hover 时施加，hover 交给 themeGlow 的光晕，避免 !important 把发光压掉
         + `${C}[data-ck-composer="solidShadow"] [data-composer-card]:not(:hover){${shadow}}`;
       setStyleById(MATERIAL_OVERRIDE_STYLE_ID, css);
@@ -15465,7 +15466,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     const WALL_DARK_STYLE_ID = `${NS}-wall-dark`;
     function isDarkWallPolarity() {
       try {
-        if (programmaticBgInk() === 'light') return true;
+        // 双向查表：ink==='light'(深壁纸)→暗底；ink==='dark'(浅壁纸)→直接判非暗底。
+        // 只查正向会让浅色程序化壁纸被残留的 [data-cx-*="dark"] 标记误判成暗底（雾白全黑翻车）。
+        const ink = programmaticBgInk();
+        if (ink === 'light') return true;
+        if (ink === 'dark') return false;
         return !!(document.querySelector('[data-cx-rb="dark"]') || document.querySelector('[data-cx-side="dark"]'));
       } catch { return false; }
     }
@@ -15475,7 +15480,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       const on = !!isBackgroundVisible() && isDarkWallPolarity();
       if (on) root.setAttribute('data-ck-wall', 'dark');
       else root.removeAttribute('data-ck-wall');
-      const css = on ? [
+      // --cx-opaque-surface：不透明实底活变量（替代把 readBaseOpaque() 烘焙进 CSS 字面量的旧做法）。
+      // 基础值随宿主深浅主题走官方 bg-base（浅 #fff / 深 #151517）；双挂 html/body 兼容 body 外 portal。
+      const baseCss = 'html:root{--cx-opaque-surface:#ffffff;}body{--cx-opaque-surface:#ffffff;}'
+        + 'html:root[data-ds-dark-theme],body[data-ds-dark-theme]{--cx-opaque-surface:#151517;}'
+        + 'html:root:has(body[data-ds-dark-theme]){--cx-opaque-surface:#151517;}';
+      const css = baseCss + (on ? [
         // 令牌同时挂 html 根与 body：宿主浮层 portal 可能挂在 body 外，读不到 body 上的令牌。
         // 注意：整组令牌必须在同一个 {} 规则体内，提前闭合会让后面的声明变成游离 token 被 CSS 解析器整段丢弃。
         `html:root[data-ck-wall="dark"]:not([data-ds-dark-theme]),html:root[data-ck-wall="dark"] body:not([data-ds-dark-theme]){`,
@@ -15540,7 +15550,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         'html:root[data-ck-wall="dark"] [data-menu-material],html:root[data-ck-wall="dark"] [data-model-menu]{--dsw-menu-surface-fill:rgba(34,36,44,.92)!important;--dsw-specific-menu:rgba(34,36,44,.94)!important;}',
         'html:root[data-ck-wall="dark"] [data-menu-material]{background-color:rgba(34,36,44,.92)!important;background-image:none!important;}',
         'html:root[data-ck-wall="dark"] [data-menu-material] > [aria-hidden="true"]:first-child{background:rgba(34,36,44,.92)!important;}',
-      ].join('') : '';
+        // 暗底实底钉深：不带 :not([data-ds-dark-theme])，深色宿主 + 暗底时同样生效（与旧烘焙值一致）
+        'html:root[data-ck-wall="dark"],html:root[data-ck-wall="dark"] body{--cx-opaque-surface:#202127!important;}',
+      ].join('') : '');
       setStyleById(WALL_DARK_STYLE_ID, css);
       return on;
     }
@@ -16267,7 +16279,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       if (typeof document === 'undefined') return;
       const on = isBackgroundVisible();
       const sb = document.querySelector('[data-slot="sidebar"]');
-      if (!on) { clearSidebarContrast(); return; }
+      if (!on) { clearSidebarContrast(); try { syncWallPolarity(); } catch (e) { /* ignore */ } return; }
       if (!sb) {
         if (!sidebarContrastRAF) {
           sidebarContrastRAF = requestAnimationFrame(() => { sidebarContrastRAF = 0; try { applySidebarContrast(); } catch (e) { /* ignore */ } });
@@ -16306,6 +16318,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         try { mirrorContrastToTabbar(); } catch (e) { /* ignore */ }
         try { document.documentElement.style.setProperty('--cx-an-strong', darkCard ? '#f5f3ef' : '#20242b'); } catch (e) { /* ignore */ }
         try { scheduleAnalysisPanels(); } catch (e) { /* ignore */ }
+        // 自愈链：侧栏极性算完即回写全局暗底开关，清掉残留 [data-cx-*="dark"] 造成的极性卡死
+        try { syncWallPolarity(); } catch (e) { /* ignore */ }
       };
       const bgPref = readPref(PREF_KEYS.themeBgPreset, 'aurora');
       const distroHit = typeof bgPref === 'string' && bgPref.startsWith('distro:')
@@ -16341,7 +16355,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         const myToken = ++sidebarContrastToken;
         sampleImageRegionLuma(image, frac).then((res) => {
           if (myToken !== sidebarContrastToken) return;
-          if (!res || !Number.isFinite(res.region)) { clearSidebarContrast(); return; }
+          if (!res || !Number.isFinite(res.region)) { clearSidebarContrast(); try { syncWallPolarity(); } catch (e) { /* ignore */ } return; }
           let L1 = res.region;
           // 关键：只有「图片提亮/压纱」开关开启时，实际绘制的才是提亮版/纱复合版壁纸。
           // 关闭时 applyImageBackdrop 直接 setLayerBgImage(原图)、paintBgVeil 铺透明纱——即屏幕上就是原图。
@@ -23500,7 +23514,8 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
       const selList = (list) => list.map((s) => `${PERF_ROOT} ${s}`).join(',');
 
       const buildCss = () => {
-        const opaque = readBaseOpaque();
+        // 实底走 --cx-opaque-surface 活变量：流式期间壁纸极性翻转不需重建（烘焙 readBaseOpaque() 会定格旧值）
+        const opaque = 'var(--cx-opaque-surface,#ffffff)';
         const surfaces = [
           '[class*="sidebarCol"]',
           '[data-slot="sidebar"]>div:first-child',
