@@ -2071,12 +2071,20 @@ window.__ModuleLoader__.load({
     let draftDirty = false;
     let currentDark = null; // null = 未初始化；深浅 observer 切换时刷新
     const draftListeners = new Set();
+    // 统一主题状态/通知：把最新 readPref 与预设表注入独立模块，全仓只走这两个出口
+    ThemeState.setReader({
+      PREF_KEYS,
+      readPref: (key, fallback) => readPref(key, fallback),
+      findThemePreset: (id) => THEME_PRESETS.find((p) => p.id === id) || null,
+    });
+    const THEME_EVENTS = ThemeBus.EVENT_KEYS;
     function effectiveDark() {
       if (currentDark === null) currentDark = hostThemeIsDark();
       return currentDark;
     }
     function emitDraft() {
       for (const fn of draftListeners) { try { fn(); } catch (e) { /* ignore */ } }
+      ThemeBus.publish(THEME_EVENTS.DRAFT);
     }
     function draftSubscribe(fn) {
       draftListeners.add(fn);
@@ -2133,6 +2141,7 @@ window.__ModuleLoader__.load({
       }
       emitDraft();
       emitPref();
+      ThemeBus.publish(THEME_EVENTS.APPEARANCE);
     }
 
     function readPref(key, fallback) {
@@ -2382,6 +2391,7 @@ window.__ModuleLoader__.load({
           console.warn(LOG, 'pref listener failed:', e?.message ?? e);
         }
       }
+      ThemeBus.publish(THEME_EVENTS.PREF, { key });
     }
 
     /** 把单个 key 的变更并入待推送批（防抖合并，避免每次点击都写一次磁盘）。 */
@@ -8481,22 +8491,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     // 不碰宿主、不改三方样式；开关在设置页「其他」面板。
     const EMBED_THEME_PATTERNS = [/\/__bili\//]; // 新增嵌入面板：往这里加一条 URL 特征即可
 
-    function hostThemeIsDark() {
-      try {
-        const src = document.documentElement.getAttribute('data-ds-theme-source');
-        if (src === 'dark') return true;
-        if (src === 'light') return false;
-      } catch { /* ignore */ }
-      try {
-        if (document.body && document.body.hasAttribute('data-ds-dark-theme')) return true;
-      } catch { /* ignore */ }
-      try {
-        const cs = getComputedStyle(document.documentElement).colorScheme || '';
-        if (cs.includes('dark')) return true;
-        if (cs.includes('light')) return false;
-      } catch { /* ignore */ }
-      return false;
-    }
+    function hostThemeIsDark() { return ThemeState.getSystemDark(); }
 
     function rewriteEmbedTheme(iframe, dark) {
       const raw = iframe.getAttribute('src');
@@ -15388,16 +15383,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         }
       });
     }
-    let bgVeilObserver = null;
-    function ensureBgVeilObserver() {
-      if (bgVeilObserver || typeof MutationObserver === 'undefined' || !document.body) return;
-      bgVeilObserver = new MutationObserver(() => {
-        // 主题深浅切换：bg-base 的原值随主题变（浅 #fff / 深 #151517），必须整层重跑，
-        // 才能用「当前主题」的不透明底色重建玻璃 token 网；否则沿用旧主题的字面量会翻车。
-        applyThemeBackgroundNow();
-      });
-      try { bgVeilObserver.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] }); } catch (e) { /* 忽略 */ }
-    }
     function ensureBgVeilEl(layer) {
       let veil = document.getElementById(THEME_BG_VEIL_ID);
       if (!veil) {
@@ -15837,6 +15822,11 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     function lastBgImageUrl() {
       const layer = document.getElementById(THEME_BG_LAYER_ID);
       if (!layer) return '';
+      // 程序化预设（点阵/像素/distro）把底图内嵌成 backgroundImage 的 data: URL，
+      // 但极性由 ThemeState 静态表唯一给出，不能当壁纸 URL 喂给像素采样链：
+      // 否则所有守卫都跳过 staticInk 分支，深浅切换时残留旧墨色（用户 2026-12-25 报）。
+      const preset = String(readPref(PREF_KEYS.themeBgPreset, 'aurora'));
+      if (ThemeState.getPresetPolarity(preset, ThemeState.getSystemDark()) !== null) return '';
       const bi = layer.style.backgroundImage || '';
       let url = '';
       try {
@@ -15915,25 +15905,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
      *  返回 'light'(白墨) / 'dark'(深墨) / null（非点阵，交给 videoInk/既有兜底）。
      *  注意：只查 bgPref，不碰图片/像素/视频壁纸路径——它们要么有 URL、要么走 videoInk，行为不变。 */
     function programmaticBgInk() {
+      // 统一从 ThemeState 直读设置项静态极性（点阵/像素/distro），不读壁纸 DOM / URL / canvas
       try {
         if (!isBackgroundVisible()) return null;
-        const bgPref = String(readPref(PREF_KEYS.themeBgPreset, 'aurora'));
-        const darkTheme = !!(document.body && document.body.hasAttribute('data-ds-dark-theme'));
-        // distro: 前缀：底色是 THEME_PRESETS bg.light/dark 末尾的氛围 hex，静态极性直接查表。
-        // 此前漏判 distro → 采样退化到 backdropInkBehindEl 的 DOM 逐层合成，极性随内容漂移 →
-        // 守卫反复翻转 = 侧栏刻度闪烁（用户 2026-12-24 报）。
-        if (bgPref.startsWith('distro:')) {
-          const hit = THEME_PRESETS.find((p) => p.id === bgPref.slice(7) && p.bg);
-          if (!hit) return null;
-          const l = lastHexLuma(darkTheme ? hit.bg.dark : hit.bg.light);
-          if (!Number.isFinite(l)) return null;
-          return l < 0.45 ? 'light' : 'dark';
-        }
-        if (!THEME_DOT_PRESETS.some((p) => p.id === bgPref)) return null;
-        if (bgPref === 'dots-dark') return 'light';
-        if (bgPref === 'dots-light') return 'dark';
-        // dots-tint：底色随主题（浅主题=浅底→深墨，深主题=深底→白墨）
-        return darkTheme ? 'light' : 'dark';
+        return ThemeState.getCockpitTheme().ink;
       } catch (e) { return null; }
     }
     function videoInk() {
@@ -16934,14 +16909,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     let composerDockRAF = 0;
     let composerDockTimer = 0;
     let composerDockTrackingBound = false;
-    // 主题/壁纸相关偏好 key（与 applyThemeBackgroundNow 的关注清单一致）：任一变化触发对比度重算。
-    const THEME_GUARD_PREFS = new Set([
-      PREF_KEYS.themeEnabled, PREF_KEYS.themeEffect, PREF_KEYS.themeBgEnabled, PREF_KEYS.themePresetsEnabled,
-      PREF_KEYS.themeBgPreset, PREF_KEYS.themeBgImage, PREF_KEYS.themeBgOpacity, PREF_KEYS.themeBgBlur,
-      PREF_KEYS.themeBgLiveId, PREF_KEYS.themeBgLiveMeta, PREF_KEYS.themeBgImageVeil, PREF_KEYS.themeBgVideoVeil,
-      PREF_KEYS.rightbarBacking, PREF_KEYS.themeDotSpacing, PREF_KEYS.themeDotOpacity, PREF_KEYS.composerMask,
-      PREF_KEYS.glassSurfaces, PREF_KEYS.avatarBubbleAlpha, PREF_KEYS.avatarBubbleBlur, PREF_KEYS.sidebarEdgeGuard,
-    ].filter(Boolean));
     // 墨色粘滞迟滞：与上次一致不写 DOM；采样失败(null)保留上次极性；连续 2 次不同才翻转；
     // 只有背景真正关闭才由调用方 cxClearInk 摘标记回落宿主默认。
     // immediate=true 用于静态查表（distro/点阵/videoInk），跳过迟滞立即翻转。
@@ -16963,6 +16930,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
     function updateComposerContrast() {
       if (typeof document === 'undefined') return;
       const on = isBackgroundVisible();
+      // 直读最新设置项的静态极性（不读壁纸 URL / canvas）；命中时用即时刷新跳过粘滞迟滞
+      const staticInk = on ? programmaticBgInk() : null;
+      const immediateInk = staticInk ? true : false;
       // ---- 底部指示器：自适应墨色（保留玻璃底）----
       const dock = document.querySelector('[data-composer-dock]');
       if (dock) {
@@ -16973,8 +16943,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           const cvObj = url ? getTabWallCanvas(url) : null;
           const r = dock.getBoundingClientRect();
           if (!url) {
-            const vink = programmaticBgInk() || videoInk();
-            if (vink) { cxApplyInk(dock, 'data-cx-fg', vink, true); cxClearInk(dock, 'data-cx-onlight'); applied = true; }
+            const vink = staticInk || videoInk();
+            if (vink) { cxApplyInk(dock, 'data-cx-fg', vink, immediateInk); cxClearInk(dock, 'data-cx-onlight'); applied = true; }
           }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
             const lr = layer.getBoundingClientRect();
@@ -17019,8 +16989,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           const sampleEl = ph || cardEl;
           const r = sampleEl.getBoundingClientRect();
           if (!url) {
-            const vink = programmaticBgInk() || videoInk();
-            if (vink) { cxApplyInk(cardEl, 'data-cx-ph', vink, true); cxApplyInk(cardEl, 'data-cx-text', vink, true); phApplied = true; }
+            const vink = staticInk || videoInk();
+            if (vink) {
+              cxApplyInk(cardEl, 'data-cx-ph', vink, immediateInk);
+              cxApplyInk(cardEl, 'data-cx-text', vink, immediateInk);
+              phApplied = true;
+            }
           }
           if (url && layer && cvObj && r.width >= 10 && r.height >= 4) {
             const lr = layer.getBoundingClientRect();
@@ -17107,14 +17081,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           if (due > 0) { composerDockTimer = setTimeout(() => { composerDockTimer = 0; schedule(throttleMs); }, due); return; }
           composerDockRAF = requestAnimationFrame(() => { composerDockRAF = 0; runNow(); });
         };
-        window.addEventListener('scroll', () => schedule(200), true); // 滚动 200ms 节流（原先每帧一次）
+        // 主题变化已由 ThemeBus CHANGED 统一 immediate 刷新，守卫不再自订阅 prefListeners / 常驻轮询。
+        // 这里仅保留窗口尺寸变化时的布局重算（scroll 不再触发主题采样）。
         window.addEventListener('resize', () => schedule(0));
-        try { prefListeners.add((key) => { if (!key || THEME_GUARD_PREFS.has(key)) schedule(0); }); } catch (e) { /* ignore */ }
-        try {
-          if (typeof document !== 'undefined') {
-            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(0); });
-          }
-        } catch (e) { /* ignore */ }
       }
       try { updateComposerContrast(); } catch (e) { /* ignore */ }
     }
@@ -17168,7 +17137,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         layer.setAttribute('aria-hidden', 'true');
         document.body.prepend(layer);
       }
-      ensureBgVeilObserver();
       ensureBgVeilEl(layer);
       const baseOpaque = readBaseOpaque();
       const bgPref = readPref(PREF_KEYS.themeBgPreset, 'aurora');
@@ -17490,7 +17458,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // 派生（不用 var(bg-base)，否则会自引用、且深浅切换会串色）。
       // 深色主题：玻璃更透（用户反馈 84% 在深色壁纸上像多盖一层黑，而侧栏仅 ~25%）；
       // 浅色主题维持高不透明，保证深色字在亮壁纸上的对比度。浅色选择器加 :not([data-ds-dark-theme])
-      // 避免深浅切换瞬间用错底色闪白；切换由 bgVeilObserver 重跑本函数按当前主题重算。
+      // 避免深浅切换瞬间用错底色闪白；切换由 ThemeBus 的 CHANGED 通知统一重跑本函数按当前主题重算。
       const _fxNow = readThemeFx();
       const _dkNow = document.body.hasAttribute('data-ds-dark-theme');
       if (_fxNow === 'solid') {
@@ -17643,7 +17611,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       document.getElementById(THEME_BG_LAYER_ID)?.remove();
       document.getElementById(THEME_BG_STYLE_ID)?.remove();
       document.getElementById(THEME_BG_VEIL_ID)?.remove();
-      if (bgVeilObserver) { try { bgVeilObserver.disconnect(); } catch (e) { /* 忽略 */ } bgVeilObserver = null; }
       try { removeLiveDom(); } catch (e) { /* ignore */ }
       bgVeilContext = null;
       try { clearSidebarContrast(); } catch (e) { /* ignore */ }
@@ -22111,6 +22078,12 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           appearanceMo.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
           appearanceMo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ds-theme-source', 'data-ds-dark-theme'] });
         } catch (e) { appearanceMo = null; }
+        // 统一订阅（全仓唯一）：先重画主题层，再 immediate 刷新所有对比度守卫；
+        // 不轮询、不采壁纸 URL，每次都从 ThemeState 直读最新设置项。
+        const themeUnsub = ThemeBus.subscribe(THEME_EVENTS.CHANGED, () => {
+          try { applyThemeBackgroundNow(); } catch (e) { /* ignore */ }
+          try { updateComposerContrast(); } catch (e) { /* ignore */ }
+        });
         ctx.inject(['theme'], (scope) => {
           themeState.service = scope.theme;
           migrateThemeGlowSplit(); // 「质感/发光」拆分一次性迁移（旧 themeTexture='glow' → themeGlow=true + 质感无）
@@ -22134,6 +22107,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         });
         ctx.effect(() => () => {
           if (appearanceMo) { try { appearanceMo.disconnect(); } catch { /* ignore */ } appearanceMo = null; }
+          themeUnsub();
           prefListeners.delete(applyThemeColorNow);
           prefListeners.delete(applyThemeEffectNow);
           prefListeners.delete(applyThemeTextureNow);
