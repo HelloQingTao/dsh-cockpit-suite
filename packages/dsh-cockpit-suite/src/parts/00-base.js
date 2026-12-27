@@ -15514,8 +15514,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         '--dsw-alias-bg-document-selection:rgba(91,140,255,.38)!important;}',
         // capsule 基础样式还有 background-image:linear-gradient(var(--dsw-specific-menu),...)，
         // portal 在 body 外时该变量取宿主浅色值 → 白渐变盖住深 background-color，需一并清掉
-        `html:root[data-ck-wall="dark"] .${NS}-capsule,html:root[data-ck-wall="dark"] .${NS}-capsule-panel,`,
-        `html:root[data-ck-wall="dark"] .${NS}-tabbar,html:root[data-ck-wall="dark"] .${NS}-tabbar-host{background-color:${DARK_WALL_SURFACE}!important;background-image:none!important;}`,
+        `html:root[data-ck-wall="dark"] .${NS}-capsule,html:root[data-ck-wall="dark"] .${NS}-capsule-panel{background-color:${DARK_WALL_SURFACE}!important;background-image:none!important;}`,
         // 启动期偏好异步加载时 applyMaterialOverrideNow 可能第一次算到浅底，这里兜底强制实色深底
         `html:root[data-ck-wall="dark"] [data-composer-card],html:root[data-ck-wall="dark"] [class*="sidebarCol"]{background-color:${DARK_WALL_SURFACE}!important;}`,
         // 宿主 message-quotes 的「引用文本」选区浮条（[data-selection-action-bar]）可能挂在 body 外，
@@ -17488,7 +17487,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         // 宿主真实侧栏是 CSS Modules 哈希类（如 hHd-Xa_root），自身底色带 ~24% alpha、不跟 token 走，
         // 只锁 token 仍会透出壁纸 → 按本文件既有惯例用语义段 [class*="sidebarCol"] 直接铺不透明底。
         css += `html:root [class*="sidebarCol"]{background-color:${_chrome}!important;}`
-          + `html:root .${NS}-tabbar,html:root .${NS}-tabbar-host{background-color:${_patternNow ? 'transparent' : baseOpaque}!important;${_patternNow ? 'background-image:none!important;' : ''}}`
+          // tabbar 一律透明：背景层已铺满视口顶部（含默认纯黑/纯白实底与点阵/像素图案），
+          // 不再按预设分支锁 baseOpaque，避免顶部出现一条与下方不同色的黑/白杠。
+          + `html:root .${NS}-tabbar,html:root .${NS}-tabbar-host{background-color:transparent!important;background-image:none!important;}`
           + ( _patternNow ? `html:root [data-slot="conversation.session.header"]{background-color:${_veil(12)}!important;background-image:none!important;}` : '');
       } else {
       const _dk = _dkNow;
