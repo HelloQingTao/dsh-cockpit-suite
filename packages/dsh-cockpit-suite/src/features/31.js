@@ -458,11 +458,10 @@
       }, [face]);
       useEffect(() => {
         galleryRefresh();
-        // 设置弹框每次打开都重拉：用户在插件管理处装/停了包，回到这里能看到最新状态。
-        const tick = () => { const v = window.__dshCockpitSettingsOpenTick; if (v !== lastOpenTick) { lastOpenTick = v; galleryRefresh(); } };
-        let lastOpenTick = window.__dshCockpitSettingsOpenTick;
-        const timer = setInterval(tick, 800);
-        return () => clearInterval(timer);
+        // 打开即拉一次；外部入口（插件管理处装/停包后）可直调 window.__dshCockpitGalleryRefresh()。
+        // 不再挂 800ms 常驻轮询（原 __dshCockpitSettingsOpenTick 全仓无人写入，属死轮询）。
+        window.__dshCockpitGalleryRefresh = galleryRefresh;
+        return () => { try { delete window.__dshCockpitGalleryRefresh; } catch (e) { /* ignore */ } };
       }, [galleryRefresh]);
       const galleryToggle = useCallback((pkg, next) => {
         let p;
