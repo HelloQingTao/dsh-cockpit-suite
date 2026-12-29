@@ -2447,7 +2447,9 @@ window.__ModuleLoader__.load({
       rail: PREF_KEYS.railNav,
       tab: PREF_KEYS.tabBar,
     };
-    const NAV_MASTER_DEFAULTS = { nav: true, rail: false, tab: false };
+    // rail 的 UI fallback 与运行时默认都是 true，这里必须保持一致：
+    // 否则打开「标签页导航」时读到默认值 false，不会显式写 railNav=false，导致两项同时亮。
+    const NAV_MASTER_DEFAULTS = { nav: true, rail: true, tab: false };
     function setNavMaster(kind, next) {
       const selfKey = NAV_MASTER_KEYS[kind];
       if (!selfKey) return;
@@ -2457,8 +2459,8 @@ window.__ModuleLoader__.load({
       }
       for (const k of Object.keys(NAV_MASTER_KEYS)) {
         if (k === kind) continue;
-        const key = NAV_MASTER_KEYS[k];
-        if (readBoolPref(key, NAV_MASTER_DEFAULTS[k])) writePref(key, false);
+        // 无条件写 false：即使键不存在（按默认会显示开），也要显式关掉，保证严格三选一
+        writePref(NAV_MASTER_KEYS[k], false);
       }
       writePref(selfKey, true);
     }
@@ -2471,6 +2473,14 @@ window.__ModuleLoader__.load({
       const order = ['tab', 'nav', 'rail'];
       const present = order.filter((k) => hostRawState.has(NAV_MASTER_KEYS[k]));
       const on = present.filter((k) => readBoolPref(NAV_MASTER_KEYS[k], NAV_MASTER_DEFAULTS[k]));
+      // 「标签页导航」是显式 opt-in；它开着时，另外两项即使键不存在也按默认显示开，必须显式写 false
+      if (on.includes('tab')) {
+        for (const kind of order) {
+          if (kind === 'tab') continue;
+          if (readBoolPref(NAV_MASTER_KEYS[kind], NAV_MASTER_DEFAULTS[kind])) writePref(NAV_MASTER_KEYS[kind], false);
+        }
+        return;
+      }
       if (on.length <= 1) return;
       for (const kind of on.slice(1)) writePref(NAV_MASTER_KEYS[kind], false);
     }
@@ -6709,6 +6719,22 @@ header.${NS}-hdr,header.${NS}-onerow{border-bottom:none!important;}
 /* 标签行空白区复用宿主 data-window-drag 拖拽契约；标签/按钮/浮层明确 no-drag（2026-12-25） */
 html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag]{-webkit-app-region:drag;}
 html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] button,html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] [role="tab"],html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] input,html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] .${NS}-tabmenu,html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] .${NS}-tabbar-glider{-webkit-app-region:no-drag;}
+/* Windows 桌面版：标签条挂进 centerCol 走文档流自然占位（不再绝对定位 + 手动 padding 预留），
+   与左侧品牌行齐平、下方不留空白条；补 no-drag 保证标签可点击。 */
+html[data-windows-titlebar] .${NS}-tabbar-host.${NS}-tabbar-unified.${NS}-tabbar-flow{
+  position:relative;top:auto;left:auto!important;right:auto!important;width:100%;height:var(--dsk-tabs-h,36px);z-index:40;
+}
+html[data-windows-titlebar] .${NS}-tabbar-host.${NS}-tabbar-unified,
+html[data-windows-titlebar] .${NS}-tabbar-host.${NS}-tabbar-unified .${NS}-tabbar{background-color:transparent!important;background-image:none!important;}
+html[data-windows-titlebar] .${NS}-tabbar-host.${NS}-tabbar-unified .${NS}-tabbar{height:var(--dsk-tabs-h,36px);min-height:var(--dsk-tabs-h,36px);}
+html[data-windows-titlebar] .${NS}-tabbar-tab,
+html[data-windows-titlebar] .${NS}-tabbar-new,
+html[data-windows-titlebar] .${NS}-tabbar-all{height:30px;}
+html[data-windows-titlebar] .${NS}-tabbar-host[data-window-drag] button,
+html[data-windows-titlebar] .${NS}-tabbar-host[data-window-drag] [role="tab"],
+html[data-windows-titlebar] .${NS}-tabbar-host[data-window-drag] input,
+html[data-windows-titlebar] .${NS}-tabbar-host[data-window-drag] .${NS}-tabmenu,
+html[data-windows-titlebar] .${NS}-tabbar-host[data-window-drag] .${NS}-tabbar-glider{-webkit-app-region:no-drag;}
 /* 并行会话：全宽合并页签条（跨主区+所有并排列，置顶第一行） */
 /* 高度与「非 unified 自然文档流」的标签条严格一致(=25px：min-height24+1px 底边)，
    切换有/无右栏的会话时标签条与下方内容不再上下弹跳(用户 2026-11-15 反馈)。
@@ -6717,8 +6743,14 @@ html[data-platform="darwin"] .${NS}-tabbar-host[data-window-drag] button,html[da
 .${NS}-tabbar-host.${NS}-tabbar-unified .${NS}-tabbar{height:var(--dsk-tabs-h,25px);min-height:var(--dsk-tabs-h,25px);}
 .${NS}-unified [class*="centerCol"]{padding-top:var(--dsk-tabs-h,25px)!important;box-sizing:border-box;}
 .${NS}-unified [data-dockkit-pane]{padding-top:var(--dsk-tabs-h,25px)!important;box-sizing:border-box;}
+/* Windows：标签条已在文档流占位，取消 centerCol / dockkit-pane 的 padding 预留，杜绝空白条。 */
+html[data-windows-titlebar] .${NS}-unified [class*="centerCol"],
+html[data-windows-titlebar] .${NS}-unified [data-dockkit-pane]{
+  padding-top:0!important;
+  box-sizing:border-box;
+}
 /* 页签条改透明后：宿主给「第一个停靠列」的 pane 挂的 border-left(.5px solid --dsw-alias-border-l4) 从 y=0 全高画起，会钻进透明页签条顶部 25px 露一小截线。把它清成透明，改用背景线「从页签条下沿(y=25px)开始画到栏底」，下方分隔线照旧、顶端不再有线（单栏/不分栏时此选择器无匹配，零影响）。 */
-html:root [data-dockkit-host="dock"][data-dockkit-column="0"] > [data-dockkit-pane]{border-left-color:transparent!important;background-image:linear-gradient(var(--dsw-alias-border-l4,rgba(0,0,0,.16)),var(--dsw-alias-border-l4,rgba(0,0,0,.16)))!important;background-size:1px 100%!important;background-origin:border-box!important;background-clip:border-box!important;background-position:0 var(--dsk-tabs-h,25px)!important;background-repeat:no-repeat!important;}
+html:root:not([data-windows-titlebar]) [data-dockkit-host="dock"][data-dockkit-column="0"] > [data-dockkit-pane]{border-left-color:transparent!important;background-image:linear-gradient(var(--dsw-alias-border-l4,rgba(0,0,0,.16)),var(--dsw-alias-border-l4,rgba(0,0,0,.16)))!important;background-size:1px 100%!important;background-origin:border-box!important;background-clip:border-box!important;background-position:0 var(--dsk-tabs-h,25px)!important;background-repeat:no-repeat!important;}
 .${NS}-tabbar-tab.${NS}-tabbar-tab-mirror::before{content:'';position:absolute;left:2px;top:5px;bottom:5px;width:2px;border-radius:2px;background:var(--dsw-alias-brand-primary,#5b8cff);opacity:.5;}
 .${NS}-tabbar-tab.${NS}-tabbar-tab-mirror .${NS}-tabbar-tab-ic{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#5b8cff) 20%,transparent);color:var(--dsw-alias-brand-primary,#5b8cff);}
 .${NS}-tabbar{display:flex;align-items:stretch;gap:0;padding:0 3px;min-height:24px;box-sizing:border-box;background:transparent;border-bottom:1px solid transparent;}
@@ -13749,6 +13781,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       '[data-composer-card]',
       '[role="dialog"]',
       '[data-radix-popper-content-wrapper] > *',
+      // 插件运维页顶栏：宿主用不透明 bg-base，clear 材质下漏掉会在壁纸背景上留一条白杠
+      '.V7pFBG_pageBar.V7pFBG_pageBarWorkspace',
     ].map((s) => `html:root ${s}`);
     const THEME_FX_SURFACES = THEME_SURFACE_SELS.join(',');
     // 插件自有表面（任务胶囊 / 各色自绘浮层）：宿主 fx 层的选择器够不到它们，
@@ -13983,13 +14017,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // 这里绝不能再把它的 background-color 覆盖成 bg-base——否则深色主题下 bg-base≈#151517
       // 而文字取 label-primary-foreground≈#0f1115 → 黑字压黑底看不清。仅在主题色气泡关闭时才铺 bg-base 玻璃。
       const themeBubbleOn = readBoolPref(PREF_KEYS.themeBubbleBg, true);
-      // 左侧气泡材质三选一：选实色档时不生成玻璃样式，避免与覆盖层两套真相并存
-      const glassLeft = readLeftBubbleStyle() === 'glass';
+      // 左侧气泡开了「玻璃气泡」时，底色/模糊由 wechatAvatarCss 的透明度+模糊滑杆单一负责；
+      // 这里再写 html:root 高特异性 !important 会盖掉 52% 白玻璃与材质纹理，导致「气泡颜色看不见」。
       const glassRight = readBoolPref(PREF_KEYS.avatarGlassRight, false);
-      let out = glassLeft
-        ? `html:root .${NS}-md-bubble{${bg}${bf}}`
-          + `html:root .${NS}-md-bubble::after{border-right-color:color-mix(in srgb,${base} 30%,transparent)!important;}`
-        : '';
+      let out = '';
       if (!themeBubbleOn && glassRight) {
         out += `html:root [data-message-bubble]{${bg}${bf}}`
           + `html:root [data-message-bubble]::after{border-left-color:color-mix(in srgb,${base} 30%,transparent)!important;}`;
@@ -17071,7 +17102,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       }
     }
     function cxClearInk(el, attr) { if (!el) return; cxInkSticky.delete(el); el.removeAttribute(attr); }
-    let onDialogInkThemeChange = null;
     function updateComposerContrast() {
       if (typeof document === 'undefined') return;
       const on = isBackgroundVisible();
@@ -17604,6 +17634,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       // 深色主题：玻璃更透（用户反馈 84% 在深色壁纸上像多盖一层黑，而侧栏仅 ~25%）；
       // 浅色主题维持高不透明，保证深色字在亮壁纸上的对比度。浅色选择器加 :not([data-ds-dark-theme])
       // 避免深浅切换瞬间用错底色闪白；切换由 ThemeBus 的 CHANGED 通知统一重跑本函数按当前主题重算。
+      // tabbar 透明常驻（跨材质、跨平台统一）：背景层已铺满视口顶部（含默认实底/点阵/像素/壁纸），
+      // 不再按材质或平台分支锁底色，避免顶部出现一条与下方不同色的黑/白杠。
+      css += `html:root .${NS}-tabbar,html:root .${NS}-tabbar-host{background-color:transparent!important;background-image:none!important;}`;
       const _fxNow = readThemeFx();
       const _dkNow = document.body.hasAttribute('data-ds-dark-theme');
       if (_fxNow === 'solid') {
@@ -17633,9 +17666,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         // 宿主真实侧栏是 CSS Modules 哈希类（如 hHd-Xa_root），自身底色带 ~24% alpha、不跟 token 走，
         // 只锁 token 仍会透出壁纸 → 按本文件既有惯例用语义段 [class*="sidebarCol"] 直接铺不透明底。
         css += `html:root [class*="sidebarCol"]{background-color:${_chrome}!important;}`
-          // tabbar 一律透明：背景层已铺满视口顶部（含默认纯黑/纯白实底与点阵/像素图案），
-          // 不再按预设分支锁 baseOpaque，避免顶部出现一条与下方不同色的黑/白杠。
-          + `html:root .${NS}-tabbar,html:root .${NS}-tabbar-host{background-color:transparent!important;background-image:none!important;}`
           + ( _patternNow ? `html:root [data-slot="conversation.session.header"]{background-color:${_veil(12)}!important;background-image:none!important;}` : '');
       } else {
       const _dk = _dkNow;
@@ -17737,6 +17767,40 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       css += 'html:root [data-slot="sidebar"][data-cx-side="dark"] button[class*="newSession"],'
         + 'html:root [data-slot="sidebar"][data-cx-side="dark"] button[class*="entry"]{'
         + 'background-color:color-mix(in srgb,#fff 12%,transparent)!important;}';
+      // 左下角账号入口（头像 + 用户名，宿主 button[aria-label="Account menu"]）：
+      // 它在侧栏 >div:first-child 的描边规则之外，也没有专属墨色守卫，暗底上仍是宿主深墨。
+      // 直接复用侧栏对比度极性写好的 label-primary token，正反两方向一条规则闭环；
+      // 全局暗底守卫生效时再兜底一次，不新增任何监听或轮询。
+      css += 'html:root [data-slot="sidebar"][data-cx-side] button[aria-label="Account menu"],'
+        + 'html:root [data-slot="sidebar"][data-cx-side] button[aria-label="Account menu"] *,'
+        + 'html:root [class*="sidebarCol"][data-cx-side] button[aria-label="Account menu"],'
+        + 'html:root [class*="sidebarCol"][data-cx-side] button[aria-label="Account menu"] *{'
+        + 'color:var(--dsw-alias-label-primary,#0f1115)!important;}'
+        + 'html:root[data-ck-wall="dark"] button[aria-label="Account menu"],'
+        + 'html:root[data-ck-wall="dark"] button[aria-label="Account menu"] *{'
+        + 'color:var(--dsw-alias-label-primary,#f5f3ef)!important;}';
+      // Windows 原生标题栏颜色由宿主 preload 的隐藏探针读取 --dsw-specific-sidebar-fill，
+      // 经 windowsAppearance IPC 调 setTitleBarOverlay；clear 材质把该 token 置为 transparent，
+      // caption 变全透明后 Windows 11 原生 tab 激活页自绘白底。只把探针底色钉成当前主题实底，
+      // 不动侧栏/主区真正的透明 token，消除「一个白底」又不破坏壁纸玻璃。
+      if (document.documentElement.hasAttribute('data-windows-titlebar')) {
+        const distroSolid = distroHit && (distroHit.bg[_dkNow ? 'dark' : 'light'].match(/#[0-9a-fA-F]{6}\s*$/) || [])[0];
+        // 原生 titleBarOverlay 只能吃纯色： distro 底色末尾的 #f2faf5 太接近纯白，
+        // 与左侧绿壁纸割裂；掺 10% 当前主题主色得到与侧栏接近的薄荷绿。
+        const mixHex = (a, b, t) => {
+          const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+          const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+          return '#' + pa.map((v, i) => Math.round(v * (1 - t) + pb[i] * t).toString(16).padStart(2, '0')).join('');
+        };
+        const accent = themeColorsFor(readPref(PREF_KEYS.themeColor, ''))?.[_dkNow ? 'dark' : 'light'] || '#4176e6';
+        const captionFill = distroSolid ? mixHex(distroSolid, accent, 0.10) : baseOpaque;
+        // Windows 宿主给 .centerCol 铺了不透明 --dsw-alias-bg-base（浅色=纯白），
+        // 即使我们的标签条透明，白底仍从父容器透出来 → 壁纸模式下把 centerCol 一并透明化。
+        if (_fxNow !== 'solid') {
+          css += 'html:root[data-windows-titlebar] [class*="centerCol"]{background-color:transparent!important;}';
+        }
+        css += `html:root body > span[style*="visibility:hidden"][style*="--dsw-specific-sidebar-fill"]{background-color:${captionFill}!important;}`;
+      }
       if (!styleEl) {
         styleEl = document.createElement('style');
         styleEl.id = THEME_BG_STYLE_ID;
@@ -17749,12 +17813,10 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
       try { applyPluginPanelContrast(); } catch (e) { /* ignore */ }
       try { ensureRightbarContrastObserver(); } catch (e) { /* ignore */ }
       try { ensureComposerDockTracking(); } catch (e) { /* ignore */ }
-      try { if (typeof onDialogInkThemeChange === 'function') onDialogInkThemeChange(); } catch (e) { /* ignore */ }
       try { ensureAnalysisPanelObserver(); } catch (e) { /* ignore */ }
       try { scheduleAnalysisPanels(); } catch (e) { /* ignore */ }
     }
     function removeThemeBackground() {
-      try { if (typeof onDialogInkThemeChange === 'function') onDialogInkThemeChange(); } catch (e) { /* ignore */ }
       document.getElementById(THEME_BG_LAYER_ID)?.remove();
       document.getElementById(THEME_BG_STYLE_ID)?.remove();
       document.getElementById(THEME_BG_VEIL_ID)?.remove();
@@ -17805,6 +17867,8 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
      * 与宿主主按钮同款配色，不另造对比度算法。开关与主题色总开关解耦，可单独关掉。 */
     const THEME_BUBBLE_STYLE_ID = `${NS}-theme-bubble`;
     function themeBubbleCss() {
+      // 跟随当前主题 token：由 themeTokensFor(themeColor) 动态提供 light/dark，
+      // 不写死颜色、不覆盖宿主 --dsw-specific-bubble，主题/气泡设置变化时自然跟随。
       return '[data-message-bubble]{background:var(--dsw-alias-button-primary-fill)!important;'
         + 'color:var(--dsw-alias-label-primary-foreground)!important;}'
         // 气泡里若有「引用回复」块（markdown blockquote，颜色默认取 business-primary=主题色，
@@ -17908,6 +17972,9 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         ) : '')
         + '.' + WECHAT_USER_STACK_CLS + '{margin-right:0;max-width:var(--dsh-cockpit-bubble-max,78%);display:flex;flex-direction:column;align-items:flex-end;min-width:0;}'
         + '.' + WECHAT_USER_STACK_CLS + ' img{max-width:100%;height:auto;display:block;}'
+        // 用户气泡内部的 markdown 节点同样带 WECHAT_MD_CLS，宿主给它铺了近白实底；
+        // 必须透明化，否则会盖掉外层 [data-message-bubble] 的主题色，让「我的消息」变白块。
+        + '[data-message-bubble] .' + WECHAT_MD_CLS + '{background-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}'
         // width:fit-content：气泡按内容收缩，短消息不留右侧大空白（与助手气泡同款策略）。
         // 注意保留 max-width 上限；flex 列里 fit-content 收缩正常，不会塌成 min-content（正文是块级 markdown 流）。
         + '.' + WECHAT_USER_CLS + '{position:relative;box-sizing:border-box;width:fit-content;max-width:var(--dsh-cockpit-bubble-max,78%);overflow-wrap:anywhere;word-break:break-word;}'
@@ -17927,14 +17994,14 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         // 我方气泡玻璃质感（仅当「我的消息用主题色」开启时）：主题色半透明 + 背景模糊 + 顶部高光边。
         // 用 [data-message-bubble].类名 提高特异性压过 themeBubbleCss 的实色 !important。
         + (themeBubbleOn && glassRight ? (
-          '[data-message-bubble].' + WECHAT_USER_CLS + '{'
+          'html:root [data-message-bubble].' + WECHAT_USER_CLS + '{'
           + 'background:var(--dsw-alias-button-primary-fill,#7c3aed);'
           + 'background:color-mix(in srgb, var(--dsw-alias-button-primary-fill,#7c3aed) ' + uaPct + '%, transparent)!important;'
           + '-webkit-backdrop-filter:blur(' + blur + 'px) saturate(160%);backdrop-filter:blur(' + blur + 'px) saturate(160%);'
           + 'border:1px solid rgba(255,255,255,.35);'
           + 'box-shadow:0 6px 20px rgba(31,35,48,.12),inset 0 1px 0 rgba(255,255,255,.3);'
           + 'text-shadow:0 1px 2px rgba(0,0,0,.28);}'
-          + '[data-message-bubble].' + WECHAT_USER_CLS + '::after{border-left-color:color-mix(in srgb, var(--dsw-alias-button-primary-fill,#7c3aed) ' + uaPct + '%, transparent);}'
+          + 'html:root [data-message-bubble].' + WECHAT_USER_CLS + '::after{border-left-color:color-mix(in srgb, var(--dsw-alias-button-primary-fill,#7c3aed) ' + uaPct + '%, transparent);}'
           + 'body[data-ds-dark-theme] [data-message-bubble].' + WECHAT_USER_CLS + '{text-shadow:none;}'
         ) : '')
         // 助手（左侧）气泡：玻璃质感——半透明 + 背景模糊，透出身后的壁纸/主题底色，融入背景。
@@ -22213,7 +22280,6 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         // 动态壁纸元数据列表由宿主同步过来时，先刷新内存再重绘（跨客户端换壁纸即时生效）
         prefListeners.add((key) => { if (!key || key === PREF_KEYS.themeBgLiveMeta) { try { liveStore.reloadFromPref(); } catch (e) { /* ignore */ } } });
         prefListeners.add(applyThemeBackgroundNow);
-        prefListeners.add(applyThemeBubbleNow);
         prefListeners.add(applyWechatAvatarsNow);
         // 深浅分档：系统外观切换时，读当前档的镜像键重绘（有未保存草稿则先回滚）。
         // 已有的 installEmbedThemeSync observer 只 sweep iframe，不触发主题重绘，故独立监听。
@@ -22229,6 +22295,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         // 不轮询、不采壁纸 URL，每次都从 ThemeState 直读最新设置项。
         const themeUnsub = ThemeBus.subscribe(THEME_EVENTS.CHANGED, () => {
           try { applyThemeBackgroundNow(); } catch (e) { /* ignore */ }
+          try { applyThemeBubbleNow(); } catch (e) { /* ignore */ }
           try { updateComposerContrast(); } catch (e) { /* ignore */ }
         });
         ctx.inject(['theme'], (scope) => {
@@ -23482,7 +23549,19 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
         // 与右栏开合无关；frame 恒带 -unified，右栏 pane 恒有 padding-top 下沉第二行（见样式），
         // 这样开右栏时右栏图标不会先闪到标签行、标签行宽度也不会左右抖（用户 2026-11-15 反馈）。
         const unified = !!frame && onConversationSurface();
-        if (unified) {
+        const winFlow = document.documentElement.hasAttribute('data-windows-titlebar');
+        if (unified && winFlow) {
+          // Windows：标签条作为 centerCol 首个子节点走 flex 文档流自然占位，
+          // 不再 absolute 贴 frame + 手动 padding 预留，避免标签条与内容区之间出现空白条。
+          hostEl.classList.add(`${NS}-tabbar-unified`, `${NS}-tabbar-flow`);
+          if (hostEl.parentElement !== center || center.firstChild !== hostEl) {
+            center.insertBefore(hostEl, center.firstChild);
+          }
+          hostEl.style.left = '';
+          hostEl.style.right = '';
+          frame.style.setProperty('--dsk-tabs-h', '36px');
+          frame.classList.add(`${NS}-unified`);
+        } else if (unified) {
           // 并行会话：标签条提升为横跨主区+所有并排列的全宽首行
           hostEl.classList.add(`${NS}-tabbar-unified`);
           if (hostEl.parentElement !== frame) frame.appendChild(hostEl);
@@ -23492,7 +23571,7 @@ html.${NS}-mirror-instant [data-sidebar-right-open],html.${NS}-mirror-instant [d
           frame.style.setProperty('--dsk-tabs-h', '25px');
           frame.classList.add(`${NS}-unified`);
         } else {
-          hostEl.classList.remove(`${NS}-tabbar-unified`);
+          hostEl.classList.remove(`${NS}-tabbar-unified`, `${NS}-tabbar-flow`);
           hostEl.style.left = '';
           hostEl.style.right = '';
           if (frame) frame.classList.remove(`${NS}-unified`);
@@ -23632,109 +23711,6 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
   border-radius:10px!important;
 }
 `;
-
-    /**
-     * 流式感知玻璃降级（A 档，GPU 归因实测后加）：
-     * 实测同窗口活跃轮次 glass ON GPU 43~50% vs glass OFF 0.0~0.1%，静止时两者都回落到 ~0~2%。
-     * 因此只在「任一会话运行中」关闭大面积 backdrop-filter，并用宿主不透明底色补偿，
-     * 运行结束 1.2s 后恢复玻璃（防流式分片间隙反复切换）。停用/卸载时完整还原。
-     */
-    function installPerfGlassGuard(ctx, sources) {
-      const STYLE_ID = `${NS}-perf-glass`;
-      const DELAY = 1200;
-      let timer = null;
-      let active = false;
-      let styleEl = null;
-      const PERF_ROOT = 'html:root[data-ck-perf="on"]';
-      const selList = (list) => list.map((s) => `${PERF_ROOT} ${s}`).join(',');
-
-      const buildCss = () => {
-        // 实底走 --cx-opaque-surface 活变量：流式期间壁纸极性翻转不需重建（烘焙 readBaseOpaque() 会定格旧值）
-        const opaque = 'var(--cx-opaque-surface,#ffffff)';
-        const surfaces = [
-          '[class*="sidebarCol"]',
-          '[data-slot="sidebar"]>div:first-child',
-          '[data-slot="conversation.session.header"]',
-          '[data-slot="rightbar"]',
-          '[data-composer-card]',
-          '[role="dialog"]', '[data-radix-popper-content-wrapper] > *',
-          `.${NS}-tabbar`, `.${NS}-tabbar-host`,
-          `.${NS}-md-bubble`, '[data-message-bubble]',
-          ...THEME_PLUGIN_GLASS_LIST,
-        ];
-        // 通用兜底：清掉所有 backdrop-filter（含 ::before/::after），与归因实验 EXP-GLASS-OFF 同源。
-        // 主题容器 ::before 特异性达 (0,3,3)，再单列一组高特异性选择器压过；
-        // 本 style 每次激活都 append 到 head 末尾，同级 !important 也稳定胜出。
-        const noBlur = `${selList(['*', '*::before', '*::after'])}${selList([
-          '[data-slot="sidebar"]>div:first-child::before',
-          '[data-composer-card]::before',
-          '.skp-popover::before', 'section.skp-panel::before', '.skp-modal::before',
-        ])}{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}`;
-        return `/* 流式活跃期：大 blur 置 none + 不透明底色补偿；静止 1.2s 后恢复玻璃 */`
-          + noBlur
-          + `${selList(surfaces)}{background-color:${opaque}!important;}`
-          + `${selList(['.skp-popover::before','section.skp-panel::before','.skp-modal::before'])}{background:var(--dsw-specific-menu,${opaque})!important;}`;
-      };
-
-      const setActive = (on) => {
-        if (on === active) return;
-        active = on;
-        if (on) {
-          if (!styleEl) {
-            styleEl = document.createElement('style');
-            styleEl.id = STYLE_ID;
-            document.head.append(styleEl);
-          }
-          styleEl.textContent = buildCss();
-          document.head.append(styleEl);
-          document.documentElement.setAttribute('data-ck-perf', 'on');
-        } else {
-          document.documentElement.removeAttribute('data-ck-perf');
-          if (styleEl) { styleEl.remove(); styleEl = null; }
-        }
-      };
-
-      const check = () => {
-        let running = false;
-        try {
-          const statusMap = readUiSessionStatuses(ctx);
-          if (statusMap && typeof statusMap.values === 'function') {
-            for (const st of statusMap.values()) if (st && st.running === true) { running = true; break; }
-          }
-          if (!running && sources && sources.sessions && typeof sources.sessions.getSnapshot === 'function') {
-            const snap = sources.sessions.getSnapshot();
-            if (snap && snap.byId) {
-              for (const row of Object.values(snap.byId)) if (row && row.running === true) { running = true; break; }
-            }
-          }
-        } catch (e) { /* ignore */ }
-        if (running) {
-          if (timer) { clearTimeout(timer); timer = null; }
-          setActive(true);
-        } else if (active && !timer) {
-          timer = setTimeout(() => { timer = null; setActive(false); }, DELAY);
-        }
-      };
-
-      const unsubs = [];
-      try {
-        const uis = readUiSessionService(ctx);
-        if (uis && uis.sessionStatus && typeof uis.sessionStatus.subscribe === 'function') {
-          unsubs.push(uis.sessionStatus.subscribe(check));
-        }
-      } catch (e) { /* ignore */ }
-      try {
-        if (sources && sources.sessions && typeof sources.sessions.subscribe === 'function') {
-          unsubs.push(sources.sessions.subscribe(check));
-        }
-      } catch (e) { /* ignore */ }
-      check();
-      return () => {
-        if (timer) clearTimeout(timer);
-        setActive(false);
-        for (const u of unsubs) { try { if (typeof u === 'function') u(); } catch (e) { /* ignore */ } }
-      };
-    }
 
     function installDialogInkGuard(ctx) {
       if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -23913,7 +23889,7 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
       // 事件化触发源（替代 260ms 常驻轮询）：
       // ① body childList 里出现/消失 [role=dialog]（流式渲染等无关变化零成本跳过）
       // ② 已开面板内部渲染/开关翻动（逐面板 subtree MO，防抖收敛）
-      // ③ resize / 回到前台 ④ 主题壁纸变化（onDialogInkThemeChange，由 applyThemeBackgroundNow/removeThemeBackground 触发）
+      // ③ resize / 回到前台 ④ 主题变更统一订阅 ThemeBus.CHANGED（不新增监听/轮询）
       const dialogHit = (n) => n && n.nodeType === 1
         && (n.getAttribute?.('role') === 'dialog' || (typeof n.querySelector === 'function' && n.querySelector('[role="dialog"]')));
       const bodyMo = typeof MutationObserver === 'function' ? new MutationObserver((muts) => {
@@ -23930,17 +23906,17 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
       try { if (bodyMo) bodyMo.observe(document.body, { childList: true, subtree: true }); } catch (e) { /* ignore */ }
       const onVis = () => { if (typeof document === 'undefined' || document.visibilityState === 'visible') schedule(); };
       try { document.addEventListener('visibilitychange', onVis); } catch (e) { /* ignore */ }
-      onDialogInkThemeChange = schedule;
+      const inkUnsub = ThemeBus.subscribe(ThemeBus.EVENT_KEYS.CHANGED, schedule);
       refresh();
       [300, 900, 1800, 3000].forEach((d) => setTimeout(refresh, d));
       try { window.addEventListener('resize', schedule, { passive: true }); } catch (e) { /* ignore */ }
       if (ctx && typeof ctx.effect === 'function') {
         ctx.effect(() => () => {
+          try { inkUnsub(); } catch (e) { /* ignore */ }
           try { if (bodyMo) bodyMo.disconnect(); } catch (e) { /* ignore */ }
           for (const pmo of panelMos) { try { pmo.disconnect(); } catch (e) { /* ignore */ } }
           window.removeEventListener('resize', schedule);
           try { document.removeEventListener('visibilitychange', onVis); } catch (e) { /* ignore */ }
-          if (onDialogInkThemeChange === schedule) onDialogInkThemeChange = null;
           if (deb) { clearTimeout(deb); deb = 0; }
         }, 'dsh-cockpit: dialog ink guard');
       }
@@ -24003,12 +23979,6 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
           installSessionTabBar(ctx, sources);
         } catch (e) {
           console.warn(LOG, 'tabbar: setup failed:', e?.message ?? e);
-        }
-        // 流式感知玻璃降级：仅会话运行期关闭大面积 backdrop-filter 并补不透明底色，静止 1.2s 后恢复。
-        try {
-          installPerfGlassGuard(ctx, sources);
-        } catch (e) {
-          console.warn(LOG, 'perf glass guard: setup failed:', e?.message ?? e);
         }
         // header 对比度守卫常驻钩子（与标签条解耦）：修「tabBar 关闭时右上角/右栏图标不翻白」。
         // 只要有静态壁纸就生效，不依赖会话标签条是否开启。
@@ -24075,3 +24045,27 @@ html:root [role="dialog"] [class*="navCell"][class*="active"]{
     };
   },
 });
+
+
+
+
+
+(function () {
+  const id = 'dsh-cockpit-win-final-fix';
+  const css = [
+    'html[data-windows-titlebar] [class*="centerCol"],',
+    'html[data-windows-titlebar] [class*="mainPanel"],',
+    'html[data-windows-titlebar] [data-slot="main.conversation"],',
+    'html[data-windows-titlebar] .dsh-cockpit-tabbar-host.dsh-cockpit-tabbar-unified,',
+    'html[data-windows-titlebar] .dsh-cockpit-tabbar-host.dsh-cockpit-tabbar-unified .dsh-cockpit-tabbar{background-color:transparent!important;background-image:none!important;}'
+  ].join('\n');
+  const ensure = () => {
+    let el = document.getElementById(id);
+    if (!el) { el = document.createElement('style'); el.id = id; }
+    el.textContent = css;
+    if (document.head.lastElementChild !== el) document.head.appendChild(el);
+  };
+  ensure();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensure, { once: true });
+  new MutationObserver(() => { if (document.head.lastElementChild?.id !== id) ensure(); }).observe(document.head, { childList: true });
+})();
